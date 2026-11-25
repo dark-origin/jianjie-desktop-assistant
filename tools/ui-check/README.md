@@ -1,0 +1,112 @@
+# UI 检查工具（tools/ui-check）
+
+把 `docs/模块需求/_tools/shots/` 的 107 张截图配方与 `docs/模块需求/images/` 的
+同名参考图对照，并执行 `cases/` 下的界面用例。本目录用 bun 直接运行，**不参与
+`vue-tsc`**（根 `tsconfig.json` 只收 `src/**`），所以这里依赖 `Bun` 全局与
+`docs/**/_tools/*.ts` 不会被类型检查。
+
+## 运行前提
+
+1. 先在另一个终端启动 dev server，并保持运行：
+
+   ```bash
+   bun run dev            # 默认 http://localhost:1420
+   ```
+
+2. 页面就绪的判据是 `#dock` 出现（最多等 10 秒）。应用外壳尚未挂载时脚本会
+   超时并打印实际错误，而不是给出误导性的低分。
+
+3. 浏览器来自 `docs/模块需求/_tools/cdp.ts` 的候选路径：本机需要 Chrome 或
+   Edge，二者存在其一即可。每次运行都会用临时用户目录，不影响你正在用的浏览器。
+
+端口不是 1420 时用 `--url` 覆盖：
+
+```bash
+bun run dev --port 1421
+bun run ui:regress --only 00 --url http://localhost:1421
+```
+
+## 命令
+
+```bash
+bun run ui:regress                 # 跑全部 107 张
+bun run ui:regress --only 00       # 只跑模块 00；可写 --only 00,07 或多次 --only
+bun run ui:cases                   # 跑全部用例
+bun run ui:cases --only 03         # 只跑 cases/03.ts
+```
+
+视口统一为 1440 × 900、清晰度 1；`openPage` 已附带
+`prefers-reduced-motion: reduce`，截图前再等 300 毫秒，减少动画抖动。
+
+## 截图回归的判定
+
+- 截图写到 `tools/ui-check/out/<NN>-<短名>.png`（目录已生成，可随时删除）。
+- 相似度：两张 PNG 各自缩到 32 × 32 灰度后算平均绝对差，返回 0–1。
+- `baseline.json` 不存在时：记录本次分数，打印「已记录 N 张基线」，全部 PASS。
+- `baseline.json` 存在时：分数低于 `基线 - 0.03` 或绝对值低于 `0.85` 记 FAIL；
+  `accepted-deltas.md` 里登记过的 `NN/短名` 降为 WARN。
+- 有新配方时自动补充基线并提示「已补充 N 张新基线」。
+- 有 FAIL 时退出码为 1，方便 CI 与收口检查。
+
+`baseline.json` 是机器文件，请整体提交；`out/` 只是本次产物，不要提交。
+
+### 与参考图的预期差异
+
+Element Plus 替换原生控件后，下列差异属于已声明范围（见计划 3.4.3），出现时在
+`accepted-deltas.md` 里逐条登记理由，不要直接放宽阈值：
+
+- 设置页与弹窗的控件高度、圆角、字体略不同；
+- 弹窗遮罩层的背景色略深；
+- 参考图按 dpr 2 截取，本工具按 dpr 1 截取，缩放后像素级抗锯齿差异。
+
+## 配方的执行规则
+
+- 通用前置：先点 `[data-tab="reminders"]`（实现默认页签是「常规」，原型默认停在
+  提醒管理），再执行配方步骤。
+- 执行 `click` / `rclick` / `dblclick` / `hover` / `fill` / `focus` / `key` /
+  `scroll` / `wait` / `crop`；`marks` 一律跳过（回归不画编号圆号）。
+- `js` 步骤必须查 `overrides.ts`：
+  - 原型内部函数与全局状态换成 `window.__jjMock` 的调试接口；
+  - 纯装饰（给圆号让位、取消全选底色）登记为空操作；
+  - 未登记或条数对不上时直接报错，避免配方新增脚本被静默跳过。
+- 新增/修改配方后的处理顺序：先在 `overrides.ts` 补登记 → 跑 `--only NN` →
+  确认相似度 → 必要时更新 `baseline.json`。
+
+## 用例写法
+
+`cases/` 目录可选；不存在或为空时 `ui:cases` 输出「共 0 条用例」并以 0 退出。
+每个文件（如 `cases/03.ts`）可以导出：
+
+```ts
+// 单条用例，自己操作页面
+export default {
+  name: '新增锁屏提醒',
+  async run(ctx) {
+    await ctx.click('[data-act="rem-add"][data-kind="lock"]');
+    ctx.assert((await ctx.count('#rem-list .rem-item')) === 6, '提醒条数应为 6');
+  },
+};
+
+// 或按配方步骤执行
+export default {
+  name: '打开提醒管理',
+  steps: [
+    { t: 'click', sel: '[data-tab="reminders"]' },
+    { t: 'wait', ms: 200 },
+    { t: 'crop', sel: '#rem-list' },
+  ],
+};
+```
+
+也可以导出数组，或 `{ cases: [...] }`。`ctx` 是页面会话（`UiSession`）加用例键：
+
+- 导航与等待：`goto(url)`、`waitFor(sel)`、`wait(ms)`
+- 操作：`click`、`rclick`、`dblclick`、`hover`、`fill`、`focus`、`key`、
+  `scroll`、`page.eval(js)`
+- 断言：`assert(cond, message)`、`exists(sel)`、`count(sel)`、`text(sel)`、
+  `attr(sel, name)`
+- 截图与比较：`crop(sel, pad?)`、`shot(path, clip?)`、`similarity(a, b)`
+- 批量步骤：`ctx.steps([...])`
+
+用例的登录、页签切换等共享前置由各文件自己完成；跨模块链路用例放在
+`cases/flows.ts`，`--only` 过滤时按文件名前两位匹配（`flows` 只在全量运行时执行）。
