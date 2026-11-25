@@ -1,0 +1,48 @@
+/**
+ * 主题变量骨架。
+ *
+ * 浅色是默认值，深色挂在 `html.dark` 上——和 Element Plus 暗色模式共用同一个开关，
+ * 应用切换配色时只需给 `<html>` 增删 `dark` 类。
+ */
+:root {
+  --jj-color-bg: #f5f3ef;
+  --jj-color-surface: #fffdf9;
+  --jj-color-text: #1e1b17;
+  --jj-color-text-muted: #6a645c;
+  --jj-color-accent: #1f6f5c;
+  --jj-color-border: #e3ddd3;
+  --jj-radius-md: 10px;
+  --jj-space-unit: 4px;
+
+  /* 与 Element Plus 变量对齐，保证组件与自绘界面同色 */
+  --el-bg-color: var(--jj-color-bg);
+  --el-bg-color-overlay: var(--jj-color-surface);
+  --el-text-color-primary: var(--jj-color-text);
+  --el-text-color-regular: var(--jj-color-text-muted);
+  --el-border-color: var(--jj-color-border);
+  --el-color-primary: var(--jj-color-accent);
+}
+
+html.dark {
+  --jj-color-bg: #14171a;
+  --jj-color-surface: #1c2126;
+  --jj-color-text: #eceff1;
+  --jj-color-text-muted: #9aa3aa;
+  --jj-color-accent: #4ec3a3;
+  --jj-color-border: #2a3138;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--jj-color-bg);
+  color: var(--jj-color-text);
+  font-family: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}

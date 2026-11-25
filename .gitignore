@@ -1,0 +1,16 @@
+.workbuddy/memory/*.md
+docs/模块需求/images/*.png
+
+# 依赖与构建产物
+node_modules
+dist
+dist-ssr
+*.local
+
+# Tauri 构建产物
+src-tauri/target
+src-tauri/gen
+
+# 日志
+logs
+*.log
