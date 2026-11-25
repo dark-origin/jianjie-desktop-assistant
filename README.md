@@ -1,39 +1,60 @@
 # 简颉桌面助手
 
-#### 介绍
-{**以下是 Gitee 平台说明，您可以替换此简介**
-Gitee 是 OSCHINA 推出的基于 Git 的代码托管平台（同时支持 SVN）。专为开发者提供稳定、高效、安全的云端软件开发协作平台
-无论是个人、团队、或是企业，都能够用 Gitee 实现代码托管、项目管理、协作开发。企业项目请看 [https://gitee.com/enterprises](https://gitee.com/enterprises)}
+健康办公桌面助手：定时提醒你休息、进入健康锁屏播放轻运动视频、管理今日任务。本仓库当前处于「需求定稿、实现未启动」阶段：10 个模块的需求文档已完成并经原型逐条核实，技术方案为 **Rust + Tauri v2 + Element Plus**。
 
-#### 软件架构
-软件架构说明
+## 核心理念
 
+**核心功能和业务逻辑全部在 Rust 侧，Tauri 只做 UI 薄封装。**
 
-#### 安装教程
+判断标准：一个逻辑会因为「窗口关了」而丢失或出错吗？会，就必须放 Rust（例如提醒到点触发、稍后重弹、跨夜暂停窗口、勾选连带排序）。前端只做三件事：画界面、转发用户操作、接收后端事件。
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 文档入口
 
-#### 使用说明
+| 文档 | 内容 |
+|---|---|
+| `docs/模块需求/00-模块总览.md` | 从这里读起：模块地图、界面清单、原型现状 |
+| `docs/模块需求/01…10-*.md` | 10 个模块的需求文档（图文、流程图、时序图） |
+| `docs/模块需求/images/` | 真实运行截图（107 张） |
+| `docs/前端设计文档.md` | 旧版前端设计（P0–P7 页面编号沿用） |
+| `docs/功能设计方案.md` | 旧版功能方案（MyGo 技术栈部分已过时，业务描述仍可参考） |
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+需求文档每份的第 6 节是「做完后怎么检查」清单，实现验收以它为准。
 
-#### 参与贡献
+## 目录结构（规划）
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+```text
+src/                 前端：Vue 3 + Element Plus，薄 UI
+  views/             界面组件，与模块文档一一对应
+  stores/            Pinia，仅作 Rust 状态的镜像缓存，无业务判断
+  api/               invoke 与 listen 的唯一封装出口
+src-tauri/           后端：核心业务层
+  src/domain/        纯 Rust 业务规则（不依赖 tauri，可独立单测）
+  src/app/           Tauri 壳层：命令入口、托盘、热键、事件推送
+  src/repo/          落盘层：JSON 配置与任务数据
+docs/                需求文档（见上表）
+```
 
+详细规范（目录职责、模块 → 代码映射、命名、分层依赖方向、测试要求）全部集中在 `AGENTS.md`。
 
-#### 特技
+## 技术栈
 
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+- 后端：Rust + Tauri v2
+- 前端：Vue 3 + Element Plus + Pinia + Vite
+- 数据：本地 JSON 文件（`app_data_dir`），不引入数据库
+- 包管理：前端用 bun，Rust 用 cargo
+
+## 开发（实现启动后可用）
+
+```bash
+bun install          # 安装前端依赖
+bun tauri dev        # 开发模式：前端热更新 + Rust 自动重编
+bun tauri build      # 打包发布版
+cargo test           # Rust 业务规则单测（在 src-tauri/ 下）
+```
+
+## 参与贡献
+
+1. Fork 本仓库
+2. 新建功能分支
+3. 提交代码（业务规则改动必须附带 `src-tauri/tests/` 下的用例）
+4. 新建 Pull Request
