@@ -1,0 +1,36 @@
+/**
+ * 单窗口内三个主窗口的尺寸与叠放规则。
+ *
+ * 规则：`.stage` 只有一个 grid 单元，三个 `.win`（设置中心、看板、今日任务）都占
+ * `grid-area:1/1`，靠各自的 `hidden`（Vue 侧用 `v-show`）切换，同一时刻只显示一个；
+ * 看板最大化时铺满舞台并去掉圆角与边框，与原型 `#win-board[data-max="true"]` 一致。
+ * 尺寸取自 OpenDesign 原型 `.win`、`#win-settings`、`#win-board[data-max]`、`#win-tasks`。
+ */
+/* `.stage` 的网格与居中来自 dock.css，这里只把三个窗口叠进同一个单元 */
+.stage>.win {
+  grid-area: 1 / 1;
+}
+
+#win-settings {
+  width: min(1088px, 100%);
+}
+
+#win-board {
+  width: min(1180px, 100%);
+  height: min(764px, 100%);
+}
+
+#win-board[data-max="true"] {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border-color: transparent;
+}
+
+body[data-theme="dark"] #win-board[data-max="true"] {
+  border-color: transparent;
+}
+
+#win-tasks {
+  width: min(760px, 100%);
+}

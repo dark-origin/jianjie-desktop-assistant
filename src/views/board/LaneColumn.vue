@@ -1,0 +1,241 @@
+<script setup lang="ts">
+/**
+ * 看板单个分组：分组头、快速输入、任务卡或 Markdown 编辑区、右边缘调宽手柄。
+ *
+ * 结构与原型 `laneHtml()` 逐字对齐（`.lane`、`.lane-head`、`.lane-body`、
+ * `.lane-composer`、`.lane-resize`），任务行复用 `TaskTree`。所有操作都发看板命令，
+ * 折叠、切换视图、调宽、勾选与层级调整的规则都留在 Mock 里。
+ */
+import { onBeforeUnmount, ref, watch } from 'vue';
+
+import { MAX_QUICK_TASK_LEN } from '../../api/contract';
+import AppIcon from '../../components/AppIcon.vue';
+import TaskTree from '../../components/TaskTree.vue';
+import { confirm } from '../../composables/useConfirm';
+import { useBoardStore } from '../../stores/useBoardStore';
+import type { LaneState } from './dialogTypes';
+
+const props = defineProps<{
+  /** 分组视图，含已序列化的 Markdown 文本。 */
+  lane: LaneState;
+}>();
+
+const emit = defineEmits<{
+  /** 请求编辑任务（点任务行空白处或铅笔）。 */
+  edit: [taskId: string];
+  /** 开始拖动本分组。 */
+  dragstart: [laneId: string];
+  /** 拖到本分组上释放。 */
+  drop: [laneId: string];
+}>();
+
+const board = useBoardStore();
+
+/** 快速输入框里的文字。 */
+const quickTitle = ref('');
+/** Markdown 编辑区的本地文本；不与视图回写，避免打断输入光标。 */
+const mdText = ref(props.lane.mdText);
+
+/** 切到另一个分组时重新取该分组的 Markdown 文本；同组输入不再回写，避免打断光标。 */
+watch(
+  () => props.lane.id,
+  () => {
+    mdText.value = props.lane.mdText;
+  },
+);
+
+/**
+ * 执行一个看板命令，不等待结果（视图由 store 事件整体替换）。
+ *
+ * @param name 命令 id。
+ * @param args 命令入参。
+ */
+function run(name: string, args: Record<string, unknown>): void {
+  void board.dispatch(name, args);
+}
+
+/** 快速添加任务：回车提交后清空输入，结果由提示条反馈。 */
+function submitQuick(): void {
+  const title = quickTitle.value.trim();
+  if (!title) return;
+  quickTitle.value = '';
+  run('lane-task-add', { laneId: props.lane.id, title });
+}
+
+/** 勾选任务：整棵子树跟随。 */
+function toggleTask(taskId: string): void {
+  run('todo-toggle', { laneId: props.lane.id, taskId });
+}
+
+/** 调整层级：Tab 降级、Shift+Tab 升级。 */
+function levelTask(taskId: string, delta: number): void {
+  run('todo-level', { laneId: props.lane.id, taskId, delta });
+}
+
+/** 删除任务：先确认再删。 */
+async function deleteTask(taskId: string): Promise<void> {
+  const task = props.lane.tasks.find((item) => item.id === taskId);
+  if (!task) return;
+  const ok = await confirm({
+    title: '删除任务',
+    body: `「${task.title}」及其子任务会一起删除，操作不可撤销。`,
+    okLabel: '删除',
+    danger: true,
+  });
+  if (ok) run('todo-delete', { laneId: props.lane.id, taskId });
+}
+
+/** 删除分组：先确认，再交给命令处理「至少保留一个」的保护。 */
+async function deleteLane(): Promise<void> {
+  const ok = await confirm({
+    title: '删除分组',
+    body: `「${props.lane.name}」里的 ${props.lane.total} 个任务会一起删除，操作不可撤销。`,
+    okLabel: '删除',
+    danger: true,
+  });
+  if (ok) run('lane-del', { id: props.lane.id });
+}
+
+/** 点任务行空白处打开编辑弹窗；按钮与输入框不触发。 */
+function onBodyClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement;
+  if (target.closest('button,input,textarea,a')) return;
+  const row = target.closest('.task') as HTMLElement | null;
+  if (row?.dataset.task) emit('edit', row.dataset.task);
+}
+
+/** Markdown 输入：把整段文本交给 Mock 解析成任务。 */
+function onMdInput(event: Event): void {
+  const text = (event.target as HTMLTextAreaElement).value;
+  mdText.value = text;
+  run('md-mode', { laneId: props.lane.id, text });
+}
+
+/** 当前正在进行的宽度拖动。 */
+let resizing: { startX: number; startWidth: number } | null = null;
+
+/** 开始拖动右边缘。 */
+function startResize(event: PointerEvent): void {
+  event.preventDefault();
+  resizing = { startX: event.clientX, startWidth: board.state?.laneWidth ?? 360 };
+  window.addEventListener('pointermove', onResizeMove);
+  window.addEventListener('pointerup', stopResize);
+}
+
+/** 拖动中：按位移换算宽度，命令内部再夹 240–600。 */
+function onResizeMove(event: PointerEvent): void {
+  if (!resizing) return;
+  const width = Math.round(resizing.startWidth + (event.clientX - resizing.startX));
+  if (width === board.state?.laneWidth) return;
+  run('lane-resize', { width });
+}
+
+/** 结束拖动并清理监听。 */
+function stopResize(): void {
+  resizing = null;
+  window.removeEventListener('pointermove', onResizeMove);
+  window.removeEventListener('pointerup', stopResize);
+}
+
+onBeforeUnmount(stopResize);
+</script>
+
+<template>
+  <article
+    class="lane"
+    :data-lane="lane.id"
+    :data-folded="lane.folded ? 'true' : 'false'"
+    :style="{ '--lane-color': lane.color }"
+    @dragover.prevent
+    @drop.prevent="emit('drop', lane.id)"
+  >
+    <header class="lane-head">
+      <span class="lane-dot" aria-hidden="true" />
+      <div>
+        <p class="lane-title">{{ lane.name }}</p>
+        <p class="lane-count">完成 {{ lane.done }} / {{ lane.total }}</p>
+      </div>
+      <button
+        type="button"
+        class="icon-btn"
+        data-act="lane-fold"
+        :data-lane="lane.id"
+        :aria-expanded="lane.folded ? 'false' : 'true'"
+        :aria-label="`${lane.folded ? '展开' : '折叠'}${lane.name}`"
+        @click="run('lane-fold', { id: lane.id })"
+      >
+        <AppIcon :name="lane.folded ? 'chevron' : 'down'" :size="15" />
+      </button>
+      <button
+        type="button"
+        class="icon-btn"
+        data-act="lane-mode"
+        :data-lane="lane.id"
+        :title="lane.mode === 'md' ? '切到卡片视图' : '切到 Markdown'"
+        :aria-label="`${lane.name}：${lane.mode === 'md' ? '切到卡片视图' : '切到 Markdown'}`"
+        @click="run('lane-mode', { id: lane.id })"
+      >
+        <AppIcon :name="lane.mode === 'md' ? 'columns' : 'code'" :size="14" />
+      </button>
+      <button
+        type="button"
+        class="icon-btn"
+        data-act="lane-del"
+        :data-lane="lane.id"
+        title="删除分组"
+        :aria-label="`删除分组${lane.name}`"
+        @click="deleteLane"
+      >
+        <AppIcon name="trash" :size="14" />
+      </button>
+      <button
+        type="button"
+        class="icon-btn lane-grip"
+        draggable="true"
+        :data-lane-handle="lane.id"
+        title="拖动调整分组位置"
+        :aria-label="`拖动调整${lane.name}的位置`"
+        @dragstart="emit('dragstart', lane.id)"
+      >
+        <AppIcon name="grip" :size="15" />
+      </button>
+    </header>
+    <div class="lane-body" :data-md="lane.mode === 'md' ? '1' : '0'" @click="onBodyClick">
+      <form class="lane-composer" :data-lane-form="lane.id" @submit.prevent="submitQuick">
+        <input
+          class="input lane-input"
+          type="text"
+          :maxlength="MAX_QUICK_TASK_LEN"
+          placeholder="输入任务，回车添加"
+          autocomplete="off"
+          :aria-label="`在${lane.name}新增任务`"
+          v-model="quickTitle"
+        />
+      </form>
+      <div v-if="lane.mode === 'md'" class="md-wrap">
+        <p class="md-hint">- 内容 或 - [ ] 内容 都算未完成，- [x] 表示已完成；缩进两格为下一级</p>
+        <textarea
+          class="md-editor"
+          :data-lane-md="lane.id"
+          :aria-label="`${lane.name}的 Markdown 清单`"
+          spellcheck="false"
+          :value="mdText"
+          @input="onMdInput"
+        />
+      </div>
+      <template v-else>
+        <TaskTree
+          v-for="task in lane.tasks"
+          :key="task.id"
+          :task="task"
+          @toggle="toggleTask"
+          @edit="emit('edit', $event)"
+          @delete="deleteTask"
+          @level="levelTask(task.id, $event)"
+        />
+        <p v-if="lane.tasks.length === 0" class="lane-empty">这个分组还没有任务。切换到 Markdown 视图可以直接写清单。</p>
+      </template>
+    </div>
+    <span class="lane-resize" :data-lane-resize="lane.id" role="separator" :aria-label="`拖动调整${lane.name}的宽度`" @pointerdown="startResize" />
+  </article>
+</template>

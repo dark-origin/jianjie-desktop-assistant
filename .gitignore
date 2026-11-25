@@ -14,3 +14,7 @@ src-tauri/gen
 # 日志
 logs
 *.log
+
+# 界面校验产物：截图可重建，基线留档用于比较
+tools/ui-check/out
+.screenshots/**/*.png

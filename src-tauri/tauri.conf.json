@@ -12,44 +12,14 @@
   "app": {
     "windows": [
       {
-        "label": "settings",
-        "title": "简颉 · 设置中心",
-        "width": 980,
-        "height": 720,
-        "minWidth": 880,
-        "minHeight": 600,
-        "visible": true
-      },
-      {
-        "label": "board",
-        "title": "简颉 · 计划任务看板",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 960,
-        "minHeight": 600,
-        "visible": false
-      },
-      {
-        "label": "today",
-        "title": "简颉 · 今日任务",
-        "width": 420,
-        "height": 680,
-        "minWidth": 360,
-        "minHeight": 520,
-        "visible": false
-      },
-      {
-        "label": "page-overlay",
-        "title": "简颉 · 提醒页面",
-        "url": "index.html#/pages/popup",
-        "width": 800,
-        "height": 600,
-        "fullscreen": true,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "visible": false
+        "label": "main",
+        "title": "简颉 · 桌面助手",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1180,
+        "minHeight": 760,
+        "center": true,
+        "decorations": true
       }
     ],
     "security": {

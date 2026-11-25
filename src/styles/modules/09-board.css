@@ -1,0 +1,11 @@
+/**
+ * 09 计划任务看板的样式补充：原型工具栏里用内联样式写的两处间距与强调色，
+ * 这里改成类规则，其余样式沿用 `styles/board.css`。
+ */
+.board-toolbar .hint {
+  margin: 0 2px 0 4px;
+}
+
+.board-toolbar .hint b {
+  color: var(--fg);
+}

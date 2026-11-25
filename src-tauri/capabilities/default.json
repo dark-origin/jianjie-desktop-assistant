@@ -1,12 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "三个主窗口与全屏提醒页面的默认权限",
+  "description": "单窗口默认权限",
   "windows": [
-    "settings",
-    "board",
-    "today",
-    "page-overlay"
+    "main"
   ],
   "permissions": [
     "core:default",

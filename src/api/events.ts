@@ -1,75 +1,73 @@
 /**
- * Rust 事件订阅的唯一出口。
+ * 前端订阅 Rust 事件的唯一出口。
  *
- * 约定：其他前端文件一律不得直接调用 `listen(`。事件名必须与
- * `src-tauri/src/app/events.rs` 中的常量保持一致，改名时两处一起改。
+ * 约定：`listen(` 只允许出现在本文件。store 一律经 `onEvent()` 订阅；
+ * Mock 阶段由 `installMock()` 把事件源换成进程内分发器。
  */
+
 import { listen } from '@tauri-apps/api/event';
 
 /** 取消订阅函数，调用后不再收到该事件。 */
 export type Unsubscribe = () => void;
 
-/** Rust 侧事件名常量。 */
+/** 事件名常量：取值与 Mock 分发器、后续 Rust 侧常量保持一致。 */
 export const EVENT_NAMES = {
+  shellChanged: 'shell://changed',
   settingsChanged: 'settings://changed',
   reminderChanged: 'reminder://changed',
-  schedulerTick: 'scheduler://tick',
-  taskTreeChanged: 'task-tree://changed',
+  templatesChanged: 'templates://changed',
   libraryChanged: 'library://changed',
+  taskTreeChanged: 'task-tree://changed',
+  todayChanged: 'today://changed',
+  schedulerTick: 'scheduler://tick',
+  playerChanged: 'player://changed',
+  pageChanged: 'page://changed',
+  toastPush: 'toast://push',
 } as const;
+
+/** 事件名取值类型。 */
+export type EventName = (typeof EVENT_NAMES)[keyof typeof EVENT_NAMES];
+
+/**
+ * 事件源实现：订阅一个事件名，把载荷交给回调，并返回取消订阅函数。
+ *
+ * @param name 事件名，通常取 `EVENT_NAMES` 的某个值。
+ * @param handler 载荷处理函数，只接收载荷本体。
+ * @returns 取消订阅函数。
+ */
+export type EventSource = (
+  name: string,
+  handler: (payload: unknown) => void,
+) => Promise<Unsubscribe>;
+
+/** 默认事件源：走 Tauri 的 `listen`。 */
+const defaultSource: EventSource = (name, handler) =>
+  listen<unknown>(name, (event) => handler(event.payload));
+
+/** 当前生效的事件源，默认指向 Tauri。 */
+let source: EventSource = defaultSource;
+
+/**
+ * 替换事件源实现，Mock 模式用它换成进程内分发器。
+ *
+ * @param fn 新的事件源实现。
+ */
+export function setEventSource(fn: EventSource): void {
+  source = fn;
+}
+
+/** 恢复默认事件源，供测试与热更新清理使用。 */
+export function resetEventSource(): void {
+  source = defaultSource;
+}
 
 /**
  * 订阅一个事件，只把载荷交给回调。
  *
- * @param name Rust 侧事件名。
- * @param handler 载荷处理函数。
+ * @param name 事件名，通常取 `EVENT_NAMES` 的某个值。
+ * @param cb 载荷处理函数，参数按 `T` 收窄。
  * @returns 取消订阅函数。
  */
-async function subscribe<T>(name: string, handler: (payload: T) => void): Promise<Unsubscribe> {
-  return listen<T>(name, (event) => handler(event.payload));
-}
-
-/**
- * 订阅设置变更事件。
- *
- * @param handler 最新设置快照。
- */
-export function onSettingsChanged(handler: (payload: unknown) => void): Promise<Unsubscribe> {
-  return subscribe(EVENT_NAMES.settingsChanged, handler);
-}
-
-/**
- * 订阅提醒定义变更事件。
- *
- * @param handler 最新提醒快照。
- */
-export function onReminderChanged(handler: (payload: unknown) => void): Promise<Unsubscribe> {
-  return subscribe(EVENT_NAMES.reminderChanged, handler);
-}
-
-/**
- * 订阅调度器心跳事件。
- *
- * @param handler 本次心跳的调度状态。
- */
-export function onSchedulerTick(handler: (payload: unknown) => void): Promise<Unsubscribe> {
-  return subscribe(EVENT_NAMES.schedulerTick, handler);
-}
-
-/**
- * 订阅任务树变更事件，计划看板与今日清单共用。
- *
- * @param handler 最新任务快照。
- */
-export function onTaskTreeChanged(handler: (payload: unknown) => void): Promise<Unsubscribe> {
-  return subscribe(EVENT_NAMES.taskTreeChanged, handler);
-}
-
-/**
- * 订阅内容库变更事件。
- *
- * @param handler 最新内容库快照。
- */
-export function onLibraryChanged(handler: (payload: unknown) => void): Promise<Unsubscribe> {
-  return subscribe(EVENT_NAMES.libraryChanged, handler);
+export async function onEvent<T>(name: string, cb: (payload: T) => void): Promise<Unsubscribe> {
+  return source(name, (payload) => cb(payload as T));
 }

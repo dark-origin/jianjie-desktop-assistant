@@ -1,0 +1,14 @@
+/* 04 内容库：页签内的补充样式，主体样式在 library.css。 */
+.lib-bar-sub {
+  padding-top: 0;
+  border-top: none
+}
+
+#lib-groups {
+  margin: 0
+}
+
+.lib-empty {
+  grid-column: 1 / -1;
+  padding: 26px 4px
+}

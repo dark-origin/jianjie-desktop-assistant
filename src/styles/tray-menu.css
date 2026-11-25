@@ -1,0 +1,53 @@
+/* ---------- tray menu ---------- */
+.tray-menu {
+  position: fixed;
+  right: 12px;
+  bottom: 64px;
+  width: 224px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-pop);
+  padding: 5px;
+  z-index: 400;
+  animation: popIn 160ms var(--ease)
+}
+
+.tm-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer
+}
+
+.tm-item:hover {
+  background: var(--hover-tint)
+}
+
+.tm-item .tm-state {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted)
+}
+
+.tm-item[aria-checked="true"] .tm-check {
+  color: var(--accent-text)
+}
+
+.tm-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 5px
+}
+
+.tm-item.danger {
+  color: var(--danger)
+}

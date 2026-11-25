@@ -1,0 +1,48 @@
+/**
+ * 看板分组行数与拖动反馈：1/2/3 行的网格行高、分组拖拽态与右边缘调宽手柄。
+ *
+ * 规则：`#lanes[data-lines]` 决定行数；`.lane.dragging` 是被拖起的分组，
+ * `.lane.drop-target` 是落点高亮。内容照抄 OpenDesign 原型 570–581 行。
+ */
+/* ============ revision: board lines / lane drag ============ */
+#lanes[data-lines="2"] {
+  grid-template-rows: repeat(2, minmax(0, 1fr))
+}
+
+#lanes[data-lines="3"] {
+  grid-template-rows: repeat(3, minmax(0, 1fr))
+}
+
+#lanes[data-lines="3"] .lane-body {
+  min-height: 0
+}
+
+#lanes[data-lines="2"] .lane-body {
+  min-height: 0
+}
+
+#lanes .lane:only-child {
+  grid-row: 1 / -1
+}
+
+.lane-grip {
+  cursor: grab
+}
+
+.lane-grip:active {
+  cursor: grabbing
+}
+
+.lane.dragging {
+  opacity: .45;
+  border-style: dashed
+}
+
+.lane.drop-target {
+  outline: 2px dashed var(--accent-deep);
+  outline-offset: -2px
+}
+
+.lane {
+  transition: opacity 140ms
+}
