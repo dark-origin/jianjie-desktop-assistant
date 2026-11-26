@@ -179,6 +179,24 @@ pub fn import(library: &mut Library, mut item: LibraryItem) -> DomainResult<Id> 
     Ok(id)
 }
 
+/// 重扫内容目录后用新清单校正默认锁屏视频。
+///
+/// 旧默认视频仍在清单里就保留；否则回落到第一条视频，没有视频时置空。
+/// 扫描出的 id 是文件名，用户调整文件名后这里保证默认视频不会指向不存在的条目。
+pub fn keep_default_video(library: &mut Library, previous: Option<&str>) {
+    let still_valid = previous
+        .and_then(|id| find(library, id))
+        .filter(|item| item.kind == LibraryKind::Video)
+        .map(|item| item.id.clone());
+    library.default_video_id = still_valid.or_else(|| {
+        library
+            .items
+            .iter()
+            .find(|item| item.kind == LibraryKind::Video)
+            .map(|item| item.id.clone())
+    });
+}
+
 /// 全部背景图，随机轮换的候选集。
 pub fn backgrounds(library: &Library) -> Vec<&LibraryItem> {
     library

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
-use crate::repo::{config_repo, library_repo, task_repo};
+use crate::repo::{config_repo, task_repo};
 
 /// 提交前最多记住多少个域的变化。
 pub const DOMAINS: [&str; 6] = ["settings", "reminders", "library", "templates", "board", "today"];
@@ -91,8 +91,9 @@ impl SharedStore {
         self.revision = revision;
     }
 
-    /// 从磁盘加载六个域。
+    /// 从磁盘加载共享域：设置与提醒（`config.json`）、模板、看板、今日清单。
     ///
+    /// 内容库不落盘，读回的是空库，随后由内容目录扫描填充。
     /// 任一文件缺失都返回 `Ok(None)`，表示「还没有完整存档」，由前端走 `data_init` 播种。
     ///
     /// # Errors
@@ -110,14 +111,15 @@ impl SharedStore {
         let Some(today) = task_repo::load_today(dir)? else {
             return Ok(None);
         };
-        let Some(library) = library_repo::load(dir)? else {
-            return Ok(None);
-        };
         Ok(Some(SharedData {
             config_saved: config.config_saved,
             config_applied: config.config_applied,
             reminders_saved: config.reminders_saved,
-            library,
+            // 内容库不再落盘：启动后由内容目录扫描填充，存档里读回空库即可。
+            library: crate::domain::model::Library {
+                items: Vec::new(),
+                default_video_id: None,
+            },
             templates,
             board,
             today,
@@ -126,7 +128,8 @@ impl SharedStore {
 
     /// 把发生变化的域写回磁盘；还没初始化时什么也不做。
     ///
-    /// 设置与提醒同属 `config.json`，任一变化都整体重写。
+    /// 设置与提醒同属 `config.json`，任一变化都整体重写；内容库是内容目录扫描结果，
+    /// 只存在于内存，不会写盘。
     ///
     /// # Errors
     /// 任一文件写入失败时返回 [`DomainError`]，后续域不再写入。
@@ -142,9 +145,6 @@ impl SharedStore {
                 &data.config_applied,
                 &data.reminders_saved,
             )?;
-        }
-        if changed("library") {
-            library_repo::save(dir, &data.library)?;
         }
         if changed("templates") {
             task_repo::save_templates(dir, &data.templates)?;

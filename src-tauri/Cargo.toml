@@ -36,8 +36,22 @@ chrono = { version = "0.4", features = ["clock"] }
 
 # 开机自启要写 HKCU\...\Run（需求 R02-07）。tauri 的传递依赖里已锁了同一版本，
 # 直接引用不新增下载，`cargo build --offline` 可用。
+#
+# `windows-sys`：单实例守卫用 `CreateMutexW`（Win32_System_Threading +
+# Win32_Security + Win32_Foundation）；内容库封面用 Shell 缩略图
+# （Win32_UI_Shell + Win32_System_Com）与 GDI+ 另存 PNG（Win32_Graphics_Gdi /
+# Win32_Graphics_GdiPlus）。版本与 tauri 锁定的一致，离线可用。
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -525,7 +525,7 @@ fn library_detail(library: &Library, item: &LibraryItem) -> LibraryDetailView {
         },
         meta_label: if is_video { "时长与来源" } else { "用途" }.to_string(),
         meta_text: if is_video {
-            format!("{} · 本地文件 · MP4 1080p", text::fmt_clock(f64::from(item.duration)))
+            format!("{} · 本地文件", text::fmt_clock(f64::from(item.duration)))
         } else {
             IMAGE_USAGE.to_string()
         },

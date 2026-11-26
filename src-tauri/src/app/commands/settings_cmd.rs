@@ -330,6 +330,8 @@ pub mod rules {
         let mut applied = defaults.clone();
         let mut reminders = baseline.clone();
         let mut reminders_saved = baseline.clone();
+        // 内容文件夹是用户选定的内容库位置，重置设置不应把它挪回默认目录。
+        let content_dir = ui::config_saved(state).content_dir;
         settings::reset(
             &defaults,
             &baseline,
@@ -339,6 +341,9 @@ pub mod rules {
             &mut reminders,
             &mut reminders_saved,
         );
+        saved.content_dir = content_dir.clone();
+        draft.content_dir = content_dir.clone();
+        applied.content_dir = content_dir;
         *ui::config_draft(ui) = draft;
         *ui::reminders_draft(ui) = reminders;
         ui.selected_reminder = None;
@@ -380,6 +385,8 @@ pub mod rules {
         text: Option<&str>,
     ) -> Result<SettingsView, DomainError> {
         ui::ensure(state, ui);
+        // 导入的配置不携带界面外的文件夹选择：保留当前内容文件夹，避免把内容库挪回默认目录。
+        let content_dir = ui::config_saved(state).content_dir;
         match text.filter(|text| !text.trim().is_empty()) {
             Some(text) => {
                 let payload = settings::parse_import(text)?;
@@ -398,6 +405,9 @@ pub mod rules {
                 }
             }
         }
+        if let Some(draft) = ui.config_draft.as_mut() {
+            draft.content_dir = content_dir;
+        }
         Ok(ui::settings_view(state, ui))
     }
 
@@ -413,6 +423,39 @@ pub mod rules {
     /// 更新内容文件夹路径。
     pub fn set_library_dir(ui: &mut UiState, dir: &str) {
         ui.library_dir = dir.to_string();
+    }
+
+    /// 更换内容文件夹：写进三份设置副本并返回需要落盘的域。
+    ///
+    /// 内容库是扫描结果，换目录后由命令层触发重扫，因此这里只负责设置本身。
+    ///
+    /// # Errors
+    /// 共享数据未初始化或版本冲突时返回 [`CommandError`]。
+    pub fn set_content_dir(
+        state: &mut AppState,
+        ui: &mut UiState,
+        dir: &str,
+    ) -> Result<(SettingsView, Vec<String>), CommandError> {
+        ui::ensure(state, ui);
+        set_library_dir(ui, dir);
+        *ui::config_draft(ui) = {
+            let mut draft = ui::config_draft(ui).clone();
+            draft.content_dir = dir.to_string();
+            draft
+        };
+        let mut saved = ui::config_saved(state);
+        saved.content_dir = dir.to_string();
+        let mut applied = state
+            .store
+            .data()
+            .map(|data| data.config_applied.clone())
+            .unwrap_or_default();
+        applied.content_dir = dir.to_string();
+        let changed = ui::update_store(state, |data| {
+            data.config_saved = saved;
+            data.config_applied = applied;
+        })?;
+        Ok((ui::settings_view(state, ui), changed))
     }
 
     /// 更新检查的提示文案：固定「已是最新版本」，版本号与检查时刻。
@@ -807,7 +850,7 @@ pub fn settings_snooze_reset(
     Ok(view)
 }
 
-/// 更换内容文件夹：打开系统选择文件夹窗口，选完写回路径并广播。
+/// 更换内容文件夹：打开系统选择文件夹窗口，选完写进设置并触发重扫。
 #[tauri::command]
 pub fn settings_lib_path(
     app: AppHandle,
@@ -819,8 +862,25 @@ pub fn settings_lib_path(
         let Some(path) = folder.and_then(|path| path.simplified().into_path().ok()) else {
             return;
         };
-        rules::set_library_dir(&mut ui::lock_ui(), &path.display().to_string());
+        let dir = path.display().to_string();
+        let changed = {
+            let manager = handle.state::<Mutex<AppState>>();
+            let mut guard = state::lock(&manager);
+            let mut ui = ui::lock_ui();
+            match rules::set_content_dir(&mut guard, &mut ui, &dir) {
+                Ok((_, changed)) => changed,
+                Err(err) => {
+                    eprintln!("[settings] 写入内容文件夹失败：{}", err.message);
+                    publish(&handle);
+                    return;
+                }
+            }
+        };
+        if let Err(err) = ui::finish(&handle, &changed) {
+            eprintln!("[settings] 内容文件夹落盘失败：{}", err.message);
+        }
         publish(&handle);
+        crate::app::library_scan::spawn(&handle);
     });
     Ok(view)
 }

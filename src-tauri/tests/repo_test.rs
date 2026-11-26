@@ -1,4 +1,6 @@
-//! repo 层的落盘行为：备份、损坏恢复、缺文件、原子写，以及六个域的完整往返。
+//! repo 层的落盘行为：备份、损坏恢复、缺文件、原子写，以及共享域的完整往返。
+//!
+//! 内容库来自内容目录扫描、不落盘，因此往返用例只覆盖设置、提醒、模板、看板与今日。
 //!
 //! 全部用例都在 `CARGO_TARGET_TMPDIR` 下的独立目录做真实读写，跑完不残留。
 
@@ -8,7 +10,7 @@ use std::path::PathBuf;
 use jianjie_desktop_assistant_lib::app::store::{DOMAINS, SharedStore};
 use jianjie_desktop_assistant_lib::domain::error::CODE_STORAGE;
 use jianjie_desktop_assistant_lib::domain::model::{AppConfig, Library, SharedData};
-use jianjie_desktop_assistant_lib::repo::{self, config_repo, library_repo, task_repo};
+use jianjie_desktop_assistant_lib::repo::{self, config_repo, task_repo};
 use serde_json::{json, Value};
 
 /// 为每个用例准备独立目录：同一用例重复运行时先清空。
@@ -133,7 +135,7 @@ fn interrupted_write_keeps_old_content() {
 }
 
 #[test]
-fn save_domains_writes_five_files_and_reloads() {
+fn save_domains_writes_four_files_and_reloads() {
     let dir = temp_dir("roundtrip");
     let data = sample_data();
     let mut store = SharedStore::default();
@@ -141,25 +143,32 @@ fn save_domains_writes_five_files_and_reloads() {
     assert!(written, "首次初始化应写入");
 
     let domains: Vec<String> = DOMAINS.iter().map(|name| (*name).to_string()).collect();
-    store.save_domains(&dir, &domains).expect("六域落盘");
+    store.save_domains(&dir, &domains).expect("四域落盘");
 
     for file_name in [
         config_repo::FILE_NAME,
         task_repo::TEMPLATES_FILE,
         task_repo::BOARD_FILE,
         task_repo::TODAY_FILE,
-        library_repo::FILE_NAME,
     ] {
         assert!(
             dir.join(file_name).is_file(),
             "{file_name} 应出现在应用数据目录"
         );
     }
+    assert!(
+        !dir.join("library.json").exists(),
+        "内容库来自目录扫描，不应产生 library.json"
+    );
 
     let loaded = SharedStore::load_from(&dir)
         .expect("应能读回")
-        .expect("五个文件齐全时应返回数据");
+        .expect("四个文件齐全时应返回数据");
     assert_eq!(loaded, data, "落盘再读回应与内存数据一致");
+    assert!(
+        loaded.library.items.is_empty(),
+        "内容库不落盘，读回的应是空库"
+    );
 }
 
 #[test]

@@ -219,6 +219,10 @@ pub struct AppConfig {
     pub pause_to: String,
     /// 默认锁屏视频 id，空串表示未指定。
     pub video_id: String,
+    /// 内容文件夹。空串表示「应用数据目录下的 `content`」，由应用层解析成绝对路径，
+    /// 因此存档在换机器或换用户后仍然可用。
+    #[serde(default = "default_content_dir")]
+    pub content_dir: String,
     /// 休息时长，分钟。
     pub duration: u32,
     /// 健康锁屏退出方式。
@@ -236,6 +240,11 @@ pub struct AppConfig {
 /// `tray_only` 的缺省值：启动后只在托盘。
 fn default_tray_only() -> bool {
     true
+}
+
+/// `content_dir` 的缺省值：空串，由应用层解析为应用数据目录下的 `content`。
+fn default_content_dir() -> String {
+    String::new()
 }
 
 impl Default for AppConfig {
@@ -257,6 +266,7 @@ impl Default for AppConfig {
             pause_from: "12:00".into(),
             pause_to: "13:30".into(),
             video_id: "v1".into(),
+            content_dir: String::new(),
             duration: 20,
             exit_method: ExitMethod::Button,
             volume: 60,

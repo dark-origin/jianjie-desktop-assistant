@@ -135,6 +135,8 @@ export interface AppConfig {
   pauseTo: string;
   /** 默认锁屏视频 id，空串表示未指定。 */
   videoId: string;
+  /** 内容文件夹；空串表示应用数据目录下的 `content`，由 Rust 解析成绝对路径。 */
+  contentDir: string;
   /** 休息时长，分钟，1–180。 */
   duration: number;
   /** 健康锁屏退出方式。 */

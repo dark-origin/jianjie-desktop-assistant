@@ -81,19 +81,21 @@ views → stores → api → (Tauri IPC) → app/commands → domain → repo
 | `scheduler.rs` | 到点判定、暂停三来源、跨夜窗口、20 秒轮询、稍后重弹、错过处理 | R06-* |
 | `task_tree.rs` | 勾选连带、完成排序、层级增减（≤3 级）、子任务删除 | R09-*、R10-*、R05-* |
 | `markdown.rs` | Markdown ⇄ 任务树，三套方言（模板/看板导入/导出） | R05-*、R09-* |
-| `library.rs` | 默认锁屏视频改绑、背景随机不重复、搜索过滤、删除级联 | R04-* |
+| `library.rs` | 默认锁屏视频改绑（重扫后校正）、背景随机不重复、搜索过滤、删除级联 | R04-* |
 
 | app 文件 | 职责 | 上限 |
 |---|---|---|
 | `commands/settings_cmd.rs` 等 | 参数收发、一行调 domain | 每个 command 函数 ≤15 行 |
 | `tray.rs`、`hotkeys.rs`、`events.rs` | 系统交互与事件推送 | 只翻译系统 API，不含规则 |
 | `media.rs` | 音视频播放、提示音、封面截取 | 同上 |
+| `library_scan.rs` | 内容目录扫描：清单、时长解析、缩略图封面缓存 | 只做 IO 与缓存，不含领域规则 |
 
 | repo 文件 | 管的文件（在 `app_data_dir` 下） |
 |---|---|
-| `config_repo.rs` | `config.json`（设置 + 提醒列表） |
+| `config_repo.rs` | `config.json`（设置 + 提醒列表 + 内容目录 `contentDir`） |
 | `task_repo.rs` | `board.json`、`today.json`、`templates.json` |
-| `library_repo.rs` | `library.json`（内容索引；媒体本体在用户指定目录） |
+
+内容库不落盘：由内容目录扫描（`app/library_scan.rs`）填充内存 `Library`，条目 id 与标题取自文件名，时长解析自 MP4/WebM 元数据，封面用同目录同名 sidecar 图片或 Windows Shell 缩略图（缓存于 `covers/`）。
 
 落盘规则：写入必须「写临时文件 + 原子改名」，写前留一份 `.bak`；单文件损坏时从 `.bak` 恢复并告警。
 

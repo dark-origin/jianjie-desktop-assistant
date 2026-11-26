@@ -17,7 +17,6 @@ use serde::Serialize;
 use crate::domain::error::DomainError;
 
 pub mod config_repo;
-pub mod library_repo;
 pub mod task_repo;
 
 /// 读取并反序列化 JSON 文件。

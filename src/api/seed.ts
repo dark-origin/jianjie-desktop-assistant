@@ -85,6 +85,7 @@ export function createInitialConfig(): AppConfig {
     pauseFrom: '12:00',
     pauseTo: '13:30',
     videoId: DEFAULT_VIDEO_ID,
+    contentDir: '',
     duration: 20,
     exitMethod: 'button',
     volume: 60,
@@ -439,7 +440,9 @@ export function buildSharedSeed(): SharedData {
     configSaved,
     configApplied: cloneConfig(configSaved),
     remindersSaved: cloneReminders(reminders),
-    library: { items: createSeedLibrary(), defaultVideoId: DEFAULT_VIDEO_ID },
+    // 内容库不落盘：生产播种给空库，随后由 Rust 扫描内容目录填充；
+    // 浏览器 Mock 仍用 createSeedLibrary() 走静态种子。
+    library: { items: [], defaultVideoId: null },
     templates: createSeedTemplates(),
     board: { lanes: createSeedLanes(), lines: 2, laneWidth: DEFAULT_LANE_WIDTH },
     today: { items: createSeedToday() },

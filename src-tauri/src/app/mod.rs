@@ -8,6 +8,7 @@ pub mod commands;
 pub mod engine;
 pub mod events;
 pub mod hotkeys;
+pub mod library_scan;
 pub mod media;
 pub mod noise_store;
 pub mod state;

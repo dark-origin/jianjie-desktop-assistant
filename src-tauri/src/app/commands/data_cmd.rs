@@ -45,6 +45,8 @@ pub fn data_init(
         }
         engine::after_data_changed(&app, &["settings".to_string(), "reminders".to_string()]);
         notify(&app);
+        // 内容库来自内容目录扫描，播种完成后补一次扫描填充清单。
+        crate::app::library_scan::spawn(&app);
     }
     snapshot
 }
@@ -98,8 +100,8 @@ fn persist(app: &AppHandle, domains: &[String]) -> Result<(), DomainError> {
     guard.store.save_domains(&dir, domains)
 }
 
-/// 广播共享数据变更。
-fn notify(app: &AppHandle) {
+/// 广播共享数据变更，供命令层与内容扫描共用。
+pub fn notify(app: &AppHandle) {
     let manager = app.state::<Mutex<AppState>>();
     let snapshot = state::lock(&manager).store.snapshot();
     let payload = DataChanged {

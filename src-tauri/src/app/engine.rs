@@ -11,7 +11,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use crate::app::state::{self, AppState, CARD_FALLBACK, TOAST_FALLBACK};
 use crate::app::store::{SharedStore, all_domains};
 use crate::app::windows;
-use crate::app::{autostart, events, hotkeys, media, tray};
+use crate::app::{autostart, events, hotkeys, library_scan, media, tray};
 use crate::domain::model::{
     AppConfig, ExitReason, Library, PauseSource, PreviewRequest, Reminder, SessionForm,
     SessionKind, SessionView, ToastConfig, ToastKind,
@@ -98,6 +98,9 @@ pub fn start(app: &AppHandle) {
             autostart::sync_from_config(auto_start);
         }
     }
+    // 内容库来自内容目录扫描：存档恢复后立即扫一次；首次启动还没初始化时
+    // `data_init` 会再触发一次。
+    library_scan::spawn(app);
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(std::time::Duration::from_secs(1));

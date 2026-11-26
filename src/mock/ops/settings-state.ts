@@ -83,7 +83,7 @@ export function buildSettingsView(config: AppConfig = state.configDraft): Settin
     config: cloneConfig(config),
     dirty: isDirty(),
     pauseStatusText: state.schedulerView.pauseStatusText,
-    libraryDir: LIBRARY_DIR,
+    libraryDir: state.configDraft.contentDir || LIBRARY_DIR,
     version: APP_VERSION,
     exportText,
     appliedThemeMode: state.configApplied.themeMode,

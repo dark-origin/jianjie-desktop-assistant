@@ -470,6 +470,16 @@ pub fn lib_delete(
     ui::finish(&app, &changed)?;
     let kind = view.kind;
     publish(&app, kind);
+    // 扫描式内容库：删条目等价于删文件，再重扫一次让其它窗口的清单跟上。
+    if crate::app::library_scan::delete_entry_file(&app, &id).is_some() {
+        ui::toast(
+            &app,
+            ToastKind::Ok,
+            "文件已删除",
+            "该文件已从内容文件夹直接删除，并重新扫描。",
+        );
+        crate::app::library_scan::spawn(&app);
+    }
     Ok(view)
 }
 
