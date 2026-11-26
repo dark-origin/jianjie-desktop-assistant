@@ -1,6 +1,6 @@
 //! 白噪音规则的集成测试。
 //!
-//! 覆盖 `domain::noise` 的纯规则、`noise.json` 的写读往返，以及会话视图对提醒
+//! 覆盖 `domain::noise` 的纯规则、`noise.yml` 的写读往返，以及会话视图对提醒
 //! 白噪音配置的透传；只驱动纯状态机，不启动 Tauri 外壳。
 
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ use jianjie_desktop_assistant_lib::domain::noise::{
 };
 use jianjie_desktop_assistant_lib::domain::scheduler::FirePlan;
 use jianjie_desktop_assistant_lib::domain::session::Session;
-use jianjie_desktop_assistant_lib::repo::{read_json, write_json};
+use jianjie_desktop_assistant_lib::repo::{read_yaml, write_yaml};
 
 /// 基准固件，由 `tools/dump-seed.ts` 从 `createSeedState()` 导出。
 const SEED_FIXTURE: &str = include_str!("fixtures/seed-shared.json");
@@ -199,12 +199,12 @@ fn rule_noise_set_default_checks_existence() {
     assert_eq!(lib.default_id, "builtin-rain", "失败时默认项不应变化");
 }
 
-/// noise.json 写读往返：字段名按 camelCase 落盘，读回后完全相等。
+/// noise.yml 写读往返：字段名按 camelCase 落盘，读回后完全相等。
 #[test]
-fn rule_noise_library_round_trips_through_json_file() {
+fn rule_noise_library_round_trips_through_yaml_file() {
     let dir = unique_temp_dir();
     std::fs::create_dir_all(&dir).expect("应能创建临时目录");
-    let path = dir.join("noise.json");
+    let path = dir.join("noise.yml");
 
     let lib = NoiseLibrary {
         items: {
@@ -217,13 +217,13 @@ fn rule_noise_library_round_trips_through_json_file() {
         },
         default_id: "noise-1".into(),
     };
-    write_json(&path, &lib).expect("写入应成功");
+    write_yaml(&path, &lib).expect("写入应成功");
 
     let text = std::fs::read_to_string(&path).expect("应能读回文件");
-    assert!(text.contains("\"defaultId\""), "落盘字段名应为 camelCase");
-    assert!(text.contains("\"builtin\""), "内置种类应落盘");
+    assert!(text.contains("defaultId:"), "落盘字段名应为 camelCase");
+    assert!(text.contains("builtin:"), "内置种类应落盘");
 
-    let restored: NoiseLibrary = read_json(&path)
+    let restored: NoiseLibrary = read_yaml(&path)
         .expect("读取应成功")
         .expect("文件应存在");
     assert_eq!(restored, lib, "读回内容应与写入一致");
@@ -321,8 +321,8 @@ fn rule_noise_import_names_and_ids_stay_unique() {
 fn rule_noise_backup_recovers_corrupt_file() {
     let dir = unique_temp_dir();
     std::fs::create_dir_all(&dir).expect("应能创建临时目录");
-    let path = dir.join("noise.json");
-    let backup = dir.join("noise.json.bak");
+    let path = dir.join("noise.yml");
+    let backup = dir.join("noise.yml.bak");
 
     let mut lib = NoiseLibrary::default();
     let src = dir.join("noise-1.mp3").to_string_lossy().into_owned();
@@ -335,7 +335,7 @@ fn rule_noise_backup_recovers_corrupt_file() {
     save_at(&path, &lib).expect("第二次写入应成功");
     assert!(backup.exists(), "覆盖写入前应生成 .bak 备份");
 
-    std::fs::write(&path, "{ 坏掉的 JSON").expect("应能写坏主文件");
+    std::fs::write(&path, "items: [坏掉的 YAML").expect("应能写坏主文件");
     let restored = load_at(&path, &dir);
     assert_eq!(restored, lib, "主文件损坏时应从备份恢复出原库");
 

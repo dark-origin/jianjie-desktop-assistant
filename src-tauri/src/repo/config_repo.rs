@@ -1,17 +1,17 @@
-//! `config.json`：上次保存的设置、已生效的设置与提醒列表。
+//! `settings.yml`：上次保存的设置、已生效的设置与提醒列表。
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{read_json_with_recovery, write_json_with_backup};
+use super::{read_yaml_with_recovery, write_yaml_with_backup};
 use crate::domain::error::DomainError;
 use crate::domain::model::{AppConfig, Reminder};
 
 /// 文件名。
-pub const FILE_NAME: &str = "config.json";
+pub const FILE_NAME: &str = "settings.yml";
 
-/// `config.json` 的内容。
+/// `settings.yml` 的内容。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigFile {
@@ -35,12 +35,12 @@ struct ConfigFileRef<'a> {
     reminders_saved: &'a [Reminder],
 }
 
-/// 读取配置；文件不存在或损坏且无备份可用时返回 `Ok(None)` / 错误。
+/// 读取配置；文件不存在时返回 `Ok(None)`，损坏且无备份可用时返回错误。
 ///
 /// # Errors
 /// 文件损坏且备份也不可用时返回 [`DomainError`]。
 pub fn load(dir: &Path) -> Result<Option<ConfigFile>, DomainError> {
-    read_json_with_recovery(&dir.join(FILE_NAME))
+    read_yaml_with_recovery(&dir.join(FILE_NAME))
 }
 
 /// 保存配置：旧文件先备份，再原子写入。
@@ -58,5 +58,5 @@ pub fn save(
         config_applied,
         reminders_saved: reminders,
     };
-    write_json_with_backup(&dir.join(FILE_NAME), &value)
+    write_yaml_with_backup(&dir.join(FILE_NAME), &value)
 }

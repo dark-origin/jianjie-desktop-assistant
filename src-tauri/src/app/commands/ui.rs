@@ -23,10 +23,10 @@ use crate::domain::model::{
 };
 use crate::domain::text;
 
-/// 应用版本号，与 `src/mock/seed.ts` 的 `APP_VERSION` 一致。
+/// 应用版本号，界面「当前版本」与更新提示共用。
 pub const APP_VERSION: &str = "1.4.2";
 
-/// 内容文件夹的默认展示路径，与 `src/mock/seed.ts` 的 `LIBRARY_DIR` 一致。
+/// 内容文件夹的默认展示路径，与种子数据里的内容目录一致。
 pub const DEFAULT_LIBRARY_DIR: &str = "C:\\Users\\你\\Documents\\简颉\\library";
 
 /// 背景图详情区的用途说明，与 Mock 逐字一致。
@@ -37,7 +37,7 @@ const IMAGE_USAGE: &str = "作为锁屏与弹窗的背景图，锁屏时会从�
 pub struct UiState {
     /// 是否已经从共享数据播种过草稿。
     pub seeded: bool,
-    /// 播种时共享数据是否已初始化；未初始化时等 `data_init` 到达后再播种一次。
+    /// 播种时共享数据是否已初始化；未初始化时等后端播种完成后再播种一次。
     pub seed_initialized: bool,
     /// 编辑中的设置。
     pub config_draft: Option<AppConfig>,
@@ -98,7 +98,7 @@ pub fn lock_ui() -> MutexGuard<'static, UiState> {
 
 /// 首次使用时从共享数据播种草稿。
 ///
-/// 共享数据在播种前还没初始化（前端尚未 `data_init`）时，等初始化完成后再播种一次；
+/// 共享数据在播种前还没初始化（后端尚未播种）时，等初始化完成后再播种一次；
 /// 之后草稿就是唯一事实源，外部提交不会覆盖未保存的改动。
 pub fn ensure(state: &AppState, ui: &mut UiState) {
     let data = state.store.data();
@@ -345,15 +345,11 @@ pub fn finish(app: &AppHandle, changed: &[String]) -> Result<(), CommandError> {
     saved.map_err(CommandError::from)
 }
 
-/// 把发生变化的域写到应用数据目录。
+/// 把发生变化的域写到配置目录。
 fn persist(app: &AppHandle, domains: &[String]) -> Result<(), DomainError> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|err| DomainError::new("storage", format!("取应用数据目录失败：{err}")))?;
     let manager = app.state::<Mutex<AppState>>();
     let guard = state::lock(&manager);
-    guard.store.save_domains(&dir, domains)
+    guard.store.save_domains(domains)
 }
 
 /// 广播共享数据快照。

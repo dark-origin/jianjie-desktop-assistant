@@ -4,13 +4,11 @@
 //! 这里用「读快照 → 本地改 → 带版本号提交」的方式串行化，版本对不上时把最新快照
 //! 交回给调用方，由前端重放一次命令。纯结构，不依赖 tauri，可以单独测。
 
-use std::path::Path;
-
 use serde_json::Value;
 
 use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
-use crate::repo::{config_repo, library_repo, task_repo};
+use crate::repo::{config_repo, db_repo, library_repo, paths, task_repo};
 
 /// 提交前最多记住多少个域的变化。
 pub const DOMAINS: [&str; 6] = ["settings", "reminders", "library", "templates", "board", "today"];
@@ -91,26 +89,29 @@ impl SharedStore {
         self.revision = revision;
     }
 
-    /// 从磁盘加载六个域。
+    /// 从落盘位置加载六个域：设置、提醒、模板、内容库在 `<root>/config` 的 YAML，
+    /// 看板与今日清单在 `<root>/data/jianjie.db`。
     ///
-    /// 任一文件缺失都返回 `Ok(None)`，表示「还没有完整存档」，由前端走 `data_init` 播种。
+    /// 任一数据缺失都返回 `Ok(None)`，表示「还没有完整存档」，由启动链路用默认种子播种。
     ///
     /// # Errors
-    /// 文件损坏且备份不可用时返回 [`DomainError`]，调用方降级为前端播种。
-    pub fn load_from(dir: &Path) -> Result<Option<SharedData>, DomainError> {
-        let Some(config) = config_repo::load(dir)? else {
+    /// 文件或数据库损坏时返回 [`DomainError`]，调用方保持未初始化。
+    pub fn load_from() -> Result<Option<SharedData>, DomainError> {
+        let dir = paths::config_dir();
+        let Some(config) = config_repo::load(&dir)? else {
             return Ok(None);
         };
-        let Some(templates) = task_repo::load_templates(dir)? else {
+        let Some(templates) = task_repo::load_templates(&dir)? else {
             return Ok(None);
         };
-        let Some(board) = task_repo::load_board(dir)? else {
+        let db = paths::db_path();
+        let Some(board) = db_repo::load_board(&db)? else {
             return Ok(None);
         };
-        let Some(today) = task_repo::load_today(dir)? else {
+        let Some(today) = db_repo::load_today(&db)? else {
             return Ok(None);
         };
-        let Some(library) = library_repo::load(dir)? else {
+        let Some(library) = library_repo::load(&dir)? else {
             return Ok(None);
         };
         Ok(Some(SharedData {
@@ -124,36 +125,38 @@ impl SharedStore {
         }))
     }
 
-    /// 把发生变化的域写回磁盘；还没初始化时什么也不做。
+    /// 把发生变化的域写回落盘位置；还没初始化时什么也不做。
     ///
-    /// 设置与提醒同属 `config.json`，任一变化都整体重写。
+    /// 设置与提醒同属 `settings.yml`，任一变化都整体重写；模板写 `templates.yml`，
+    /// 看板与今日清单写 `<root>/data/jianjie.db`。
     ///
     /// # Errors
-    /// 任一文件写入失败时返回 [`DomainError`]，后续域不再写入。
-    pub fn save_domains(&self, dir: &Path, domains: &[String]) -> Result<(), DomainError> {
+    /// 任一文件或数据库写入失败时返回 [`DomainError`]，后续域不再写入。
+    pub fn save_domains(&self, domains: &[String]) -> Result<(), DomainError> {
         let Some(data) = self.data.as_ref() else {
             return Ok(());
         };
+        let dir = paths::config_dir();
         let changed = |name: &str| domains.iter().any(|domain| domain == name);
         if changed("settings") || changed("reminders") {
             config_repo::save(
-                dir,
+                &dir,
                 &data.config_saved,
                 &data.config_applied,
                 &data.reminders_saved,
             )?;
         }
         if changed("library") {
-            library_repo::save(dir, &data.library)?;
+            library_repo::save(&dir, &data.library)?;
         }
         if changed("templates") {
-            task_repo::save_templates(dir, &data.templates)?;
+            task_repo::save_templates(&dir, &data.templates)?;
         }
         if changed("board") {
-            task_repo::save_board(dir, &data.board)?;
+            db_repo::save_board(&paths::db_path(), &data.board)?;
         }
         if changed("today") {
-            task_repo::save_today(dir, &data.today)?;
+            db_repo::save_today(&paths::db_path(), &data.today)?;
         }
         Ok(())
     }

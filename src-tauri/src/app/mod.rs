@@ -45,7 +45,6 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::noise_cmd::noise_delete,
             commands::noise_cmd::noise_default,
             commands::data_cmd::data_pull,
-            commands::data_cmd::data_init,
             commands::data_cmd::data_commit,
             commands::scheduler_cmd::scheduler_get,
             commands::scheduler_cmd::scheduler_pause,
@@ -220,6 +219,16 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::shell_cmd::settings_tab,
         ])
         .setup(|app| {
+            // 先确定运行根目录并建好 config/data/cache，后续落盘统一走 repo::paths。
+            crate::repo::paths::init_dirs();
+            // 音频在便携根的 data/noise 下，静态 conf 表达不了 exe 同级目录，运行期放行。
+            use tauri::Manager;
+            if let Err(err) = app
+                .asset_protocol_scope()
+                .allow_directory(crate::repo::paths::noise_audio_dir(), true)
+            {
+                eprintln!("[app] 放行音频目录失败：{err}");
+            }
             let handle = app.handle().clone();
             let noise = noise_store::load(&handle);
             {

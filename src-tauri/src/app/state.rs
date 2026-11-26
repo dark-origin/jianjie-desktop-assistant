@@ -112,7 +112,7 @@ pub struct AppState {
     pub scheduler: Scheduler,
     /// 当前会话。
     pub session: Session,
-    /// 白噪音库，由 `noise.json` 落盘。
+    /// 白噪音库，由 `noise.yml` 落盘。
     pub noise: NoiseLibrary,
     /// 提示条队列。
     pub toasts: ToastQueue,

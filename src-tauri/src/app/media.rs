@@ -111,9 +111,8 @@ pub fn white_noise_playing() -> bool {
 /// 白噪音播放状态；停止后界面不发声音，但开关仍由播放器视图保存。
 static NOISE_PLAYING: AtomicBool = AtomicBool::new(false);
 
-/// 白噪音 wav 的缓存目录：音量进文件名，避免反复覆盖正在播放的文件。
-static NOISE_DIR: LazyLock<PathBuf> =
-    LazyLock::new(|| std::env::temp_dir().join("jianjie-media"));
+/// 白噪音 wav 的缓存目录：应用 cache 目录，音量进文件名，避免反复覆盖正在播放的文件。
+static NOISE_DIR: LazyLock<PathBuf> = LazyLock::new(crate::repo::paths::cache_dir);
 
 /// 提示音 wav 的缓存路径。
 static CUE_FILES: LazyLock<Mutex<[Option<PathBuf>; 2]>> =
@@ -143,7 +142,7 @@ const CUE_START: [f64; 3] = [523.25, 659.25, 783.99];
 /// 休息结束提示音：G5–E5–C5，下行。
 const CUE_END: [f64; 3] = [783.99, 659.25, 523.25];
 
-/// 取音频缓存目录；这里只用系统临时目录，文件按音量区分并复用。
+/// 取音频缓存目录；合成 wav 复用同一批文件，按音量区分。
 fn work_dir() -> &'static PathBuf {
     &NOISE_DIR
 }

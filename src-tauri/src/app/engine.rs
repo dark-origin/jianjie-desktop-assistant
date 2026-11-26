@@ -87,8 +87,8 @@ pub fn library_of(state: &AppState) -> Library {
 /// 启动心跳：先恢复磁盘存档，再开始每秒推进。
 pub fn start(app: &AppHandle) {
     restore_from_disk(app);
-    // 开机自启以磁盘里的已生效设置为准：存档还没恢复时交给前端 `data_init`
-    // 后的 after_data_changed 再同步，避免拿默认值擅改用户注册表。
+    // 开机自启以磁盘里的已生效设置为准：删档后由默认种子恢复时同样按种子设置
+    // 同步，避免拿运行期默认值擅改用户注册表。
     if let Some(manager) = app.try_state::<Mutex<AppState>>() {
         let auto_start = state::lock(&manager)
             .store
@@ -108,35 +108,47 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// 从应用数据目录恢复六个共享域。
+/// 从配置目录（`<root>/config`）恢复六个共享域。
 ///
-/// 没有完整存档时保持未初始化，前端 `initSync` 随后走 `data_init` 播种。
-/// 恢复成功后按最新设置重绑热键、重排提醒，并刷新托盘。
+/// 没有完整存档时用 [`crate::domain::seed`] 的默认数据播种并立即落盘，保证首次
+/// 启动就有存档；恢复成功后按最新设置重绑热键、重排提醒，并刷新托盘。
 fn restore_from_disk(app: &AppHandle) {
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
         return;
     };
-    let dir = match app.path().app_data_dir() {
-        Ok(dir) => dir,
-        Err(err) => {
-            eprintln!("[app] 取应用数据目录失败，改用前端播种：{err}");
-            return;
-        }
-    };
-    let loaded = match SharedStore::load_from(&dir) {
+    let loaded = match SharedStore::load_from() {
         Ok(loaded) => loaded,
         Err(err) => {
-            eprintln!("[app] 读取存档失败，改用前端播种：{err}");
+            eprintln!("[app] 读取存档失败，保持未初始化：{err}");
             return;
         }
     };
-    let Some(data) = loaded else {
+    let seeded = loaded.is_none();
+    let data = loaded.unwrap_or_else(crate::domain::seed::shared);
+    apply_restored(app, &manager, data, seeded);
+}
+
+/// 把恢复（或播种）的数据写进状态；播种时立刻写出全部域，避免首启无存档。
+fn apply_restored(
+    app: &AppHandle,
+    manager: &tauri::State<'_, Mutex<AppState>>,
+    data: crate::domain::model::SharedData,
+    seeded: bool,
+) {
+    let (_, written) = state::lock(manager).store.init(data);
+    if !written {
         return;
-    };
-    let (_, written) = state::lock(&manager).store.init(data);
-    if written {
-        let changed = all_domains();
-        after_data_changed(app, &changed);
+    }
+    if seeded {
+        save_seed(manager);
+    }
+    after_data_changed(app, &all_domains());
+}
+
+/// 首次播种落盘：六个域一次写全；失败只告警，界面仍可用内存数据。
+fn save_seed(manager: &tauri::State<'_, Mutex<AppState>>) {
+    if let Err(err) = state::lock(manager).store.save_domains(&all_domains()) {
+        eprintln!("[app] 首次播种落盘失败：{err}");
     }
 }
 
@@ -689,7 +701,7 @@ pub fn after_data_changed(app: &AppHandle, changed: &[String]) {
     if hotkeys_changed {
         hotkeys::rebind(app, &config);
     }
-    // 已生效设置里的「开机自启」变了（保存/应用/取消/重置/前端播种）才同步注册表，
+    // 已生效设置里的「开机自启」变了（保存/应用/取消/重置/首次播种）才同步注册表，
     // 需求 R02-07；改主题之类无关设置不必碰系统注册表。
     if settings_changed && auto_start_changed {
         autostart::sync_from_config(config.auto_start);

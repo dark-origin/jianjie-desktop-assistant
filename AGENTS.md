@@ -24,7 +24,7 @@
 2. **`domain/` 不 import tauri**。它是纯 Rust 库，所有规则必须能脱离窗口写单元测试。
 3. **前端代码里不出现 `invoke`/`listen` 字面量**。所有通道调用集中在 `src/api/commands.ts` 和 `src/api/events.ts`。
 4. **常驻逻辑必须活过窗口关闭**：提醒到点、稍后重弹、暂停窗口轮询（每 20 秒）在 Rust 侧跑，前端只听事件弹页面。
-5. **数据落盘只经 `src-tauri/src/repo/`**，写到 `app_data_dir`；前端不直接碰文件。
+5. **数据落盘只经 `src-tauri/src/repo/`**，写入便携式存储根（开发态=项目根，打包态=程序目录，可用环境变量 `JIANJIE_HOME` 重定向）：配置在 `config/`（YAML），数据在 `data/`（SQLite 库、媒体），运行时缓存在 `cache/`；前端不直接碰文件。
 6. **前端禁止业务性定时器**：`setInterval`/`setTimeout` 只许用于 UI 动画和倒计时显示（时长由事件载荷给出），轮询业务状态一律在 Rust。
 
 ---
@@ -89,13 +89,16 @@ views → stores → api → (Tauri IPC) → app/commands → domain → repo
 | `tray.rs`、`hotkeys.rs`、`events.rs` | 系统交互与事件推送 | 只翻译系统 API，不含规则 |
 | `media.rs` | 音视频播放、提示音、封面截取 | 同上 |
 
-| repo 文件 | 管的文件（在 `app_data_dir` 下） |
+| repo 文件 | 管的存储 |
 |---|---|
-| `config_repo.rs` | `config.json`（设置 + 提醒列表） |
-| `task_repo.rs` | `board.json`、`today.json`、`templates.json` |
-| `library_repo.rs` | `library.json`（内容索引；媒体本体在用户指定目录） |
+| `paths.rs` | 存储根解析与 `config/`、`data/`、`cache/` 目录布局 |
+| `config_repo.rs` | `config/settings.yml`（设置 + 提醒列表） |
+| `task_repo.rs` | `config/templates.yml`（模板；看板与今日已移 SQLite） |
+| `library_repo.rs` | `config/library.yml`（内容索引；媒体本体约定存 `data/library/`，真实导入链路未实现，当前导入为演示条目） |
+| `db_repo.rs` | `data/jianjie.db`（SQLite：看板 board、今日清单 today 两域文档表） |
+| `noise_store.rs`（app 层） | `config/noise.yml`（声源索引）+ `data/noise/`（音频本体） |
 
-落盘规则：写入必须「写临时文件 + 原子改名」，写前留一份 `.bak`；单文件损坏时从 `.bak` 恢复并告警。
+落盘规则：配置类写入必须「写临时文件 + 原子改名」，写前留一份 `.bak`；单文件损坏时从 `.bak` 恢复并告警。SQLite 自带事务与 WAL，不额外做 `.bak`。默认种子数据由 `domain/seed.rs` 权威提供，首次启动 Rust 自行播种。
 
 ## 3. 命名规范
 
@@ -204,6 +207,6 @@ views → stores → api → (Tauri IPC) → app/commands → domain → repo
 ## 禁止
 
 - 禁止改 `docs/模块需求/`（需求文档是定稿产物；确需修订先提出来）。
-- 禁止引入数据库、状态管理之外的重依赖（存储用 JSON 文件）。
+- 禁止引入数据库、状态管理之外的重依赖（存储用 `config/*.yml` + `data/jianjie.db` SQLite；新增依赖须用户确认）。
 - 禁止执行 `git add`/`git commit`，提交由用户完成。
 - 临时文件写 `C:\Users\n0tf0\.omp\tmp\` 下的独立子目录，任务结束删除。
