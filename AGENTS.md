@@ -89,6 +89,7 @@ views → stores → api → (Tauri IPC) → app/commands → domain → repo
 | `tray.rs`、`hotkeys.rs`、`events.rs` | 系统交互与事件推送 | 只翻译系统 API，不含规则 |
 | `media.rs` | 音视频播放、提示音、封面截取 | 同上 |
 | `library_scan.rs` | 内容目录扫描：清单、时长解析、缩略图封面缓存 | 只做 IO 与缓存，不含领域规则 |
+| `single_instance.rs` | 单实例守卫：命名互斥量，第二个实例启动即退出 | 只做系统 API 调用 |
 
 | repo 文件 | 管的文件（在 `app_data_dir` 下） |
 |---|---|

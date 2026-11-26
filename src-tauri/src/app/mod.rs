@@ -11,6 +11,7 @@ pub mod hotkeys;
 pub mod library_scan;
 pub mod media;
 pub mod noise_store;
+pub mod single_instance;
 pub mod state;
 pub mod store;
 pub mod tray;
@@ -23,7 +24,10 @@ use tauri::{Builder, Manager};
 use crate::app::state::AppState;
 
 /// 构建应用实例：插件、状态、命令、托盘、热键与心跳。
+///
+/// 启动时先过单实例守卫：已有实例在运行就打印提示并以退出码 1 结束进程。
 pub fn build() -> Builder<tauri::Wry> {
+    ensure_single_instance();
     Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -282,4 +286,16 @@ pub fn build() -> Builder<tauri::Wry> {
                 engine::broadcast(&app, events::WINDOW_MAXIMIZED, &maximized);
             }
         })
+}
+
+/// 单实例守卫：已有实例在运行时打印提示并以退出码 1 结束进程。
+///
+/// 必须在 [`Builder::build`] 之前判定：Tauri 在 `setup` 之前就已按配置建好全部
+/// 窗口（见 tauri 源码 `app::setup` 先 `WebviewWindowBuilder::from_config` 再调用
+/// 用户钩子），交给 `setup` 检查会让第二个实例先闪一遍窗口再退出。
+fn ensure_single_instance() {
+    if let Err(err) = single_instance::claim_system() {
+        eprintln!("[app] {err}");
+        std::process::exit(1);
+    }
 }
