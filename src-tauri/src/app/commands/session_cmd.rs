@@ -12,7 +12,7 @@ use crate::domain::model::{CommandError, ExitReason, PreviewRequest, SessionView
 #[tauri::command]
 pub fn session_get(state: State<'_, Mutex<AppState>>) -> SessionView {
     let guard = state::lock(&state);
-    guard.session.view(guard.scheduler.is_paused())
+    engine::session_view_of(&guard)
 }
 
 /// 打开预览会话（托盘子菜单、提醒管理、内容库都用它）。

@@ -26,6 +26,7 @@ export const EVENT_NAMES = {
   sessionChanged: 'session://changed',
   schedulerChanged: 'scheduler://changed',
   windowMaximized: 'window://maximized',
+  noiseChanged: 'noise://changed',
 } as const;
 
 /** 事件名取值类型。 */

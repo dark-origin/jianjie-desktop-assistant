@@ -15,13 +15,17 @@ name = "jianjie_desktop_assistant_lib"
 # 本项目只做桌面端：`staticlib`/`cdylib` 只给移动端用，而 Windows 的 GNU 工具链
 # 链接 cdylib 时会因导出序号超过 65535 直接失败，因此只保留 `rlib`。
 crate-type = ["rlib"]
+# lib 没有内联单测，测试全在 tests/ 集成目标；关闭 lib 测试目标可避免它链接
+# Tauri 资源后启动即 STATUS_ENTRYPOINT_NOT_FOUND，同时避免给 bin 重复挂资源。
+test = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# 托盘功能需要显式打开 `tray-icon` 特性，默认特性集里没有它。
-tauri = { version = "2", features = ["tray-icon"] }
+# 托盘功能需要显式打开 `tray-icon` 特性；`protocol-asset` 用于前端用
+# `convertFileSrc` 播放导入的白噪音文件。两者默认特性集里都没有。
+tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"

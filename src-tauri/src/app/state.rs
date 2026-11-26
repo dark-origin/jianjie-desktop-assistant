@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::app::store::SharedStore;
 use crate::domain::model::{
-    AppConfig, SchedulerView, SessionView, ToastConfig, ToastItem, ToastKind,
+    AppConfig, NoiseLibrary, SchedulerView, SessionView, ToastConfig, ToastItem, ToastKind,
 };
 use crate::domain::scheduler::Scheduler;
 use crate::domain::session::Session;
@@ -112,6 +112,8 @@ pub struct AppState {
     pub scheduler: Scheduler,
     /// 当前会话。
     pub session: Session,
+    /// 白噪音库，由 `noise.json` 落盘。
+    pub noise: NoiseLibrary,
     /// 提示条队列。
     pub toasts: ToastQueue,
     /// 上一次见过的已生效设置，用于识别热键与开机自启的变化。
@@ -134,6 +136,7 @@ impl Default for AppState {
             store: SharedStore::default(),
             scheduler: Scheduler::default(),
             session: Session::default(),
+            noise: NoiseLibrary::default(),
             toasts: ToastQueue::default(),
             config_cache: None,
             card_size: None,

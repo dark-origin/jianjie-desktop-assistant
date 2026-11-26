@@ -95,17 +95,27 @@ export function isNative(name: string): boolean {
 }
 
 /**
- * 调用一个命令，超过 `COMMAND_TIMEOUT_MS` 未返回即抛错。
+ * 调用一个命令，超过 `timeoutMs` 未返回即抛错。
  *
  * @param name 命令 id。
  * @param args 命令入参，省略表示无参。
+ * @param timeoutMs 超时毫秒数，省略取 `COMMAND_TIMEOUT_MS`；`0`（或负数）表示不限时，
+ * 用于系统文件对话框这类可能长时间停留的命令。
  * @returns 命令返回值，按 `T` 收窄。
  * @throws {Error} 超时（错误信息为 `命令超时：<name>`）。
  */
-export async function callCommand<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+export async function callCommand<T>(
+  name: string,
+  args?: Record<string, unknown>,
+  timeoutMs: number = COMMAND_TIMEOUT_MS,
+): Promise<T> {
+  if (timeoutMs <= 0) {
+    return (await transport(name, args)) as T;
+  }
+
   let timer: number | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`命令超时：${name}`)), COMMAND_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new Error(`命令超时：${name}`)), timeoutMs);
   });
 
   try {

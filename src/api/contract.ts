@@ -227,6 +227,7 @@ export const COMMAND_GROUPS = {
     'player-seek',
     'p-seek',
     'player-sound',
+    'player-noise-pick',
   ],
   pages: ['pages.get', 'toast.get', 'video-open', 'vm-close', 'vm-toggle', 'vm-mute', 'vm-max'],
 } as const;
@@ -269,6 +270,10 @@ export const NATIVE_COMMANDS = [
   'debug_tray_item',
   'debug_hotkey',
   'debug_resume',
+  'noise_get',
+  'noise_import',
+  'noise_delete',
+  'noise_default',
 ] as const;
 
 /** 原生命令 id 的联合类型。 */

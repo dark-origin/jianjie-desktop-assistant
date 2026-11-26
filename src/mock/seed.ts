@@ -13,6 +13,7 @@ import {
   type Id,
   type LaneMode,
   type LibraryItem,
+  type NoiseItem,
   type PlayerView,
   type Reminder,
   type SchedulerView,
@@ -96,6 +97,8 @@ export interface MockState {
   remindersSaved: Reminder[];
   /** 内容库条目与默认锁屏视频。 */
   library: { items: LibraryItem[]; defaultVideoId: string | null };
+  /** 白噪音列表与默认项；内置三条在前，导入项按导入顺序追加。 */
+  noise: { items: NoiseItem[]; defaultId: string };
   /** 看板分组、行数与宽度；最大化状态由窗口决定，不在共享数据里。 */
   board: { lanes: MockLane[]; lines: 1 | 2 | 3; laneWidth: number };
   /** 今日任务清单与 Markdown 视图开关。 */
@@ -145,6 +148,22 @@ export function createInitialConfig(): AppConfig {
 }
 
 /**
+ * 创建内置白噪音三条。
+ *
+ * 内置项没有文件：`src` 为空串，播放时由前端按 `builtin` 实时合成（白噪 / 粉红 / 雨声），
+ * `size` 固定为 0，与用户导入项区分。
+ *
+ * @returns 白噪音、粉红噪音、雨声，顺序即列表顺序
+ */
+export function createBuiltinNoiseItems(): NoiseItem[] {
+  return [
+    { id: 'builtin-white', name: '白噪音', src: '', builtin: 'white', size: 0 },
+    { id: 'builtin-pink', name: '粉红噪音', src: '', builtin: 'pink', size: 0 },
+    { id: 'builtin-rain', name: '雨声', src: '', builtin: 'rain', size: 0 },
+  ];
+}
+
+/**
  * 创建提醒种子 r1–r5。
  *
  * 原型里空串表示「未指定内容」，这里映射为 `RANDOM_CONTENT`：视频回落到默认锁屏视频、
@@ -168,6 +187,8 @@ export function createSeedReminders(): Reminder[] {
       title: '该起来活动一下了',
       preBody: '还有 {remaining}就要休息了，先把手上的事收个尾。',
       body: '离开屏幕，站起来走一走，让眼睛和肩颈都松下来。',
+      noiseEnabled: false,
+      noiseId: 'default',
       showVideo: true,
       contentVideo: RANDOM_CONTENT,
       contentBg: RANDOM_CONTENT,
@@ -187,6 +208,8 @@ export function createSeedReminders(): Reminder[] {
       title: '喝口水吧',
       preBody: '',
       body: '已经专注 45 分钟，起身接杯水。',
+      noiseEnabled: false,
+      noiseId: 'default',
       showVideo: true,
       contentVideo: RANDOM_CONTENT,
       contentBg: RANDOM_CONTENT,
@@ -206,6 +229,8 @@ export function createSeedReminders(): Reminder[] {
       title: '把肩膀放下来',
       preBody: '',
       body: '肩沉、脚实、屏幕与视线齐平。',
+      noiseEnabled: false,
+      noiseId: 'default',
       showVideo: true,
       contentVideo: RANDOM_CONTENT,
       contentBg: RANDOM_CONTENT,
@@ -225,6 +250,8 @@ export function createSeedReminders(): Reminder[] {
       title: '看向 6 米外',
       preBody: '',
       body: '20 秒后再回到屏幕，眼睛会舒服很多。',
+      noiseEnabled: false,
+      noiseId: 'default',
       showVideo: false,
       contentVideo: NO_VIDEO,
       contentBg: 'b1',
@@ -244,6 +271,8 @@ export function createSeedReminders(): Reminder[] {
       title: '今天想完成什么',
       preBody: '',
       body: '用两分钟写下今天最重要的三件事。',
+      noiseEnabled: false,
+      noiseId: 'default',
       showVideo: true,
       contentVideo: 'v3',
       contentBg: RANDOM_CONTENT,
@@ -489,6 +518,9 @@ export function createInitialPlayer(volume = 60): PlayerView {
     muted: false,
     volume,
     whiteNoise: false,
+    noiseItems: createBuiltinNoiseItems(),
+    noiseDefaultId: 'builtin-white',
+    noiseId: '',
     stageFullscreen: false,
     tasksOpen: true,
     complete: false,
@@ -550,6 +582,7 @@ export function createSeedState(): MockState {
     reminders,
     remindersSaved: cloneReminders(reminders),
     library: { items: createSeedLibrary(), defaultVideoId: DEFAULT_VIDEO_ID },
+    noise: { items: createBuiltinNoiseItems(), defaultId: 'builtin-white' },
     board: { lanes: createSeedLanes(), lines: 2, laneWidth: DEFAULT_LANE_WIDTH },
     today: { items: createSeedToday(), markdownMode: false },
     templates: createSeedTemplates(),

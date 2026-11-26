@@ -2,19 +2,28 @@
 /**
  * 提醒管理页签：左侧提醒清单 + 右侧选中项的编辑器 + 底部两个新增按钮。
  *
- * 页面只做三件事：渲染 `RemindersView`、把用户动作转成 `reminders` 命令、删除前按
- *  `canDeleteSelected` 弹确认框。所有文案、默认值、上下限与脏标记都由 Mock 负责。
+ * 页面只做四件事：渲染 `RemindersView`、把用户动作转成 `reminders` 命令、删除前按
+ *  `canDeleteSelected` 弹确认框、把白噪音声源列表交给编辑器。
+ * 所有文案、默认值、上下限与脏标记都由 Mock 负责。
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 
+import type { Unsubscribe } from '../../api/events';
 import type { ReminderKind, ReminderMode } from '../../api/types';
 import { useConfirm } from '../../composables/useConfirm';
+import { useNoiseStore } from '../../stores/useNoiseStore';
 import { useRemindersStore } from '../../stores/useRemindersStore';
 import ReminderEditor from './ReminderEditor.vue';
 import ReminderList from './ReminderList.vue';
 
 const reminders = useRemindersStore();
+const noise = useNoiseStore();
 const { confirm } = useConfirm();
+
+/** 白噪音视图；编辑器只用到声源列表与默认 id。 */
+const noiseView = computed(() => noise.state);
+/** 白噪音变更事件的取消订阅函数。 */
+let unsubNoise: Unsubscribe | null = null;
 
 /** 提醒管理视图；未加载时为 `null`。 */
 const view = computed(() => reminders.state);
@@ -104,6 +113,16 @@ function preview(): void {
 function previewLock(): void {
   if (selected.value) run('rem-lock-preview', { id: selected.value.id });
 }
+
+onMounted(async () => {
+  if (!noise.state) await noise.load();
+  unsubNoise = await noise.onEvent();
+});
+
+onBeforeUnmount(() => {
+  unsubNoise?.();
+  unsubNoise = null;
+});
 </script>
 
 <template>
@@ -120,6 +139,8 @@ function previewLock(): void {
           :reminder="selected"
           :videos="view.videos"
           :backgrounds="view.backgrounds"
+          :noise-items="noiseView?.items ?? []"
+          :noise-default-id="noiseView?.defaultId ?? ''"
           @field="writeField"
           @mode="setMode"
           @time-add="addTime"

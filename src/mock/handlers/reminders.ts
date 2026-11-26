@@ -150,6 +150,15 @@ function writeField(reminder: Reminder, field: string, raw: unknown): void {
     case 'contentVideo':
       writeContentVideo(reminder, raw);
       break;
+    case 'noiseEnabled':
+      reminder.noiseEnabled = Boolean(raw);
+      break;
+    case 'noiseId': {
+      const value = String(raw ?? '');
+      const known = value === 'default' || state.noise.items.some((item) => item.id === value);
+      reminder.noiseId = known ? value : 'default';
+      break;
+    }
     case 'contentBg': {
       const value = String(raw ?? '');
       reminder.contentBg = value === '' ? RANDOM_CONTENT : value;
@@ -202,6 +211,8 @@ function createReminder(id: string, kind: ReminderKind): Reminder {
     showVideo: true,
     contentVideo: RANDOM_CONTENT,
     contentBg: RANDOM_CONTENT,
+    noiseEnabled: false,
+    noiseId: 'default',
     gapUnit: 'min' as DurationUnit,
     advanceUnit: 'min' as DurationUnit,
   };

@@ -8,6 +8,7 @@ pub mod engine;
 pub mod events;
 pub mod hotkeys;
 pub mod media;
+pub mod noise_store;
 pub mod state;
 pub mod store;
 pub mod tray;
@@ -41,6 +42,10 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::settings::ping_settings,
             commands::reminder::ping_reminder,
             commands::library::ping_library,
+            commands::noise_cmd::noise_get,
+            commands::noise_cmd::noise_import,
+            commands::noise_cmd::noise_delete,
+            commands::noise_cmd::noise_default,
             commands::task::ping_task,
             commands::scheduler::ping_scheduler,
             commands::data_cmd::data_pull,
@@ -77,6 +82,11 @@ pub fn build() -> Builder<tauri::Wry> {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            let noise = noise_store::load(&handle);
+            {
+                let manager = handle.state::<Mutex<AppState>>();
+                state::lock(&manager).noise = noise;
+            }
             if let Err(err) = tray::build(&handle) {
                 eprintln!("[app] 建立托盘失败：{err}");
             }

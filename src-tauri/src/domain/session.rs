@@ -181,6 +181,8 @@ impl Session {
     }
 
     /// 组装会话视图。
+    ///
+    /// 白噪音库由应用层在 [`SessionView::noises`] 上补充，这里留空。
     pub fn view(&self, paused: bool) -> SessionView {
         SessionView {
             kind: self.kind(),
@@ -189,6 +191,8 @@ impl Session {
             card: self.card.clone(),
             lock: self.lock.clone(),
             paused,
+            noises: Vec::new(),
+            noise_default_id: String::new(),
         }
     }
 
@@ -252,6 +256,8 @@ impl Session {
             snooze: config.snooze.clone(),
             videos: Vec::new(),
             pre_body: template,
+            noise_enabled: reminder.noise_enabled,
+            noise_id: reminder.noise_id.clone(),
         }
     }
 
@@ -294,6 +300,8 @@ impl Session {
             snooze: config.snooze.clone(),
             videos,
             pre_body: reminder.pre_body.clone(),
+            noise_enabled: reminder.noise_enabled,
+            noise_id: reminder.noise_id.clone(),
         }
     }
 }
@@ -405,6 +413,8 @@ fn build_lock(
             cue_end: config.cue_end,
             volume: config.volume,
             cue_volume: config.cue_volume,
+            noise_enabled: false,
+            noise_id: "default".into(),
         };
     }
 
@@ -428,6 +438,8 @@ fn build_lock(
         content_video: crate::domain::pick::RANDOM_CONTENT.into(),
         content_bg: crate::domain::pick::RANDOM_CONTENT.into(),
         popup_hold: 20,
+        noise_enabled: false,
+        noise_id: "default".into(),
     };
     let chosen = reminder.unwrap_or(&fallback);
     let (picked, _) = pick_content(chosen, config, library, None);
@@ -522,6 +534,8 @@ fn build_lock(
         cue_end: config.cue_end,
         volume: config.volume,
         cue_volume: config.cue_volume,
+        noise_enabled: chosen.noise_enabled,
+        noise_id: chosen.noise_id.clone(),
     }
 }
 

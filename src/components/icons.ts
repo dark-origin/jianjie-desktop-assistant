@@ -62,4 +62,5 @@ export const ICONS: Record<IconName, string> = {
     '<circle cx="4.5" cy="6.5" r="1.1"/><circle cx="4.5" cy="12" r="1.1"/>' +
     '<circle cx="4.5" cy="17.5" r="1.1"/>',
   add: '<path d="M12 5v14M5 12h14"/>',
+  wave: '<path d="M3 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/>',
 };

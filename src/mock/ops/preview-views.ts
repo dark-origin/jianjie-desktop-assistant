@@ -53,6 +53,8 @@ const DEFAULT_REMINDER: Reminder = {
   contentVideo: NO_VIDEO,
   contentBg: '',
   popupHold: 0,
+  noiseEnabled: false,
+  noiseId: 'default',
 };
 
 /** 内容挑选结果：展示形态与选中的视频、背景图。 */
@@ -188,6 +190,8 @@ export function buildPrelockCard(
     positionLabel: POSITION_LABELS[config.position],
     holdSec: 0,
     titleCount: reminder.title.length,
+    noiseEnabled: reminder.noiseEnabled,
+    noiseId: reminder.noiseId,
   };
 }
 
@@ -224,6 +228,8 @@ export function buildPopupCard(
     positionLabel: POSITION_LABELS[config.position],
     holdSec: hold,
     titleCount: reminder.title.length,
+    noiseEnabled: reminder.noiseEnabled,
+    noiseId: reminder.noiseId,
   };
 }
 
@@ -291,6 +297,8 @@ function lockBase(preview: boolean, config: AppConfig): Omit<
     cueEnd: config.cueEnd,
     volume: config.volume,
     cueVolume: config.cueVolume,
+    noiseEnabled: false,
+    noiseId: 'default',
   };
 }
 
@@ -369,6 +377,8 @@ function buildReminderLockView(
     videos: picked.mode === 'video' ? orderVideos(allVideos, video) : [],
     videoDuration: video?.duration ?? 0,
     videoHasFile: Boolean(video?.src),
+    noiseEnabled: reminder.noiseEnabled,
+    noiseId: reminder.noiseId,
   };
 }
 

@@ -5,6 +5,7 @@
 
 pub mod data_cmd;
 pub mod library;
+pub mod noise_cmd;
 pub mod reminder;
 pub mod scheduler;
 pub mod scheduler_cmd;
