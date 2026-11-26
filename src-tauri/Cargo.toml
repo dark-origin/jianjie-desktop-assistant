@@ -30,6 +30,11 @@ tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 配置类落盘统一用 YAML：人工可读、可写注释，符合 `<root>/config/*.yml` 布局。
+serde_yaml_ng = "0.10"
+# 看板与今日清单这类高频改动、结构自由的数据存 SQLite（`<root>/data/jianjie.db`）。
+# `bundled` 让 SQLite C 源码随 crate 编译，不依赖系统库。
+rusqlite = { version = "0.40", features = ["bundled"] }
 tokio = { version = "1", features = ["time"] }
 rand = "0.9"
 chrono = { version = "0.4", features = ["clock"] }

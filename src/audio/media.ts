@@ -1,31 +1,14 @@
 /**
- * 提示音与白噪音的 WebAudio 实现。
+ * 白噪音试听的 WebAudio 实现。
  *
- * 原型用合成音而非素材文件（原型 3151–3178 行），这里保持同样的做法：休息开始与结束时
- * 各播放一段三音提示；白噪音内置三条（白噪 / 粉红 / 雨声）实时合成，用户导入的音频
- * 解码后循环播放（补 5.4「08:384 白噪音无声」）。音量与开关一律取已生效设置
- * `configApplied`，草稿里的改动不影响发声。
+ * 白噪音内置三条（白噪 / 粉红 / 雨声）实时合成，用户导入的音频解码后循环播放
+ * （补 5.4「08:384 白噪音无声」）。休息提示音与锁屏里的白噪音由 Rust 侧发声
+ * （`app/media.rs`），本模块只服务设置中心「白噪音管理」页签的试听。
  *
- * 本模块只在浏览器环境调用；`AudioContext` 不可用时静默返回，不抛错打断界面。
+ * `AudioContext` 不可用时静默返回，不抛错打断界面。
  */
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import type { NoiseBuiltin, NoiseItem } from '../api/types';
-import { state } from './state';
-
-/** 休息开始提示音：C5–E5–G5，上行。 */
-const CUE_START = [523.25, 659.25, 783.99];
-
-/** 休息结束提示音：G5–E5–C5，下行。 */
-const CUE_END = [783.99, 659.25, 523.25];
-
-/** 单个音符的持续时长（秒）。 */
-const NOTE_LENGTH = 0.7;
-
-/** 相邻音符的间隔（秒）。 */
-const NOTE_STEP = 0.13;
-
-/** 音符峰值增益，再乘以用户音量比例。 */
-const NOTE_PEAK = 0.2;
 
 /** 噪声在满音量时的增益，避免噪声过响。 */
 const NOISE_PEAK = 0.35;
@@ -39,9 +22,6 @@ const RAIN_SWELL_HZ = 0.5;
 /** 噪声淡入时长（秒）：从几乎无声升到目标音量。 */
 const NOISE_FADE_IN_SEC = 1.5;
 
-/** 提示音共用的音频上下文，按需创建。 */
-let cueContext: AudioContext | null = null;
-
 /** 噪声共用的音频上下文，按需创建。 */
 let noiseContext: AudioContext | null = null;
 
@@ -53,9 +33,6 @@ let noiseGain: GainNode | null = null;
 
 /** 当前噪声音量，0–1；导入音频加载完成时用它计算淡入终点。 */
 let noiseVolume = 0;
-
-/** 淡入结束的时刻；`0` 表示当前不在淡入。 */
-let noiseFadeEnd = 0;
 
 /** 播放代次：切换或停止时加一，异步加载返回时与当前值不一致就丢弃。 */
 let noiseToken = 0;
@@ -80,68 +57,6 @@ function createContext(): AudioContext | null {
     return null;
   }
   return new Ctor();
-}
-
-/**
- * 取提示音上下文，必要时创建并尝试恢复挂起状态。
- *
- * @returns 可用上下文，不支持时为 `null`
- */
-function ensureCueContext(): AudioContext | null {
-  if (!cueContext || cueContext.state === 'closed') {
-    cueContext = createContext();
-  }
-  if (!cueContext) {
-    return null;
-  }
-  if (cueContext.state === 'suspended') {
-    void cueContext.resume().catch((error: unknown) => {
-      console.warn('提示音上下文恢复失败', error);
-    });
-  }
-  return cueContext;
-}
-
-/**
- * 播放休息开始或结束的提示音。
- *
- * 开关关闭或音量为 0 时直接返回；音符按顺序排入同一时间轴，互不等待。
- *
- * @param kind `start` 为休息开始（上行三音），`end` 为休息结束（下行三音）
- */
-export function playCue(kind: 'start' | 'end'): void {
-  const config = state.configApplied;
-  if (kind === 'start' && !config.cueStart) {
-    return;
-  }
-  if (kind === 'end' && !config.cueEnd) {
-    return;
-  }
-  const volume = clampUnit(config.cueVolume / 100);
-  if (volume === 0) {
-    return;
-  }
-  const context = ensureCueContext();
-  if (!context) {
-    return;
-  }
-
-  const notes = kind === 'start' ? CUE_START : CUE_END;
-  const startAt = context.currentTime + 0.03;
-  notes.forEach((frequency, index) => {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const at = startAt + index * NOTE_STEP;
-    oscillator.type = 'sine';
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(NOTE_PEAK * volume, at + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + NOTE_LENGTH - 0.05);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(at);
-    oscillator.stop(at + NOTE_LENGTH);
-  });
 }
 
 /**
@@ -263,12 +178,10 @@ function fadeIn(gain: GainNode, at: number): void {
   const target = Math.max(0.0001, NOISE_PEAK * noiseVolume);
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.linearRampToValueAtTime(target, at + NOISE_FADE_IN_SEC);
-  noiseFadeEnd = at + NOISE_FADE_IN_SEC;
 }
 
 /** 停掉当前噪声并释放节点，不推进代次。 */
 function stopSource(): void {
-  noiseFadeEnd = 0;
   if (noiseSource) {
     try {
       noiseSource.stop();
@@ -365,26 +278,4 @@ export function playNoiseItem(item: NoiseItem, volume: number): void {
 export function stopNoisePlayer(): void {
   noiseToken += 1;
   stopSource();
-}
-
-/**
- * 调整噪声音量，未在播放时只记录到下次开始。
- *
- * 淡入过程中改音量会取消剩余 ramp 并直接压到目标值，拖动音量条立即生效。
- *
- * @param volume 0–100 的音量百分比
- */
-export function setNoiseVolume(volume: number): void {
-  noiseVolume = clampUnit(volume / 100);
-  if (!noiseGain) {
-    return;
-  }
-  const target = NOISE_PEAK * noiseVolume;
-  if (noiseContext && noiseFadeEnd > 0 && noiseContext.currentTime < noiseFadeEnd) {
-    noiseGain.gain.cancelScheduledValues(noiseContext.currentTime);
-    noiseGain.gain.setValueAtTime(target, noiseContext.currentTime);
-    noiseFadeEnd = 0;
-    return;
-  }
-  noiseGain.gain.value = target;
 }

@@ -3,7 +3,7 @@
 //! 扫描扁平不递归，只认约定扩展名；条目 id 与标题都取文件名（去扩展名）。
 //! 视频时长由容器头解析（MP4/MOV 的 `mvhd`、WebM/MKV 的 EBML `Duration`），
 //! 解析失败或其它容器按 0 处理，前端据此当作「无时长」。封面优先用同目录同名
-//! 图片，否则用 Windows Shell 缩略图缓存到应用数据目录的 `covers/<id>.png`；
+//! 图片，否则用 Windows Shell 缩略图缓存到便携根的 `cache/covers/<id>.png`；
 //! 仍取不到就留空串。
 //!
 //! 扫描在后台线程执行，完成后把结果提交进共享仓库并广播 `data://changed`，
@@ -59,15 +59,16 @@ pub fn content_dir(app: &AppHandle) -> PathBuf {
         })
         .unwrap_or_default();
     if configured.is_empty() {
-        data_dir(app).join("content")
+        // 内容目录的默认落点跟着便携存储根的数据目录走。
+        crate::repo::paths::data_dir().join("content")
     } else {
         PathBuf::from(configured)
     }
 }
 
-/// 封面缓存目录：应用数据目录下的 `covers`。
-pub fn covers_dir(app: &AppHandle) -> PathBuf {
-    data_dir(app).join("covers")
+/// 封面缓存目录：便携存储根的 `cache/covers`，可随时删除重建。
+pub fn covers_dir(_app: &AppHandle) -> PathBuf {
+    crate::repo::paths::cache_dir().join("covers")
 }
 
 /// 触发一次后台扫描；共享数据还没初始化时什么也不做，等前端 `data_init`
@@ -272,17 +273,6 @@ fn file_url(app: &AppHandle, path: &Path) -> Option<String> {
         Err(err) => {
             eprintln!("[library] 生成文件地址失败 {}：{err}", path.display());
             None
-        }
-    }
-}
-
-/// 应用数据目录；取不到时退回系统临时目录，保证功能仍可用。
-fn data_dir(app: &AppHandle) -> PathBuf {
-    match app.path().app_data_dir() {
-        Ok(dir) => dir,
-        Err(err) => {
-            eprintln!("[library] 取应用数据目录失败，改用临时目录：{err}");
-            std::env::temp_dir()
         }
     }
 }

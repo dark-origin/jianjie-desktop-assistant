@@ -13,6 +13,7 @@ pub mod noise;
 pub mod pick;
 pub mod reminder;
 pub mod scheduler;
+pub mod seed;
 pub mod session;
 pub mod settings;
 pub mod task_tree;

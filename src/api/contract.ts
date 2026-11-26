@@ -3,7 +3,7 @@
  *
  * 命令 id 即原型 `data-act` 的取值；没有对应动作名的用「模块.动词」。
  * 今日任务窗口一律用 `today-*` 前缀，看板沿用 `todo-*`，避免两处任务操作撞名。
- * 视图、store 与 Mock 都从这里取上限与文案，禁止各处写死数字。
+ * 视图与 store 都从这里取上限与文案，禁止各处写死数字。
  */
 import type { PopupPosition } from './types';
 
@@ -89,7 +89,7 @@ export const COMMAND_TIMEOUT_MS = 10000;
  * 命令分组表。
  *
  * 键是前端 store 的归属域，值是该域的命令 id 全集；
- * `mock/handlers/index.ts` 用它做键覆盖校验，缺命令在类型检查阶段即报错。
+ * `toRustCommandName()` 按分组决定注册名，分组缺失的命令原样下发。
  */
 export const COMMAND_GROUPS = {
   shell: ['shell.get', 'open-window', 'close-window', 'minimize', 'settings-tab'],
@@ -232,65 +232,10 @@ export const COMMAND_GROUPS = {
   pages: ['pages.get', 'toast.get', 'video-open', 'vm-close', 'vm-toggle', 'vm-mute', 'vm-max'],
 } as const;
 
-/**
- * 原生命令：直接打到 Rust，不经过 Mock。
- *
- * 这些命令的入参与返回值由 `src-tauri/src/app/commands/` 定义，浏览器环境由
- * `src/mock/native.ts` 的替身实现，所以界面与 store 只认命令名，不关心跑在哪。
- */
-export const NATIVE_COMMANDS = [
-  'data_pull',
-  'data_init',
-  'data_commit',
-  'scheduler_get',
-  'scheduler_pause',
-  'scheduler_resume',
-  'session_get',
-  'session_open_preview',
-  'session_dismiss',
-  'session_snooze',
-  'session_cancel_lock',
-  'session_lock_now',
-  'session_lock_toggle',
-  'session_lock_seek',
-  'session_lock_complete',
-  'session_lock_exit',
-  'session_stage_fullscreen',
-  'session_card_fit',
-  'window_open',
-  'window_close',
-  'window_toggle_maximize',
-  'window_get_state',
-  'toast_push',
-  'toast_dismiss',
-  'toast_list',
-  'toast_fit',
-  'tray_get_state',
-  'app_quit',
-  'debug_tray_item',
-  'debug_hotkey',
-  'debug_resume',
-  'noise_get',
-  'noise_import',
-  'noise_delete',
-  'noise_default',
-] as const;
-
-/** 原生命令 id 的联合类型。 */
-export type NativeCommand = (typeof NATIVE_COMMANDS)[number];
-
-/**
- * 原生命令的运行时集合。
- *
- * Tauri 环境里全部命令都直接走 Rust；这份表只剩一个用途：浏览器 Mock 据此
- * 判断哪些命令交给 `src/mock/native.ts` 的替身、哪些交给 Mock handler。
- */
-export const NATIVE_COMMAND_SET: ReadonlySet<string> = new Set(NATIVE_COMMANDS);
-
 /** 命令分组名，即 `COMMAND_GROUPS` 的键。 */
 export type CommandGroup = keyof typeof COMMAND_GROUPS;
 
-/** 按模块顺序展开的 Mock 命令，同一个 id 只出现一次。 */
+/** 按模块顺序展开的命令 id，同一个 id 只出现一次。 */
 const FLAT_COMMANDS = [
   ...COMMAND_GROUPS.shell,
   ...COMMAND_GROUPS.settings,
@@ -303,14 +248,8 @@ const FLAT_COMMANDS = [
   ...COMMAND_GROUPS.pages,
 ];
 
-/** 扁平命令表：Mock 命令在前、原生命令在后，重复 id 被去掉。 */
+/** 扁平命令表：同一 id 只出现一次，取值即前端可发的分组命令 id。 */
 export const ALL_COMMANDS: readonly (typeof FLAT_COMMANDS)[number][] = [...new Set(FLAT_COMMANDS)];
-
-/** 全部可调用的命令 id：Mock 命令与原生命令的并集。 */
-export const EVERY_COMMAND: readonly string[] = [...ALL_COMMANDS, ...NATIVE_COMMANDS];
-
-/** 任一 Mock 命令 id 的字面量联合。 */
-export type CommandName = (typeof ALL_COMMANDS)[number];
 
 /** 命令 id → 所属分组；同一个 id 只属于一个分组（见下方校验）。 */
 const GROUP_OF_COMMAND: ReadonlyMap<string, CommandGroup> = new Map(
@@ -336,9 +275,9 @@ const ORIGINAL_ID_GROUPS: Partial<Record<CommandGroup, true>> = {
  *
  * 约定：`reminders`/`library`/`templates`/`board`/`today` 五组把 `.`/`-` 换成 `_`
  * 即函数名；设置组除 `settings*` 以外的 id 函数名统一补 `settings_` 前缀；
- * `shell`/`player`/`pages` 三组按原 id 注册；原生命令本来就是下划线命名，原样返回。
+ * `shell`/`player`/`pages` 三组按原 id 注册；不在任何分组里的原生命令（下划线命名）原样返回。
  *
- * @param id 前端命令 id，取值见 `COMMAND_GROUPS` 或 `NATIVE_COMMANDS`。
+ * @param id 前端命令 id，取值见 `COMMAND_GROUPS` 或原生命令名。
  * @returns `invoke()` 使用的命令名。
  */
 export function toRustCommandName(id: string): string {
@@ -360,20 +299,11 @@ if (ALL_COMMANDS.length !== FLAT_COMMANDS.length) {
   );
 }
 
-if (new Set(NATIVE_COMMANDS).size !== NATIVE_COMMANDS.length) {
-  throw new Error('原生命令表有重复 id（检查 NATIVE_COMMANDS）');
-}
-
-const overlap = ALL_COMMANDS.filter((name) => NATIVE_COMMAND_SET.has(name));
-if (overlap.length > 0) {
-  throw new Error(`同一个命令既在 Mock 分组又在原生命令表里：${overlap.join('、')}`);
-}
-
 /**
  * 校验 Rust 注册名：两条命令不能映射到同一个函数名，否则 `invoke()` 会投错命令。
  */
 const RUST_NAME_OWNER = new Map<string, string>();
-for (const id of EVERY_COMMAND) {
+for (const id of ALL_COMMANDS) {
   const rust = toRustCommandName(id);
   const owner = RUST_NAME_OWNER.get(rust);
   if (owner !== undefined) {

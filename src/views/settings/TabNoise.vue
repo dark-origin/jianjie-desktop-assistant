@@ -3,15 +3,15 @@
  * 白噪音管理页签：内置三条合成噪音 + 用户导入的音频文件。
  *
  * 列表、默认项与来源都来自 `noise_get`；导入、删除、设默认转发成 `noise_*` 命令，
- * 试听是纯界面行为，直接驱动 Mock 的音频实现，音量取设置中心当前的默认音量。
+ * 试听是纯界面行为，直接驱动 `audio/media` 的 WebAudio 实现，音量取设置中心当前的默认音量。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import type { Unsubscribe } from '../../api/events';
 import type { NoiseItem } from '../../api/types';
+import { playNoiseItem, stopNoisePlayer } from '../../audio/media';
 import AppIcon from '../../components/AppIcon.vue';
 import { useConfirm } from '../../composables/useConfirm';
-import { playNoiseItem, stopNoisePlayer } from '../../mock/media';
 import { useNoiseStore } from '../../stores/useNoiseStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useToastStore } from '../../stores/useToastStore';
