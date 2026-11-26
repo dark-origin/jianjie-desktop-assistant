@@ -12,8 +12,16 @@ export type Id = string;
 /** 三个主窗口的标识，对应任务栏三个入口与 `shell.win`。 */
 export type WindowName = 'settings' | 'board' | 'today';
 
-/** 设置中心的七个页签，决定左侧导航与右侧内容区。 */
-export type SettingsTab = 'general' | 'reminders' | 'lock' | 'video' | 'image' | 'today' | 'data';
+/** 设置中心的八个页签，决定左侧导航与右侧内容区。 */
+export type SettingsTab =
+  | 'general'
+  | 'reminders'
+  | 'lock'
+  | 'video'
+  | 'image'
+  | 'today'
+  | 'data'
+  | 'noise';
 
 /** 配色模式：浅色、深色、跟随系统。 */
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -90,7 +98,8 @@ export type IconName =
   | 'trash'
   | 'folder'
   | 'list'
-  | 'add';
+  | 'add'
+  | 'wave';
 
 /** 设置取值。每个字段在界面上的含义见 02 文档 5.1。 */
 export interface AppConfig {
@@ -162,7 +171,9 @@ export type ReminderField =
   | 'title'
   | 'preBody'
   | 'body'
-  | 'showVideo';
+  | 'showVideo'
+  | 'noiseEnabled'
+  | 'noiseId';
 
 /** 视频选择的特殊值：随机轮换。 */
 export const RANDOM_CONTENT = 'random';
@@ -210,6 +221,10 @@ export interface Reminder {
   contentBg: string;
   /** 弹窗自动收起秒数，0 表示不自动收起。 */
   popupHold: number;
+  /** 会话开始时是否播放白噪音。 */
+  noiseEnabled: boolean;
+  /** 播放的白噪音 id，`default` 表示跟随默认项。 */
+  noiseId: string;
 }
 
 /** 提醒列表视图项，附带 Mock 生成的节奏说明文案。 */
@@ -279,6 +294,31 @@ export interface LibraryView {
   defaultVideoTitle: string;
   /** 内容文件夹路径，Mock 阶段只显示。 */
   dirPath: string;
+}
+
+/** 内置白噪音的种类，决定合成算法与默认名称。 */
+export type NoiseBuiltin = 'white' | 'pink' | 'rain';
+
+/** 一条白噪音：内置三条固定 id，导入项由用户文件生成。 */
+export interface NoiseItem {
+  /** 噪音 id；内置项形如 `builtin-white`。 */
+  id: string;
+  /** 列表显示名。 */
+  name: string;
+  /** 音频地址；内置项为空串，由前端合成播放。 */
+  src: string;
+  /** 内置种类；导入项为 `null`。 */
+  builtin: NoiseBuiltin | null;
+  /** 文件大小，字节；内置项为 0。 */
+  size: number;
+}
+
+/** 白噪音管理视图，设置中心噪音页签与锁屏、弹窗共用。 */
+export interface NoiseView {
+  /** 全部可用噪音，内置三条在前。 */
+  items: NoiseItem[];
+  /** 默认噪音 id，缺省为 `builtin-white`。 */
+  defaultId: string;
 }
 
 /** 任务层级，1 为一级、3 为最深层。 */
@@ -465,6 +505,12 @@ export interface PlayerView {
   cueEnd: boolean;
   /** 提示音音量，0–100。 */
   cueVolume: number;
+  /** 可选白噪音列表。 */
+  noiseItems: NoiseItem[];
+  /** 默认白噪音 id。 */
+  noiseDefaultId: string;
+  /** 当前本地选择的白噪音 id，空串表示关闭。 */
+  noiseId: string;
 }
 
 /** 角落卡与整屏页共用的一张卡片数据，字段与 Rust 的 `ReminderCardView` 一致。 */
@@ -501,6 +547,10 @@ export interface ReminderCardView {
   holdSec: number;
   /** 标题字符数。 */
   titleCount: number;
+  /** 是否播放白噪音。 */
+  noiseEnabled: boolean;
+  /** 播放的白噪音 id。 */
+  noiseId: string;
 }
 
 /** 角落卡视图：与卡片同形，保留旧名字供既有组件使用。 */
@@ -573,6 +623,10 @@ export interface LockSessionView {
   volume: number;
   /** 提示音音量，0–100。 */
   cueVolume: number;
+  /** 是否播放白噪音。 */
+  noiseEnabled: boolean;
+  /** 播放的白噪音 id。 */
+  noiseId: string;
 }
 
 /** 当前会话视图。 */
@@ -589,6 +643,10 @@ export interface SessionView {
   lock: LockSessionView | null;
   /** 提醒是否暂停中。 */
   paused: boolean;
+  /** 可选白噪音列表。 */
+  noises: NoiseItem[];
+  /** 默认白噪音 id。 */
+  noiseDefaultId: string;
 }
 
 /** 调度视图：暂停状态、状态文字与下次触发表。 */

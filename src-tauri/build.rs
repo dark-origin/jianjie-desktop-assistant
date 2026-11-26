@@ -6,7 +6,8 @@
 //!
 //! `cargo:rustc-link-arg-tests` 只覆盖集成测试；lib 的单元测试产物（`--test`）
 //! 不吃这个参数，由 `src/lib.rs` 里 `#[cfg(test)]` 的 `#[link]` 自己挂同一份资源，
-//! 所以这里还要把它的搜索路径放出去。
+//! 所以这里还要把它的搜索路径放出去（Cargo.toml 的 `[lib] test = false` 已移除，
+//! lib 测试目标恢复运行）。
 
 use std::path::PathBuf;
 

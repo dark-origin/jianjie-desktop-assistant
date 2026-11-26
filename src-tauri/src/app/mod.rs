@@ -9,6 +9,7 @@ pub mod engine;
 pub mod events;
 pub mod hotkeys;
 pub mod media;
+pub mod noise_store;
 pub mod state;
 pub mod store;
 pub mod tray;
@@ -39,6 +40,10 @@ pub fn build() -> Builder<tauri::Wry> {
         )
         .manage(Mutex::new(AppState::default()))
         .invoke_handler(tauri::generate_handler![
+            commands::noise_cmd::noise_get,
+            commands::noise_cmd::noise_import,
+            commands::noise_cmd::noise_delete,
+            commands::noise_cmd::noise_default,
             commands::data_cmd::data_pull,
             commands::data_cmd::data_init,
             commands::data_cmd::data_commit,
@@ -198,6 +203,7 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::player_cmd::player_seek,
             commands::player_cmd::p_seek,
             commands::player_cmd::player_sound,
+            commands::player_cmd::player_noise_pick,
             // pages 组（7）
             commands::pages_cmd::pages_get,
             commands::pages_cmd::toast_get,
@@ -215,6 +221,11 @@ pub fn build() -> Builder<tauri::Wry> {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            let noise = noise_store::load(&handle);
+            {
+                let manager = handle.state::<Mutex<AppState>>();
+                state::lock(&manager).noise = noise;
+            }
             if let Err(err) = tray::build(&handle) {
                 eprintln!("[app] 建立托盘失败：{err}");
             }

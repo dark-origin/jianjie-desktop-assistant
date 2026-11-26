@@ -267,6 +267,69 @@ impl Default for AppConfig {
     }
 }
 
+/// 内置白噪音声源。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoiseBuiltin {
+    /// 白噪音。
+    White,
+    /// 粉红噪音。
+    Pink,
+    /// 雨声。
+    Rain,
+}
+
+/// 一条白噪音声源。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoiseItem {
+    /// 声源 id。
+    pub id: Id,
+    /// 显示名称。
+    pub name: String,
+    /// 音频文件地址，内置声源为空串。
+    pub src: String,
+    /// 内置声源种类，导入的声源为 `None`。
+    #[serde(default)]
+    pub builtin: Option<NoiseBuiltin>,
+    /// 文件字节数，内置声源为 0。
+    pub size: u64,
+}
+
+/// 白噪音库。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoiseLibrary {
+    /// 全部声源，内置三条在前。
+    pub items: Vec<NoiseItem>,
+    /// 默认声源 id。
+    pub default_id: Id,
+}
+
+impl Default for NoiseLibrary {
+    fn default() -> Self {
+        Self {
+            items: vec![
+                builtin_noise("builtin-white", "白噪音", NoiseBuiltin::White),
+                builtin_noise("builtin-pink", "粉红噪音", NoiseBuiltin::Pink),
+                builtin_noise("builtin-rain", "雨声", NoiseBuiltin::Rain),
+            ],
+            default_id: "builtin-white".into(),
+        }
+    }
+}
+
+/// 拼一条内置声源：`src` 为空串、`size` 为 0。
+fn builtin_noise(id: &str, name: &str, builtin: NoiseBuiltin) -> NoiseItem {
+    NoiseItem {
+        id: id.into(),
+        name: name.into(),
+        src: String::new(),
+        builtin: Some(builtin),
+        size: 0,
+    }
+}
+
 /// 一条提醒的完整定义。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -311,6 +374,17 @@ pub struct Reminder {
     pub content_bg: String,
     /// 弹窗自动收起秒数，0 表示不收起。
     pub popup_hold: u32,
+    /// 提醒时是否播放白噪音。
+    #[serde(default)]
+    pub noise_enabled: bool,
+    /// 要播放的声源 id，`default` 表示跟随默认声源。
+    #[serde(default = "default_noise_id")]
+    pub noise_id: String,
+}
+
+/// 提醒未显式选择声源时的占位取值，运行时按默认声源解析。
+fn default_noise_id() -> String {
+    "default".to_string()
 }
 
 /// 内容库条目。
@@ -455,6 +529,10 @@ pub struct ReminderCardView {
     pub hold_sec: u32,
     /// 标题字符数。
     pub title_count: u32,
+    /// 卡片打开时是否播放白噪音。
+    pub noise_enabled: bool,
+    /// 要播放的声源 id，`default` 表示默认声源。
+    pub noise_id: String,
 }
 
 /// 健康锁屏的会话数据，由 Rust 决定。
@@ -517,6 +595,10 @@ pub struct LockSessionView {
     pub volume: u8,
     /// 提示音音量，0–100。
     pub cue_volume: u8,
+    /// 锁屏时是否播放白噪音。
+    pub noise_enabled: bool,
+    /// 要播放的声源 id，`default` 表示默认声源。
+    pub noise_id: String,
 }
 
 /// 锁屏内容模式。
@@ -545,6 +627,12 @@ pub struct SessionView {
     pub lock: Option<LockSessionView>,
     /// 提醒是否暂停中。
     pub paused: bool,
+    /// 全部白噪音声源，由应用层注入。
+    #[serde(default)]
+    pub noises: Vec<NoiseItem>,
+    /// 默认声源 id，由应用层注入。
+    #[serde(default)]
+    pub noise_default_id: Id,
 }
 
 impl Default for SessionView {
@@ -556,6 +644,8 @@ impl Default for SessionView {
             card: None,
             lock: None,
             paused: false,
+            noises: Vec::new(),
+            noise_default_id: String::new(),
         }
     }
 }

@@ -10,6 +10,7 @@
 import type {
   AppConfig,
   LibraryItem,
+  NoiseItem,
   PlayerView,
   Reminder,
   SchedulerView,
@@ -89,6 +90,8 @@ export interface MockState {
   remindersSaved: Reminder[];
   /** 内容库条目与默认锁屏视频。 */
   library: { items: LibraryItem[]; defaultVideoId: string | null };
+  /** 白噪音列表与默认项；内置三条在前，导入项按导入顺序追加。 */
+  noise: { items: NoiseItem[]; defaultId: string };
   /** 看板分组、行数与宽度；最大化状态由窗口决定，不在共享数据里。 */
   board: { lanes: MockLane[]; lines: 1 | 2 | 3; laneWidth: number };
   /** 今日任务清单与 Markdown 视图开关。 */
@@ -101,6 +104,15 @@ export interface MockState {
   schedulerView: SchedulerView;
   /** 视频弹窗状态，只在弹窗窗口内使用。 */
   videoModal: VideoModalView;
+}
+
+/** 内置白噪音条目：三条内置项在前，导入项由 `noise-import` 追加。 */
+export function createBuiltinNoiseItems(): NoiseItem[] {
+  return [
+    { id: 'builtin-white', name: '白噪音', src: '', builtin: 'white', size: 0 },
+    { id: 'builtin-pink', name: '粉红噪音', src: '', builtin: 'pink', size: 0 },
+    { id: 'builtin-rain', name: '雨声', src: '', builtin: 'rain', size: 0 },
+  ];
 }
 
 /**
@@ -128,6 +140,9 @@ export function createInitialPlayer(volume = 60): PlayerView {
     muted: false,
     volume,
     whiteNoise: false,
+    noiseItems: createBuiltinNoiseItems(),
+    noiseDefaultId: 'builtin-white',
+    noiseId: '',
     stageFullscreen: false,
     tasksOpen: true,
     complete: false,
@@ -189,6 +204,7 @@ export function createSeedState(): MockState {
     reminders,
     remindersSaved: cloneReminders(reminders),
     library: { items: createSeedLibrary(), defaultVideoId: DEFAULT_VIDEO_ID },
+    noise: { items: createBuiltinNoiseItems(), defaultId: 'builtin-white' },
     board: { lanes: createSeedLanes(), lines: 2, laneWidth: DEFAULT_LANE_WIDTH },
     today: { items: createSeedToday(), markdownMode: false },
     templates: createSeedTemplates(),

@@ -13,13 +13,35 @@ import type { LockSessionView, PlayerView, SessionView } from '../api/types';
 import { registerViewSink } from './viewSink';
 
 /**
+ * 解析新锁屏要展示的白噪音 id，规则与播放层一致。
+ *
+ * 先处理提醒里的 `default` 占位；得到的 id 不在本次会话的声源目录里时回落到
+ * 默认声源，默认声源也不可用时返回空串。
+ *
+ * @param lock 后端下发的锁屏数据
+ * @param session 会话视图，提供声源目录与默认声源
+ * @returns 可直接展示的白噪音 id
+ */
+function resolveLockNoiseId(lock: LockSessionView, session: SessionView): string {
+  const requested = lock.noiseId === 'default' ? session.noiseDefaultId : lock.noiseId;
+  if (session.noises.some((item) => item.id === requested)) return requested;
+  if (session.noises.some((item) => item.id === session.noiseDefaultId)) return session.noiseDefaultId;
+  return '';
+}
+
+/**
  * 把会话里的锁屏数据合并成本窗口的播放器视图。
+ *
+ * 声源列表与默认 id 属于后端下发的目录，每次都跟着会话刷新；白噪音开关与选中的
+ * 声源是本地偏好，同一场锁屏内保留用户操作，新开一场时按提醒配置初始化。
+ * 白噪音与视频互斥：只有背景图模式会带起白噪音，视频模式一律静音起步。
  *
  * @param lock 后端下发的锁屏数据；`null` 表示当前没有锁屏。
  * @param previous 上一次的视图，用于保留本地播放偏好。
+ * @param session 会话视图，提供可选声源列表与默认声源。
  * @returns 播放器视图；没有锁屏时为关闭态。
  */
-function mergeLock(lock: LockSessionView | null, previous: PlayerView | null): PlayerView {
+function mergeLock(lock: LockSessionView | null, previous: PlayerView | null, session: SessionView): PlayerView {
   const base = previous ?? {
     muted: false,
     volume: lock?.volume ?? 60,
@@ -28,6 +50,7 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null): P
     videoIndex: 0,
     videoPlaying: true,
     videoElapsed: 0,
+    noiseId: '',
   };
   if (!lock) {
     return {
@@ -48,6 +71,9 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null): P
       muted: base.muted,
       volume: base.volume,
       whiteNoise: false,
+      noiseItems: session.noises,
+      noiseDefaultId: session.noiseDefaultId,
+      noiseId: base.noiseId,
       stageFullscreen: false,
       tasksOpen: base.tasksOpen,
       complete: false,
@@ -71,16 +97,18 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null): P
   // 新开一次锁屏时用后端带出的音量初始化，视频从头播放；同一锁屏的后续事件保留本地偏好。
   const isNewLock = previous === null || !previous.open;
   const isVideo = lock.mode === 'video';
+  const isImage = lock.mode === 'image';
   const local = isNewLock
     ? {
-        muted: false,
-        volume: lock.volume,
-        whiteNoise: base.whiteNoise,
-        tasksOpen: base.tasksOpen,
-        videoIndex: isVideo ? 0 : base.videoIndex,
-        videoPlaying: isVideo ? true : base.videoPlaying,
-        videoElapsed: isVideo ? 0 : base.videoElapsed,
-      }
+      muted: false,
+      volume: lock.volume,
+      whiteNoise: isImage && lock.noiseEnabled,
+      noiseId: isImage ? resolveLockNoiseId(lock, session) : '',
+      tasksOpen: base.tasksOpen,
+      videoIndex: isVideo ? 0 : base.videoIndex,
+      videoPlaying: isVideo ? true : base.videoPlaying,
+      videoElapsed: isVideo ? 0 : base.videoElapsed,
+    }
     : base;
   return {
     open: true,
@@ -88,6 +116,9 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null): P
     muted: local.muted,
     volume: local.volume,
     whiteNoise: local.whiteNoise,
+    noiseItems: session.noises,
+    noiseDefaultId: session.noiseDefaultId,
+    noiseId: local.noiseId,
     tasksOpen: local.tasksOpen,
     videoIndex: local.videoIndex,
     videoPlaying: local.videoPlaying,
@@ -119,7 +150,7 @@ export const usePlayerStore = defineStore('player', () => {
    * @param session 会话视图。
    */
   function applySession(session: SessionView): void {
-    state.value = mergeLock(session.lock, state.value);
+    state.value = mergeLock(session.lock, state.value, session);
   }
 
   /** 拉取一次会话快照并合并。 */
@@ -146,12 +177,17 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   /**
-   * 订阅会话变更：锁屏数据从这里进来。
+   * 订阅会话与播放器事件：会话带来锁屏数据，播放器事件在自动启停白噪音后广播最新视图。
    *
-   * @returns 取消订阅函数。
+   * @returns 同时退订两个事件的函数。
    */
   async function onEvent(): Promise<Unsubscribe> {
-    return subscribe<SessionView>(EVENT_NAMES.sessionChanged, applySession);
+    const offSession = await subscribe<SessionView>(EVENT_NAMES.sessionChanged, applySession);
+    const offPlayer = await subscribe<PlayerView>(EVENT_NAMES.playerChanged, setView);
+    return () => {
+      offSession();
+      offPlayer();
+    };
   }
 
   return { state, setView, applySession, load, dispatch, onEvent };

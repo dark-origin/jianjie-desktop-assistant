@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 设置中心窗口：左侧七个分类 + 底部今日任务入口，右侧页签内容与底部操作栏。
+ * 设置中心窗口：左侧八个分类 + 底部今日任务入口，右侧页签内容与底部操作栏。
  *
  * 页签由 `ShellView.settingsTab` 决定，界面只负责转发 `settings-tab`；
  * 保存/应用/取消三按钮的可用性完全来自 `SettingsView.dirty`。
@@ -18,6 +18,7 @@ import TabBackground from './TabBackground.vue';
 import TabData from './TabData.vue';
 import TabGeneral from './TabGeneral.vue';
 import TabLock from './TabLock.vue';
+import TabNoise from './TabNoise.vue';
 import TabReminders from './TabReminders.vue';
 import TabTodayTpl from './TabTodayTpl.vue';
 import TabVideo from './TabVideo.vue';
@@ -29,6 +30,7 @@ const NAV: readonly { id: SettingsTab; label: string; icon: IconName }[] = [
   { id: 'lock', label: '锁屏', icon: 'lock' },
   { id: 'video', label: '视频管理', icon: 'video' },
   { id: 'image', label: '背景管理', icon: 'image' },
+  { id: 'noise', label: '白噪音管理', icon: 'wave' },
   { id: 'today', label: '今日任务模板', icon: 'box' },
   { id: 'data', label: '数据', icon: 'data' },
 ];
@@ -94,7 +96,7 @@ function save(): void {
 </script>
 
 <template>
-  <WinFrame label="设置中心" title="简颉 · 设置中心" sub="7 类配置集中管理" window-name="settings">
+  <WinFrame label="设置中心" title="简颉 · 设置中心" sub="8 类配置集中管理" window-name="settings">
     <div class="set-layout">
       <nav class="set-nav" id="set-nav" aria-label="设置分类">
         <button
@@ -127,8 +129,10 @@ function save(): void {
           <TabLock v-else-if="tab === 'lock'" />
           <TabVideo v-else-if="tab === 'video'" />
           <TabBackground v-else-if="tab === 'image'" />
+          <TabNoise v-else-if="tab === 'noise'" />
           <TabTodayTpl v-else-if="tab === 'today'" />
-          <TabData v-else />
+          <TabData v-else-if="tab === 'data'" />
+          <TabGeneral v-else />
         </div>
         <div class="set-actions">
           <span v-show="dirty" class="dirty" id="dirty"><i />有未保存的修改</span>

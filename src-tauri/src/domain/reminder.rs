@@ -116,6 +116,8 @@ pub fn create(id: Id, kind: ReminderKind) -> Reminder {
         content_video: RANDOM_CONTENT.to_string(),
         content_bg: RANDOM_CONTENT.to_string(),
         popup_hold: DEFAULT_POPUP_HOLD,
+        noise_enabled: false,
+        noise_id: "default".to_string(),
     }
 }
 

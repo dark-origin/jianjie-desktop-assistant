@@ -14,7 +14,7 @@ use crate::app::windows;
 use crate::app::{autostart, events, hotkeys, media, tray};
 use crate::domain::model::{
     AppConfig, ExitReason, Library, PauseSource, PreviewRequest, Reminder, SessionForm,
-    SessionKind, ToastConfig, ToastKind,
+    SessionKind, SessionView, ToastConfig, ToastKind,
 };
 use crate::domain::scheduler::{FirePlan, SchedulerEvent};
 use crate::domain::session::SessionEffect;
@@ -52,7 +52,15 @@ fn library(state: &AppState) -> Library {
 pub fn session_snapshot(app: &AppHandle) -> Option<crate::domain::model::SessionView> {
     let manager = app.try_state::<Mutex<AppState>>()?;
     let guard = state::lock(&manager);
-    Some(guard.session.view(guard.scheduler.is_paused()))
+    Some(session_view_of(&guard))
+}
+
+/// 组装会话视图，并注入当前白噪音库；命令与心跳共用，避免两处注入逻辑分叉。
+pub(crate) fn session_view_of(guard: &AppState) -> SessionView {
+    let mut view = guard.session.view(guard.scheduler.is_paused());
+    view.noises = guard.noise.items.clone();
+    view.noise_default_id = guard.noise.default_id.clone();
+    view
 }
 
 /// 取提醒列表；未初始化时为空。
@@ -156,7 +164,7 @@ pub fn tick_once(app: &AppHandle) {
         let was_empty = guard.toasts.is_empty();
         let expired = guard.toasts.expire(now);
         let toasts_changed = expired || (was_empty && !guard.toasts.is_empty());
-        let session_view = guard.session.view(guard.scheduler.is_paused());
+        let session_view = session_view_of(&guard);
         let scheduler_view = guard.scheduler.view(&config, now);
         let changed_session = session_view != guard.last_session;
         let changed_scheduler = scheduler_view != guard.last_scheduler;
@@ -530,7 +538,7 @@ pub fn sync_views(app: &AppHandle) {
     let (session_view, scheduler_view) = {
         let mut guard = state::lock(&manager);
         let config = applied_config(&guard);
-        let session_view = guard.session.view(guard.scheduler.is_paused());
+        let session_view = session_view_of(&guard);
         let scheduler_view = guard.scheduler.view(&config, now_ms());
         guard.last_session = session_view.clone();
         guard.last_scheduler = scheduler_view.clone();

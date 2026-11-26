@@ -60,6 +60,8 @@ pub struct PlayerView {
     pub volume: u8,
     /// 白噪音开关。
     pub white_noise: bool,
+    /// 当前白噪音选择；`None` 表示未选择（前端展示默认声源）。
+    pub noise_id: Option<String>,
     /// 是否舞台全屏。
     pub stage_fullscreen: bool,
     /// 任务面板是否展开。
@@ -119,6 +121,7 @@ impl PlayerView {
             muted: false,
             volume,
             white_noise: false,
+            noise_id: None,
             stage_fullscreen: false,
             tasks_open: true,
             complete: false,
@@ -156,6 +159,8 @@ struct PlayerLocal {
     muted: bool,
     /// 白噪音开关。
     white_noise: bool,
+    /// 当前白噪音选择；`None` 表示未选择。
+    noise_id: Option<String>,
     /// 任务面板是否展开。
     tasks_open: bool,
     /// 当前视频下标。
@@ -175,6 +180,7 @@ impl Default for PlayerLocal {
             volume: 60,
             muted: false,
             white_noise: false,
+            noise_id: None,
             tasks_open: true,
             video_index: 0,
             video_playing: false,
@@ -273,6 +279,7 @@ fn render(local: &PlayerLocal, lock: Option<&LockSessionView>) -> PlayerView {
         muted: local.muted,
         volume: local.volume,
         white_noise: local.white_noise,
+        noise_id: local.noise_id.clone(),
         stage_fullscreen: view.stage_fullscreen,
         tasks_open: local.tasks_open,
         complete: view.complete,
@@ -650,6 +657,35 @@ pub fn player_sound(app: AppHandle, state: State<'_, Mutex<AppState>>) -> Player
             eprintln!("[audio] 白噪音播放失败：{err}");
         }
     } else {
+        media::stop_white_noise();
+    }
+    publish(&app, &view);
+    view
+}
+
+/// 选择白噪音声源：空 id 表示清除选择并关闭白噪音；非空 id 只记录选择。
+///
+/// 声源的音频本体由媒体层按开关播放（`player-sound`）；本命令负责让各窗口的
+/// 声源高亮一致，不在锁屏未开时抢跑播放。
+#[tauri::command(rename = "player-noise-pick")]
+pub fn player_noise_pick(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: Option<String>,
+) -> PlayerView {
+    let view = {
+        let guard = state::lock(&state);
+        mutate(&guard, |local, _| {
+            match id.as_deref() {
+                None | Some("") => {
+                    local.noise_id = None;
+                    local.white_noise = false;
+                }
+                Some(picked) => local.noise_id = Some(picked.to_string()),
+            }
+        })
+    };
+    if !view.white_noise {
         media::stop_white_noise();
     }
     publish(&app, &view);

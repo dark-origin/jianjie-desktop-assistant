@@ -122,6 +122,8 @@ export function createSeedReminders(): Reminder[] {
       contentVideo: RANDOM_CONTENT,
       contentBg: RANDOM_CONTENT,
       popupHold: 0,
+      noiseEnabled: false,
+      noiseId: 'default',
     },
     {
       id: 'r2',
@@ -141,6 +143,8 @@ export function createSeedReminders(): Reminder[] {
       contentVideo: RANDOM_CONTENT,
       contentBg: RANDOM_CONTENT,
       popupHold: 30,
+      noiseEnabled: false,
+      noiseId: 'default',
     },
     {
       id: 'r3',
@@ -160,6 +164,8 @@ export function createSeedReminders(): Reminder[] {
       contentVideo: RANDOM_CONTENT,
       contentBg: RANDOM_CONTENT,
       popupHold: 30,
+      noiseEnabled: false,
+      noiseId: 'default',
     },
     {
       id: 'r4',
@@ -179,6 +185,8 @@ export function createSeedReminders(): Reminder[] {
       contentVideo: NO_VIDEO,
       contentBg: 'b1',
       popupHold: 10,
+      noiseEnabled: false,
+      noiseId: 'default',
     },
     {
       id: 'r5',
@@ -198,6 +206,8 @@ export function createSeedReminders(): Reminder[] {
       contentVideo: 'v3',
       contentBg: RANDOM_CONTENT,
       popupHold: 0,
+      noiseEnabled: false,
+      noiseId: 'default',
     },
   ];
 }

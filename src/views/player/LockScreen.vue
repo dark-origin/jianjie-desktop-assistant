@@ -4,6 +4,7 @@
  *
  * 计时、完成层、暂停与退出方式都由后端的会话状态决定，本窗口只镜像它并按命令转发；
  * 音量、静音、白噪音、视频轮播与任务面板是窗口本地状态，走播放器 store。
+ * 白噪音声源菜单是自绘下拉，只改本地选择，不参与后端的会话判定。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -32,6 +33,9 @@ const view = computed(() => store.state);
 
 /** 全部视频面板的开合，纯界面状态。 */
 const pickerOpen = ref(false);
+
+/** 白噪音声源菜单是否展开，纯界面状态。 */
+const noiseOpen = ref(false);
 
 /** 把秒数格式化成 `mm:ss`，四舍五入与原型一致。 */
 function fmt(totalSeconds: number): string {
@@ -93,10 +97,41 @@ function setVolume(event: Event): void {
 /** 白噪音按钮文字。 */
 const soundText = computed(() => `白噪音 ${view.value?.whiteNoise ? '开' : '关'}`);
 
+/** 当前选中的声源 id：没有单独选择时按默认声源高亮。 */
+const currentNoiseId = computed(() => view.value?.noiseId || view.value?.noiseDefaultId || '');
+
+/** 展开或收起声源菜单。 */
+function toggleNoiseMenu(): void {
+  noiseOpen.value = !noiseOpen.value;
+}
+
+/**
+ * 选择一条白噪音；空 id 表示关闭白噪音，选择后收起菜单。
+ *
+ * @param id 声源 id，空串表示关闭
+ */
+function pickNoise(id: string): void {
+  noiseOpen.value = false;
+  runLocal('player-noise-pick', { id });
+}
+
+/**
+ * 点页面其他位置时收起声源菜单。
+ *
+ * @param event 文档点击事件，落点在菜单组件内时忽略
+ */
+function onDocumentClick(event: MouseEvent): void {
+  if (!noiseOpen.value) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('#p-noise-wrap')) return;
+  noiseOpen.value = false;
+}
+
 /** 舞台全屏时弹层内的第一步 Esc 先退全屏。 */
 let unregister: () => void = () => {};
 
 onMounted(() => {
+  document.addEventListener('click', onDocumentClick);
   unregister = registerEscape(ESCAPE_PRIORITIES.lockScreen, () => {
     if (!view.value?.open) return false;
     if (view.value.stageFullscreen) {
@@ -109,6 +144,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick);
   unregister();
 });
 
@@ -118,6 +154,7 @@ watch(
   (open) => {
     if (!open) {
       pickerOpen.value = false;
+      noiseOpen.value = false;
     }
   },
   { immediate: true },
@@ -165,7 +202,47 @@ watch(
           <svg class="od-icon" style="--od-icon-size: 14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 8.5a5 5 0 0 1 0 7" /></svg>
         </button>
         <input class="p-vol" id="p-vol" type="range" min="0" max="100" :value="view.muted ? 0 : view.volume" aria-label="本次音量" @input="setVolume">
-        <button class="p-btn" data-act="player-sound" id="p-sound" :aria-pressed="view.whiteNoise" @click="runLocal('player-sound')">{{ soundText }}</button>
+        <div id="p-noise-wrap" class="p-noise">
+          <button class="p-btn" data-act="player-sound" id="p-sound" :aria-pressed="view.whiteNoise" @click="runLocal('player-sound')">{{ soundText }}</button>
+          <template v-if="view.whiteNoise">
+            <button
+              class="p-btn p-noise-pick"
+              data-act="player-noise-pick"
+              id="p-noise"
+              aria-label="选择白噪音声源"
+              :aria-expanded="noiseOpen"
+              @click="toggleNoiseMenu"
+            >
+              声源
+            </button>
+            <div v-if="noiseOpen" class="p-noise-menu" role="menu" aria-label="选择白噪音声源">
+              <button
+                v-for="item in view.noiseItems"
+                :key="item.id"
+                type="button"
+                class="p-noise-item"
+                role="menuitemradio"
+                data-act="player-noise-option"
+                :data-id="item.id"
+                :aria-checked="item.id === currentNoiseId"
+                @click="pickNoise(item.id)"
+              >
+                {{ item.name }}
+              </button>
+              <button
+                type="button"
+                class="p-noise-item"
+                role="menuitemradio"
+                data-act="player-noise-option"
+                data-id=""
+                :aria-checked="currentNoiseId === ''"
+                @click="pickNoise('')"
+              >
+                关闭白噪音
+              </button>
+            </div>
+          </template>
+        </div>
         <span class="p-hint" id="p-hint">{{ view.exitHint }}</span>
         <div class="grow"></div>
         <button class="p-btn" data-act="player-exit" id="p-exit" @click="runSession('session_lock_exit', { reason: 'button' })">{{ view.exitButtonText }}</button>

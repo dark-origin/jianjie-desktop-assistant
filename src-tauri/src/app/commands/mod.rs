@@ -6,6 +6,7 @@
 pub mod data_cmd;
 pub mod board_cmd;
 pub mod library_cmd;
+pub mod noise_cmd;
 pub mod pages_cmd;
 pub mod player_cmd;
 pub mod reminder_cmd;

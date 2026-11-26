@@ -9,6 +9,7 @@ pub mod error;
 pub mod library;
 pub mod markdown;
 pub mod model;
+pub mod noise;
 pub mod pick;
 pub mod reminder;
 pub mod scheduler;
