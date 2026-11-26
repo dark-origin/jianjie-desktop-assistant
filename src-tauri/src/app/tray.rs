@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use chrono::Local;
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -195,22 +195,12 @@ fn build_menu(app: &AppHandle, visual: &TrayVisual) -> tauri::Result<Menu<Wry>> 
     let lock = MenuItem::with_id(app, "lock", "开始健康锁屏", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", pause_label(visual), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出程序", true, None::<&str>)?;
-    let popup = MenuItem::with_id(app, "preview-popup", "弹窗页面", true, None::<&str>)?;
-    let prelock = MenuItem::with_id(app, "preview-prelock", "预提醒页面", true, None::<&str>)?;
-    let preview_lock = MenuItem::with_id(app, "preview-lock", "锁屏页面", true, None::<&str>)?;
-    let preview = Submenu::with_id_and_items(
-        app,
-        "preview",
-        "页面预览",
-        true,
-        &[&popup, &prelock, &preview_lock],
-    )?;
     let sep_top = PredefinedMenuItem::separator(app)?;
     let sep_bottom = PredefinedMenuItem::separator(app)?;
     Menu::with_items(
         app,
         &[
-            &settings, &board, &today, &lock, &sep_top, &pause, &preview, &sep_bottom, &quit,
+            &settings, &board, &today, &lock, &sep_top, &pause, &sep_bottom, &quit,
         ],
     )
 }

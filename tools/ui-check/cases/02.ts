@@ -171,4 +171,28 @@ export default [
       ctx.assert(await ctx.exists('#dirty'), '导入后应出现未保存标记');
     },
   },
+  {
+    name: '导航底部可打开计划看板',
+    async run(ctx: CaseContext): Promise<void> {
+      await ctx.waitFor('#set-nav [data-win="board"]');
+      await ctx.click('#set-nav [data-win="board"]');
+      await ctx.waitFor('#win-board', 3000);
+      ctx.assert(await ctx.exists('#win-board'), '点击计划看板入口后应显示看板窗口');
+      ctx.assert((await ctx.attr('#win-board', 'aria-label')) === '计划任务看板', '看板窗口无障碍名称不符');
+    },
+  },
+  {
+    name: '暂停时段随自动暂停开关显隐',
+    async run(ctx: CaseContext): Promise<void> {
+      await ctx.waitFor('[data-key="pauseWindow"]');
+      ctx.assert(!(await ctx.exists('[data-row="pause-window"]')), '开关关闭时不应显示暂停时段');
+      await ctx.click('[data-key="pauseWindow"]');
+      await ctx.waitFor('[data-row="pause-window"]', 3000);
+      ctx.assert(await ctx.exists('[data-row="pause-window"] [data-key="pauseFrom"]'), '开启后应可编辑暂停起始时间');
+      ctx.assert(await ctx.exists('[data-row="pause-window"] [data-key="pauseTo"]'), '开启后应可编辑暂停结束时间');
+      await ctx.click('[data-key="pauseWindow"]');
+      await ctx.wait(250);
+      ctx.assert(!(await ctx.exists('[data-row="pause-window"]')), '开关再次关闭后应隐藏暂停时段');
+    },
+  },
 ];

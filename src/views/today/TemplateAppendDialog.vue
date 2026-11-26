@@ -9,6 +9,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 
 import AppIcon from '../../components/AppIcon.vue';
+import { useBackdropClose } from '../../composables/useBackdropClose';
 import { useTemplatesStore } from '../../stores/useTemplatesStore';
 
 const props = defineProps<{
@@ -37,6 +38,9 @@ function close(): void {
   store.closeAppend();
   emit('update:open', false);
 }
+
+/** 点击遮罩（dialog 元素本身）即关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, close);
 
 /** 选一个模板，勾选状态由 Mock 重新按「今日已有」计算。 */
 function selectTemplate(id: string): void {

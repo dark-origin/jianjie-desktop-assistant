@@ -50,8 +50,29 @@ const percent = computed(() => {
   return duration > 0 ? Math.min(100, ((view.value?.videoElapsed ?? 0) / duration) * 100) : 0;
 });
 
+/** 视图进度与 `<video>` 实际进度的容忍差（秒），小于它不回写，避免抖动。 */
+const SEEK_TOLERANCE_SEC = 0.5;
+
 /** 单视频进度文案。 */
 const timeText = computed(() => `${fmt(view.value?.videoElapsed ?? 0)} / ${fmt(view.value?.videoDuration ?? 0)}`);
+
+/**
+ * 让 `<video>` 的播放位置对齐视图里的 `videoElapsed`。
+ *
+ * 拖动单视频进度条时 Mock 只更新视图，这里才真正改播放位置；不调用 play，
+ * 播放状态仍由 `videoPlaying` 决定，因此不会因为拖动重新起播或循环回写。
+ */
+function syncSeek(): void {
+  const el = videoEl.value;
+  const target = view.value?.videoElapsed;
+  if (!el || typeof target !== 'number' || !Number.isFinite(target) || target < 0) return;
+  if (Math.abs(el.currentTime - target) <= SEEK_TOLERANCE_SEC) return;
+  try {
+    el.currentTime = target;
+  } catch {
+    // 元数据未就绪时浏览器可能拒绝设置播放位置，`canplay` 后会再次对齐。
+  }
+}
 
 /** 把 `<video>` 的播放/音量状态同步到视图。 */
 async function syncVideo(): Promise<void> {
@@ -60,6 +81,7 @@ async function syncVideo(): Promise<void> {
   if (!el || !item) return;
   el.muted = Boolean(view.value?.muted);
   el.volume = Math.max(0, Math.min(1, (view.value?.volume ?? 0) / 100));
+  syncSeek();
   if (!view.value?.videoPlaying) {
     el.pause();
     return;
@@ -71,6 +93,8 @@ async function syncVideo(): Promise<void> {
     // 浏览器可能在无用户手势时拒绝自动播放，画面仍显示封面，用户点一下即可播放。
   }
 }
+
+watch(() => view.value?.videoElapsed, syncSeek);
 
 watch(
   [

@@ -5,7 +5,7 @@
  * 计时、完成层、暂停与退出方式都由后端的会话状态决定，本窗口只镜像它并按命令转发；
  * 音量、静音、白噪音、视频轮播与任务面板是窗口本地状态，走播放器 store。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import type { LockSessionView, PlayerView } from '../../api/types';
 import { ESCAPE_PRIORITIES, registerEscape } from '../../composables/useEscapeStack';
@@ -41,12 +41,6 @@ const lockView = computed(() => view.value as (PlayerView & LockFields) | null);
 /** 全部视频面板的开合，纯界面状态。 */
 const pickerOpen = ref(false);
 
-/** 整段休息进度条的 DOM，用于拖动与聚焦。 */
-const progressEl = ref<HTMLElement | null>(null);
-
-/** 是否正在拖动进度条。 */
-let dragging = false;
-
 /** 把秒数格式化成 `mm:ss`，四舍五入与原型一致。 */
 function fmt(totalSeconds: number): string {
   const safe = Math.max(0, Math.round(totalSeconds));
@@ -61,12 +55,6 @@ const durationText = computed(() => fmt(view.value?.durationSec ?? 0));
 
 /** 剩余时长文案。 */
 const remainText = computed(() => fmt(Math.max(0, (view.value?.durationSec ?? 0) - (view.value?.elapsedSec ?? 0))));
-
-/** 进度条百分比。 */
-const percent = computed(() => {
-  const total = view.value?.durationSec ?? 0;
-  return total > 0 ? Math.min(100, ((view.value?.elapsedSec ?? 0) / total) * 100) : 0;
-});
 
 /** 发一条窗口本地的播放器命令（音量、静音、白噪音、视频轮播）。 */
 function runLocal(name: string, args?: Record<string, unknown>): void {
@@ -85,55 +73,6 @@ async function runSession(name: string, args?: Record<string, unknown>): Promise
   const failure = result as CommandFailure;
   if (failure.ok === false) {
     console.warn(`会话命令失败：${name}（${failure.code}）${failure.message}`);
-  }
-}
-
-/** 跳到本次休息的第 `seconds` 秒。 */
-function seekTo(seconds: number): void {
-  void runSession('session_lock_seek', { seconds: Math.max(0, Math.round(seconds)) });
-}
-
-/** 把指针位置换算成秒数并跳转。 */
-function seekAt(event: PointerEvent): void {
-  const el = progressEl.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
-  if (rect.width <= 0) return;
-  const pct = Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100));
-  seekTo(((view.value?.durationSec ?? 0) * pct) / 100);
-}
-
-/** 开始拖动：先跳一次，再跟随指针。 */
-function startDrag(event: PointerEvent): void {
-  dragging = true;
-  seekAt(event);
-  window.addEventListener('pointermove', onDragMove);
-  window.addEventListener('pointerup', endDrag, { once: true });
-}
-
-/** 拖动中持续跳转。 */
-function onDragMove(event: PointerEvent): void {
-  if (dragging) seekAt(event);
-}
-
-/** 结束拖动并清理监听。 */
-function endDrag(): void {
-  dragging = false;
-  window.removeEventListener('pointermove', onDragMove);
-}
-
-/** 进度条上的方向键 ±5 秒，回车/空格暂停继续休息计时。 */
-function onProgressKey(event: KeyboardEvent): void {
-  const current = view.value?.elapsedSec ?? 0;
-  if (event.key === 'ArrowRight') {
-    event.preventDefault();
-    seekTo(current + 5);
-  } else if (event.key === 'ArrowLeft') {
-    event.preventDefault();
-    seekTo(current - 5);
-  } else if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault();
-    void runSession('session_lock_toggle');
   }
 }
 
@@ -166,7 +105,6 @@ const soundText = computed(() => `白噪音 ${view.value?.whiteNoise ? '开' : '
 let unregister: () => void = () => {};
 
 onMounted(() => {
-  document.addEventListener('pointerup', endDrag);
   unregister = registerEscape(ESCAPE_PRIORITIES.lockScreen, () => {
     if (!view.value?.open) return false;
     if (view.value.stageFullscreen) {
@@ -180,19 +118,15 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   unregister();
-  document.removeEventListener('pointerup', endDrag);
-  endDrag();
 });
 
-/** 锁屏打开时把焦点放到进度条，方向键立即生效。 */
+/** 锁屏关闭时收起视频面板；打开时不再抢占焦点。 */
 watch(
   () => view.value?.open,
   (open) => {
     if (!open) {
       pickerOpen.value = false;
-      return;
     }
-    void nextTick(() => progressEl.value?.focus());
   },
   { immediate: true },
 );
@@ -243,23 +177,6 @@ watch(
     </div>
 
     <div class="p-bottom">
-      <div
-        ref="progressEl"
-        class="p-progress"
-        id="p-progress"
-        role="slider"
-        tabindex="0"
-        aria-label="播放进度"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        :aria-valuenow="Math.round(percent)"
-        :aria-valuetext="`${elapsedText}，共 ${durationText}`"
-        @pointerdown="startDrag"
-        @keydown="onProgressKey"
-      >
-        <span class="p-fill" id="p-fill" :style="{ width: `${percent}%` }"></span>
-        <span class="p-knob" id="p-knob" :style="{ left: `${percent}%` }"></span>
-      </div>
       <div class="p-controls">
         <span class="p-time" id="p-time">{{ elapsedText }} / {{ durationText }}</span>
         <button class="p-btn p-icon" data-act="player-toggle" id="p-play" :aria-label="view.playing ? '暂停' : '继续播放'" @click="runSession('session_lock_toggle')">

@@ -216,7 +216,7 @@ useHotkeyCapture({
           <el-switch :model-value="config.pauseWindow" data-act="flag" data-key="pauseWindow" @change="toggleFlag('pauseWindow')" />
         </div>
       </div>
-      <div class="set-row">
+      <div v-if="config.pauseWindow" class="set-row" data-row="pause-window">
         <div class="set-label"><span>暂停时段</span><p>例如 22:00 至 08:00，只在这段时间内静音</p></div>
         <div class="set-control">
           <div style="display: flex; align-items: center; gap: 8px">

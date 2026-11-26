@@ -256,18 +256,34 @@ async function main(): Promise<void> {
     return state?.visible === true;
   });
   const cardGeom = await stateOf(today, 'prelock');
-  const cardOk = cardState && cardGeom !== null && cardGeom.size[0] <= 420 && cardGeom.position[0] > 900 && cardGeom.position[1] > 200;
-  record('W05 预提醒卡贴在右下角', Boolean(cardOk), cardGeom ? `位置 ${cardGeom.position.join(',')} 尺寸 ${cardGeom.size.join('×')}` : '取不到几何');
+  const cardOk = Boolean(cardState && cardGeom && cardGeom.size[0] <= 420 && cardGeom.position[0] > 900 && cardGeom.position[1] > 200);
+  record('W05 预提醒卡贴在右下角', cardOk, cardGeom ? `位置 ${cardGeom.position.join(',')} 尺寸 ${cardGeom.size.join('×')}` : '取不到几何');
 
-  // W06：现在锁屏
+  // W06：现在锁屏（覆盖整块屏幕，包含系统任务栏）
   const prelock = targetOf(await listTargets(port), 'prelock') ?? today;
   await callInWindow(prelock, 'session_lock_now');
   const lockOk = await until(async () => {
     const state = await stateOf(today, 'lock');
-    return state?.visible === true && state.maximized === true;
+    return state?.visible === true;
   });
+  const lockGeom = await stateOf(today, 'lock');
+  const lockScreen = targetOf(await listTargets(port), 'lock');
+  const screenSize = lockScreen
+    ? await evaluate<[number, number]>(lockScreen, 'JSON.stringify([screen.width, screen.height])').then((text) => JSON.parse(String(text)) as [number, number])
+    : null;
+  const coversScreen =
+    lockGeom !== null &&
+    screenSize !== null &&
+    lockGeom.position[0] === 0 &&
+    lockGeom.position[1] === 0 &&
+    lockGeom.size[0] >= screenSize[0] &&
+    lockGeom.size[1] >= screenSize[1];
   const prelockHidden = await stateOf(today, 'prelock');
-  record('W06 现在锁屏进入最大化锁屏', lockOk && prelockHidden?.visible === false, lockOk ? 'lock 可见且最大化' : '锁屏未最大化或未显示');
+  record(
+    'W06 现在锁屏铺满整屏（含任务栏）',
+    Boolean(lockOk && coversScreen && prelockHidden?.visible === false),
+    lockGeom && screenSize ? `位置 ${lockGeom.position.join(',')} 尺寸 ${lockGeom.size.join('×')} / 屏幕 ${screenSize.join('×')}` : '取不到几何',
+  );
 
   // W07：锁屏挡住热键
   const beforeTask = await stateOf(today, 'today');
@@ -313,10 +329,13 @@ async function main(): Promise<void> {
   });
   record('W10 唤醒后打开今日任务', resumedToday, resumedToday ? 'today 可见且聚焦' : 'today 未打开');
 
-  // W11：快捷键处理
+  // W11：快捷键切换看板
   await callInWindow(today, 'debug_hotkey', { key: 'board' });
-  const hotkeyOk = await until(async () => (await stateOf(today, 'board'))?.visible === true);
-  record('W11 快捷键打开看板', hotkeyOk, hotkeyOk ? 'board 可见' : 'board 未显示');
+  const hotkeyOpen = await until(async () => (await stateOf(today, 'board'))?.visible === true);
+  await callInWindow(today, 'debug_hotkey', { key: 'board' });
+  const hotkeyClosed = await until(async () => (await stateOf(today, 'board'))?.visible === false);
+  const hotkeyOk = hotkeyOpen && hotkeyClosed;
+  record('W11 快捷键切换看板显示与隐藏', hotkeyOk, hotkeyOk ? '第一次显示，第二次隐藏' : 'board 未按切换语义响应');
 
   // W12：共享数据版本冲突
   const snapshot = await callInWindow<{ revision: number; data: unknown }>(today, 'data_pull');
@@ -342,6 +361,61 @@ async function main(): Promise<void> {
   }, 9000);
   const toastOk = toastShown && hasTitle && toastGone;
   record('W13 提示条窗口显示后自动收起', toastOk, toastOk ? '显示并含目标提示，队列清空后隐藏' : '提示条窗口行为不符');
+
+  // W14：托盘「页面预览」已移除
+  const sessionBefore = await callInWindow<{ kind: string }>(today, 'session_get');
+  await callInWindow(today, 'debug_tray_item', { item: 'preview-lock' });
+  await Bun.sleep(400);
+  const sessionAfter = await callInWindow<{ kind: string }>(today, 'session_get');
+  const previewGone = sessionBefore?.kind === 'none' && sessionAfter?.kind === 'none';
+  record('W14 托盘页面预览已移除', previewGone, previewGone ? '旧菜单项无任何会话动作' : `会话被启动：${sessionAfter?.kind}`);
+
+  // W15：配色跨窗口同步
+  const settingsWin = targetOf(await listTargets(port), 'settings');
+  const themeOk = settingsWin
+    ? await (async () => {
+        await callInWindow(settingsWin, 'value', { key: 'themeMode', value: 'dark' });
+        await callInWindow(settingsWin, 'settings-apply');
+        await Bun.sleep(600);
+        const dark = await evaluate<string>(today, 'document.body.dataset.theme');
+        await callInWindow(settingsWin, 'value', { key: 'themeMode', value: 'light' });
+        await callInWindow(settingsWin, 'settings-apply');
+        await Bun.sleep(400);
+        const light = await evaluate<string>(today, 'document.body.dataset.theme');
+        return dark === 'dark' && light === 'light';
+      })()
+    : false;
+  record('W15 配色改动同步到其它窗口', themeOk, themeOk ? '今日任务窗口随设置切到深色并还原' : '今日任务窗口未跟随配色');
+
+  // W16：锁屏视频拖动不重播
+  await callInWindow(today, 'session_open_preview', { request: { kind: 'lock' } });
+  const lockReady = await until(async () => {
+    const list = await listTargets(port);
+    return Boolean(targetOf(list, 'lock'));
+  });
+  const lockTarget = targetOf(await listTargets(port), 'lock');
+  const seekProbe = lockReady && lockTarget
+    ? await evaluate<string>(
+        lockTarget,
+        `(async () => {
+          const s = document.querySelector('#p-seek');
+          if (!s) return JSON.stringify({ err: 'no-seek' });
+          s.value = '55';
+          s.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise((r) => setTimeout(r, 600));
+          const v = document.querySelector('#p-video');
+          return JSON.stringify({
+            media: Boolean(document.querySelector('#p-media')),
+            time: v ? Number(v.currentTime.toFixed(2)) : -1,
+            bottomBar: Boolean(document.querySelector('#p-progress')),
+          });
+        })()`,
+      )
+    : '{"err":"no-lock"}';
+  const seek = JSON.parse(seekProbe) as { media?: boolean; time?: number; bottomBar?: boolean };
+  const seekOk = seek.media === true && (seek.time ?? 0) > 1 && seek.bottomBar === false;
+  record('W16 拖动视频进度不重播且底部进度条已移除', seekOk, seekOk ? `画面保留，播放位置 ${seek.time}s` : `异常：${seekProbe}`);
+  if (lockTarget) await callInWindow(lockTarget, 'session_lock_exit');
 
   const passed = results.filter((item) => item.ok).length;
   console.log(`汇总：共 ${results.length} 条，PASS ${passed} 条，FAIL ${results.length - passed} 条。`);

@@ -5,11 +5,13 @@
  * 窗口标识由 `main.ts` 从地址读出来后再传进来；联调台只在开发构建里存在，
  * 生产构建与桌面窗口都不包含它。
  */
-import { onMounted } from 'vue';
+import { onMounted, watch } from 'vue';
 
 import ConfirmDialog from './components/ConfirmDialog.vue';
+import { applyTheme } from './composables/useTheme';
 import DevStage from './dev/DevStage.vue';
 import { startStores, type WindowLabel } from './stores/start';
+import { useSettingsStore } from './stores/useSettingsStore';
 import BoardWindow from './views/board/BoardWindow.vue';
 import ToastStack from './views/corner/ToastStack.vue';
 import ReminderWindow from './views/pages/ReminderWindow.vue';
@@ -21,6 +23,22 @@ const props = defineProps<{
   /** 当前窗口标识；浏览器联调台为 `null`。 */
   label: WindowLabel | null;
 }>();
+
+const settings = useSettingsStore();
+
+/**
+ * 已生效配色同步到本窗口。
+ *
+ * 设置中心保存或应用后，`appliedThemeMode` 会随设置视图广播到每个窗口；
+ * 窗口打开时也会先取一次设置视图，因此重新打开的窗口沿用同一配色。
+ */
+watch(
+  () => settings.state?.appliedThemeMode,
+  (mode) => {
+    if (mode) applyTheme(mode);
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   void startStores(props.label ?? 'dev');

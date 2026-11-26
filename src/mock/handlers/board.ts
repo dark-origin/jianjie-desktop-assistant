@@ -271,7 +271,13 @@ export default {
     return publish(ctx);
   },
 
-  /** 拖动换位：把分组放到目标行的指定列，并重排行序。 */
+  /**
+   * 拖动换位：把分组放到目标行的指定列，并重排行序。
+   *
+   * `index` 是目标行「去掉被拖分组之后」的插入下标（0 到该行分组数）。
+   * 先移除再插入，所以同行为内右移时不需要调用方补偏移；
+   * 目标行原有的分组整体顺延，不会被替换。
+   */
   'lane-move': (args: Record<string, unknown>, ctx: Ctx): BoardResult => {
     const lane = findLane(str(args, 'id'));
     if (!lane) return snapshot();
@@ -281,10 +287,16 @@ export default {
     const rowPeers = others.filter((item) => item.row === targetRow);
     const insertAt = Math.min(Math.max(0, Math.round(num(args, 'index', rowPeers.length))), rowPeers.length);
     const anchor = rowPeers[insertAt];
+    const lastPeer = rowPeers[rowPeers.length - 1];
     lane.row = targetRow;
     let next: typeof others;
     if (anchor) {
+      // 插到该下标的分组之前。
       const globalIndex = others.indexOf(anchor);
+      next = [...others.slice(0, globalIndex), lane, ...others.slice(globalIndex)];
+    } else if (lastPeer) {
+      // 下标等于行内分组数：追加到目标行末尾，仍让目标行整体靠前。
+      const globalIndex = others.indexOf(lastPeer) + 1;
       next = [...others.slice(0, globalIndex), lane, ...others.slice(globalIndex)];
     } else {
       next = [...others, lane];

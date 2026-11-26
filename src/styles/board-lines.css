@@ -43,6 +43,30 @@
   outline-offset: -2px
 }
 
+/* 插入位置竖线：贴在目标分组的左/右边缘，落在行尾空白时同样是右边缘。 */
+.lane-drop-mark {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-deep);
+  z-index: 6;
+  pointer-events: none
+}
+
+.lane[data-drop="before"] .lane-drop-mark {
+  left: -8px
+}
+
+.lane[data-drop="after"] .lane-drop-mark {
+  right: -8px
+}
+
+.lane[data-drop-tail="true"] .lane-drop-mark {
+  box-shadow: 0 0 0 2px var(--accent-soft)
+}
+
 .lane {
   transition: opacity 140ms
 }

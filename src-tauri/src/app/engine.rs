@@ -338,7 +338,7 @@ pub fn start_formal_lock(app: &AppHandle, reminder_id: Option<&str>) {
     sync_views(app);
 }
 
-/// 打开一次预览会话（托盘子菜单、提醒管理、内容库都用它）。
+/// 打开一次预览会话（提醒管理与内容库的预览入口都用它）。
 pub fn open_preview(app: &AppHandle, request: PreviewRequest) {
     let now = now_ms();
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
@@ -492,36 +492,8 @@ pub fn handle_tray_item(app: &AppHandle, id: &str) {
         "settings" | "board" | "today" => windows::show_main(app, id),
         "lock" => start_formal_lock(app, None),
         "pause" => toggle_pause(app),
-        "preview-popup" => open_preview(
-            app,
-            PreviewRequest {
-                kind: SessionKind::Popup,
-                form: Some(SessionForm::Fullscreen),
-                reminder: None,
-                reminder_id: None,
-                item_id: None,
-            },
-        ),
-        "preview-prelock" => open_preview(
-            app,
-            PreviewRequest {
-                kind: SessionKind::Prelock,
-                form: Some(SessionForm::Fullscreen),
-                reminder: None,
-                reminder_id: None,
-                item_id: None,
-            },
-        ),
-        "preview-lock" => open_preview(
-            app,
-            PreviewRequest {
-                kind: SessionKind::Lock,
-                form: None,
-                reminder: None,
-                reminder_id: None,
-                item_id: None,
-            },
-        ),
+        // 页面预览已从托盘菜单移除；旧 id 直接忽略，避免真机用例误报未知项。
+        "preview" | "preview-popup" | "preview-prelock" | "preview-lock" => {}
         "quit" => confirm_quit(app),
         _ => eprintln!("[engine] 未知托盘项：{id}"),
     }
@@ -577,9 +549,25 @@ pub fn handle_hotkey(app: &AppHandle, key: &str) {
     match key {
         "lock" => start_formal_lock(app, None),
         "pause" => toggle_pause(app),
-        "board" => windows::show_main(app, "board"),
-        "task" => windows::show_main(app, "today"),
+        "board" => toggle_main(app, "board"),
+        "task" => toggle_main(app, "today"),
         other => eprintln!("[engine] 未知热键分组：{other}"),
+    }
+}
+
+/// 主窗口热键的切换语义：已可见则隐藏，否则显示并聚焦。
+///
+/// 隐藏走 [`windows::hide_window`]，不发「已最小化到托盘」提示条，因为这是
+/// 用户主动按键收起窗口，不需要再提示去哪里找回。
+fn toggle_main(app: &AppHandle, label: &str) {
+    let visible = app
+        .get_webview_window(label)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false);
+    if visible {
+        windows::hide_window(app, label);
+    } else {
+        windows::show_main(app, label);
     }
 }
 

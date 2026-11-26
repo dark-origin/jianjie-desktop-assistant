@@ -10,9 +10,9 @@
  * 这是 Mock 阶段唯一的开关点，接入完整 Rust 后端后删掉 `src/mock/` 即可。
  */
 import { invokeNative, isNative, setCommandTransport } from '../api/commands';
-import { onTauriEvent, setEventSource, type Unsubscribe } from '../api/events';
+import { EVENT_NAMES, onTauriEvent, setEventSource, type Unsubscribe } from '../api/events';
 import { installDebug, uninstallDebug } from './debug';
-import { clearAll, on } from './emitter';
+import { clearAll, emit, on } from './emitter';
 import { handle } from './handlers';
 import { nativeStub, nativeTick, resetNative } from './native';
 import { flushToasts, inTauri, initSync } from './sync';
@@ -55,6 +55,25 @@ async function mergedSource(
 }
 
 /**
+ * 把 Tauri 的会话事件转投到本地分发器。
+ *
+ * Tauri 环境下会话由 Rust 产生，事件只走 Tauri 总线；而 Mock 的 player handler 仍用
+ * `on()` 订阅本地分发器维护锁屏视图，不转发就会一直读到关闭态，`p-seek` 等本地命令
+ * 便用空视频列表覆盖播放器 store。只做「Tauri → 本地」单向转发，不会与本地 emit
+ * 形成回路；经合并事件源订阅的 store 会收到同一载荷两份，替换状态幂等，可以接受。
+ */
+async function forwardSessionEvents(): Promise<void> {
+  try {
+    const off = await onTauriEvent<unknown>(EVENT_NAMES.sessionChanged, (payload) => {
+      emit(EVENT_NAMES.sessionChanged, payload);
+    });
+    tauriSubs.push(off);
+  } catch (error) {
+    console.warn('[mock] 转发会话事件失败', error);
+  }
+}
+
+/**
  * 装配 Mock：注入命令传输与事件源、启动替身计时或同步层、挂调试接口。
  *
  * 设置 `VITE_USE_MOCK=false` 时不装配，命令与事件仍走 Tauri。
@@ -74,6 +93,7 @@ export function installMock(): void {
       isNative(name) ? invokeNative(name, args) : handle(name, args),
     );
     setEventSource(mergedSource);
+    void forwardSessionEvents();
     void initSync();
   } else {
     setCommandTransport((name, args) => (isNative(name) ? nativeStub(name, args) : handle(name, args)));

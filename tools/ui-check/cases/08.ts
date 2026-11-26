@@ -34,19 +34,15 @@ async function pressKey(ctx: CaseContext, key: string): Promise<void> {
   })()`);
 }
 
-/** 把底部整段进度条拖到最右，立即结束这次休息。 */
+/** 把休息计时跳到末尾，让这次休息立即进入完成层（进度条已移除，改走会话命令）。 */
 async function dragToEnd(ctx: CaseContext): Promise<void> {
-  await ctx.page.eval(`(() => {
-    const el = document.getElementById('p-progress');
-    if (!el) throw new Error('找不到进度条');
-    const rect = el.getBoundingClientRect();
-    el.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true,
-      clientX: rect.right,
-      clientY: rect.top + rect.height / 2,
-    }));
+  await ctx.page.eval(`(async () => {
+    const commands = await import('/src/api/commands.ts');
+    const result = await commands.callCommand('session_lock_seek', { seconds: 999999 });
+    if (result && result.ok === false) throw new Error(result.message);
     return true;
   })()`);
+  await ctx.wait(120);
 }
 
 /** 读取今日清单的完成数与首条 id。 */
@@ -166,6 +162,33 @@ export default [
       ctx.assert(snapshot.total === 5, `添加后今日清单应为 5 条，实际 ${snapshot.total}`);
       const title = await ctx.page.eval(`window.__jjMock.state.today.items[4].title`);
       ctx.assert(title === '锁屏里加的一件事', `新任务标题不对：${title}`);
+    },
+  },
+  {
+    name: '锁屏底部整段进度条已移除',
+    async run(ctx: CaseContext): Promise<void> {
+      await openPreview(ctx);
+      ctx.assert(!(await ctx.exists('#p-progress')), '底部整段休息进度条应已移除');
+      ctx.assert(!(await ctx.exists('#p-fill')), '进度条填充块应已移除');
+      ctx.assert(await ctx.exists('#p-seek'), '视频舞台的单视频进度条应保留');
+      ctx.assert(await ctx.exists('#p-time'), '已休息时长文案应保留');
+    },
+  },
+  {
+    name: '拖动视频进度不卸载画面且真的跳转',
+    async run(ctx: CaseContext): Promise<void> {
+      await openPreview(ctx);
+      const before = await ctx.page.eval<number>(`document.querySelector('#p-video')?.currentTime ?? -1`);
+      await ctx.page.eval(`(() => {
+        const seek = document.querySelector('#p-seek');
+        seek.value = '60';
+        seek.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`);
+      await ctx.wait(400);
+      ctx.assert(await ctx.exists('#p-media'), '拖动后视频舞台应仍在');
+      const after = await ctx.page.eval<number>(`document.querySelector('#p-video')?.currentTime ?? -1`);
+      ctx.assert(after > before, `拖动后播放位置应前移：${before} → ${after}`);
     },
   },
 ];

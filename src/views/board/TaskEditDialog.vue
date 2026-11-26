@@ -6,6 +6,8 @@
  */
 import { nextTick, ref, watch } from 'vue';
 
+import { useBackdropClose } from '../../composables/useBackdropClose';
+
 const props = defineProps<{
   /** 是否打开。 */
   open: boolean;
@@ -30,6 +32,9 @@ const dialogRef = ref<HTMLDialogElement | null>(null);
 const titleRef = ref<HTMLTextAreaElement | null>(null);
 /** 编辑中的标题。 */
 const draft = ref('');
+
+/** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, () => emit('close'));
 
 watch(
   () => props.open,
