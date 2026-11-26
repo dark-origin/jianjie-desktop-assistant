@@ -91,10 +91,10 @@ pub fn next_daily_at(now_ms: i64, hhmm: &str) -> Option<i64> {
     let now = local_datetime(now_ms)?;
     let (hour, minute) = (minutes / 60, minutes % 60);
     let today = now.date_naive();
-    if let Some(candidate) = local_ms_at(today, hour, minute) {
-        if candidate >= now_ms {
-            return Some(candidate);
-        }
+    if let Some(candidate) = local_ms_at(today, hour, minute)
+        && candidate >= now_ms
+    {
+        return Some(candidate);
     }
     local_ms_at(today.succ_opt()?, hour, minute)
 }

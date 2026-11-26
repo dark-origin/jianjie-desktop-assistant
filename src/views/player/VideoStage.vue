@@ -8,6 +8,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 
 import { usePlayerStore } from '../../stores/usePlayerStore';
+import { useSessionStore } from '../../stores/useSessionStore';
 import VideoReel from './VideoReel.vue';
 
 const emit = defineEmits<{
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 }>();
 
 const store = usePlayerStore();
+const session = useSessionStore();
 
 /** 播放器视图；挂载时已完成首次加载。 */
 const view = computed(() => store.state);
@@ -29,6 +31,11 @@ const videoEl = ref<HTMLVideoElement | null>(null);
 /** 发一条播放器命令，失败由通道统一提示。 */
 function run(name: string, args?: Record<string, unknown>): void {
   void store.dispatch(name, args);
+}
+
+/** 切换舞台全屏；背景图模式由后端拒绝并给出提示。 */
+function toggleFullscreen(): void {
+  void session.dispatch('session_stage_fullscreen', { on: !view.value?.stageFullscreen });
 }
 
 /** 把秒数格式化成 `mm:ss`，四舍五入与原型一致。 */
@@ -107,7 +114,7 @@ function seek(event: Event): void {
           </button>
           <span class="p-time" id="p-vtime">{{ timeText }}</span>
           <input class="p-vol" id="p-seek" type="range" min="0" max="100" :value="percent" aria-label="视频播放进度" @input="seek">
-          <button class="p-btn p-icon" data-act="p-full" id="p-full" :aria-label="view.stageFullscreen ? '退出全屏' : '全屏播放'" :title="view.stageFullscreen ? '退出全屏（Esc）' : '全屏'" @click="run('p-full')">
+          <button class="p-btn p-icon" data-act="p-full" id="p-full" :aria-label="view.stageFullscreen ? '退出全屏' : '全屏播放'" :title="view.stageFullscreen ? '退出全屏（Esc）' : '全屏'" @click="toggleFullscreen">
             <svg class="od-icon p-fs-in" style="--od-icon-size: 13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M20 15v5h-5M4 15v5h5" /></svg>
             <svg class="od-icon p-fs-out" style="--od-icon-size: 13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5H4M21 8h-5V3M21 16h-5v5M9 21v-5H4" /></svg>
           </button>

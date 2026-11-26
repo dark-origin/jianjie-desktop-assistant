@@ -52,6 +52,12 @@ const SHOT_SETS: readonly { moduleNo: string; shots: readonly Shot[] }[] = [
 
 /** 应用默认打开的设置页签是「常规」，配方按原型默认停在「提醒管理」，先切过去。 */
 const PREPARE_STEP_SELECTOR = '[data-tab="reminders"]';
+/** 如果配方第一步就是切窗口，跳过默认页签前置（设置中心此时不可见）。 */
+const WINDOW_STEP_SELECTORS: Record<string, true> = {
+  '#dock-board': true,
+  '#dock-tasks': true,
+  '#dock-settings': true,
+};
 /** 通用前置切完页签后的等待（毫秒），让列表完成渲染。 */
 const PREPARE_WAIT_MS = 150;
 /** 截图前额外等待（毫秒），等动画与计时落到稳定画面。 */
@@ -60,9 +66,30 @@ const SHOT_SETTLE_MS = 300;
 const SIMILARITY_FLOOR = 0.85;
 /** 相对基线的允许跌幅。 */
 const BASELINE_TOLERANCE = 0.03;
+/** 整屏参考图的高度：底部 56 像素是已移除的任务栏，比较时只取顶部这段。 */
+const VIEWPORT_CROP_HEIGHT = 844;
+/**
+ * 已作废的配方：内容就是自绘任务栏或页面内托盘菜单，功能已改由系统托盘与
+ * 独立窗口承担，改由 `tools/ui-check/windows.ts` 的真机用例覆盖。
+ */
+const RETIRED: Record<string, true> = {
+  '00/shell': true,
+  '06/paused-dock': true,
+  '01/shell': true,
+  '01/dock-preview-menu': true,
+  '01/tray-menu': true,
+  '01/minimized': true,
+  '01/quit-confirm': true,
+  '01/quit-card': true,
+  '01/restarted': true,
+  '01/tray-normal': true,
+  '01/tray-paused': true,
+  '01/tray-reminding': true,
+  '01/window-buttons': true,
+};
 
 /** 单张截图的判定结果。 */
-type Status = 'PASS' | 'WARN' | 'FAIL';
+type Status = 'PASS' | 'WARN' | 'FAIL' | 'SKIP';
 
 /** 单张截图的执行结果。 */
 interface ShotResult {
@@ -134,6 +161,9 @@ async function runShot(
   accepted: Set<string>,
 ): Promise<ShotResult> {
   const key = `${moduleNo}/${shot.name}`;
+  if (RETIRED[key]) {
+    return { key, status: 'SKIP', score: null, baseline: null, detail: '已作废：内容改为真机验证' };
+  }
   const outPath = join(OUT_DIR, `${moduleNo}-${shot.name}.png`);
   const refPath = join(IMAGES_DIR, `${moduleNo}-${shot.name}.png`);
   const base = baseline && key in baseline ? baseline[key] : null;
@@ -141,15 +171,21 @@ async function runShot(
   const started = Date.now();
   try {
     session = await startPage(url);
-    await session.click(PREPARE_STEP_SELECTOR);
-    await session.wait(PREPARE_WAIT_MS);
+    const first = shot.steps[0];
+    const switchesWindow = first !== undefined && first.t === 'click' && WINDOW_STEP_SELECTORS[first.sel] === true;
+    if (!switchesWindow) {
+      await session.click(PREPARE_STEP_SELECTOR);
+      await session.wait(PREPARE_WAIT_MS);
+    }
     const clip = await runSteps(session, shot.steps, { key, resolveJs: resolveJsStep });
     await session.wait(SHOT_SETTLE_MS);
     await session.shot(outPath, clip);
     if (!existsSync(refPath)) {
       return { key, status: 'FAIL', score: null, baseline: base, detail: `缺少参考图 ${refPath}` };
     }
-    const score = await session.similarity(outPath, refPath);
+    const score = clip
+      ? await session.similarity(outPath, refPath)
+      : await session.similarity(outPath, refPath, VIEWPORT_CROP_HEIGHT);
     const detail = `${((Date.now() - started) / 1000).toFixed(1)}s`;
     return { key, status: judge(key, score, base, accepted), score, baseline: base, detail };
   } catch (err) {
@@ -237,10 +273,10 @@ async function main(): Promise<void> {
     }
   }
 
-  const counts: Record<Status, number> = { PASS: 0, WARN: 0, FAIL: 0 };
+  const counts: Record<Status, number> = { PASS: 0, WARN: 0, FAIL: 0, SKIP: 0 };
   for (const result of results) counts[result.status] += 1;
   console.log(
-    `汇总：共 ${results.length} 张，PASS ${counts.PASS} 张，WARN ${counts.WARN} 张，FAIL ${counts.FAIL} 张。`,
+    `汇总：共 ${results.length} 张，PASS ${counts.PASS} 张，WARN ${counts.WARN} 张，FAIL ${counts.FAIL} 张，SKIP ${counts.SKIP} 张。`,
   );
 
   const next: Baseline = { ...(baseline ?? {}) };

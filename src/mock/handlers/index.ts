@@ -4,10 +4,14 @@
  * 用 `import.meta.glob` 收集同目录下各模块的 handler 文件（每个文件默认导出一张
  * 「命令 id → 处理函数」表），合并成一张总表后对外只暴露 `handle()`。
  * 模块新增命令只需改 `src/api/contract.ts` 与自己的 handler 文件，本文件不随模块增减而修改。
+ *
+ * 命令执行统一走 `withSync()`：改完共享域后带版本号提交，多个窗口同时改同一份数据
+ * 时以先提交者为准，后提交者用最新快照重放一次。
  */
 
 import { ALL_COMMANDS } from '../../api/contract';
 import { createCtx, type Ctx } from '../context';
+import { withSync } from '../sync';
 
 /** 单个命令处理函数：入参是命令参数与上下文，返回值是模块视图或失败对象。 */
 export type Handler = (args: Record<string, unknown>, ctx: Ctx) => unknown | Promise<unknown>;
@@ -71,14 +75,16 @@ export async function handle(
   const handler = HANDLERS.get(name);
   if (!handler) {
     console.warn(`未实现的命令：${name}`);
-    return { ok: false, message: `命令未实现：${name}` };
+    return { ok: false, code: 'unimplemented', message: `命令未实现：${name}` };
   }
 
-  try {
-    return await handler(args, createCtx());
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`命令执行失败：${name}`, error);
-    return { ok: false, message };
-  }
+  return withSync(async () => {
+    try {
+      return await handler(args, createCtx());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`命令执行失败：${name}`, error);
+      return { ok: false, code: 'handler', message };
+    }
+  });
 }

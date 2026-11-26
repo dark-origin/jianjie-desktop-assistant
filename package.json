@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "ui:regress": "bun tools/ui-check/regress.ts",
-    "ui:cases": "bun tools/ui-check/cases.ts"
+    "ui:cases": "bun tools/ui-check/cases.ts",
+    "ui:windows": "bun tools/ui-check/windows.ts",
+    "seed:dump": "bun tools/dump-seed.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",

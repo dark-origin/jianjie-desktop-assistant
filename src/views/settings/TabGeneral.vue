@@ -5,16 +5,14 @@
  * 控件一律把改动交给 `settings` 命令，页面上看到的文字与开关状态都来自设置视图；
  * 热键录入只做「收键 → 交给 hotkey-set」，合法性判断在 Mock 里。
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 import { POSITION_LABELS } from '../../api/contract';
 import type { FlagKey, HotkeyKey, PopupPosition, ValueKey } from '../../api/types';
 import { useHotkeyCapture } from '../../composables/useHotkeyCapture';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { useShellStore } from '../../stores/useShellStore';
 
 const settings = useSettingsStore();
-const shell = useShellStore();
 
 /** 当前设置视图；未加载时为 `null`。 */
 const view = computed(() => settings.state);
@@ -48,8 +46,8 @@ const HOTKEYS: readonly { key: HotkeyKey; label: string; help: string }[] = [
   { key: 'taskHotkey', label: '打开今日任务', help: '从任意界面直达今日待办与已完成清单' },
 ];
 
-/** 正在录入的热键项，来自外壳视图。 */
-const recording = computed<HotkeyKey | null>(() => shell.state?.hotkeyRecording ?? null);
+/** 正在录入的热键项；录入态只属于本窗口，切换页签后丢弃。 */
+const recording = ref<HotkeyKey | null>(null);
 
 /**
  * 执行一个设置命令。
@@ -95,14 +93,21 @@ function pickTheme(value: string): void {
  * @param key 热键键
  */
 function startHotkey(key: HotkeyKey): void {
+  recording.value = key;
   run('hotkey', { key });
 }
 
 /** 录入状态：Esc 取消，其余组合键交给 hotkey-set。 */
 useHotkeyCapture({
   recording,
-  onSet: (key, parts) => run('hotkey-set', { key, parts }),
-  onCancel: () => run('hotkey-cancel'),
+  onSet: (key, parts) => {
+    recording.value = null;
+    run('hotkey-set', { key, parts });
+  },
+  onCancel: () => {
+    recording.value = null;
+    run('hotkey-cancel');
+  },
 });
 </script>
 
@@ -111,7 +116,7 @@ useHotkeyCapture({
     <section class="panel">
       <h2 class="panel-title">启动</h2>
       <div class="set-row">
-        <div class="set-label"><span>开机自启</span><p>登录系统后在托盘常驻运行</p></div>
+        <div class="set-label"><span>开机自启</span><p>开机后自动启动简颉</p></div>
         <div class="set-control">
           <el-switch :model-value="config.autoStart" data-act="flag" data-key="autoStart" @change="toggleFlag('autoStart')" />
         </div>

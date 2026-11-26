@@ -31,6 +31,12 @@ function savedValue<T>(ctx: CaseContext, key: string): Promise<T> {
   return readState<T>(ctx, `mock.state.configSaved.${key}`);
 }
 
+/** 切到锁屏页签并等热量开关渲染。 */
+async function openCueSwitch(ctx: CaseContext): Promise<void> {
+  await ctx.click('#set-nav [data-tab="lock"]');
+  await ctx.waitFor('[data-key="cueStart"]');
+}
+
 export default [
   {
     name: '默认页签为常规且五个分区齐全',
@@ -52,46 +58,50 @@ export default [
   {
     name: '改开关后出现黄点且按钮可点',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
-      ctx.assert((await draftValue<boolean>(ctx, 'startTrayOnly')) === false, '草稿应已改为关闭');
+      ctx.assert((await draftValue<boolean>(ctx, 'cueStart')) === false, '草稿应已改为关闭');
       ctx.assert((await ctx.attr('[data-act="settings-save"]', 'disabled')) === null, '保存应可点');
     },
   },
   {
     name: '应用后黄点仍在且已生效值更新',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
       await ctx.click('[data-act="settings-apply"]');
       await ctx.wait(200);
       ctx.assert(await ctx.exists('#dirty'), '应用不该清掉未保存标记');
-      ctx.assert((await appliedValue<boolean>(ctx, 'startTrayOnly')) === false, '应用后已生效值应更新');
-      ctx.assert((await savedValue<boolean>(ctx, 'startTrayOnly')) === true, '应用不该改保存基线');
+      ctx.assert((await appliedValue<boolean>(ctx, 'cueStart')) === false, '应用后已生效值应更新');
+      ctx.assert((await savedValue<boolean>(ctx, 'cueStart')) === true, '应用不该改保存基线');
     },
   },
   {
     name: '取消回滚取值并清掉黄点',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
       await ctx.click('[data-act="settings-cancel"]');
       await ctx.wait(200);
       ctx.assert(!(await ctx.exists('#dirty')), '取消后不该再有未保存标记');
-      ctx.assert((await draftValue<boolean>(ctx, 'startTrayOnly')) === true, '取消后草稿应回到保存值');
-      ctx.assert((await appliedValue<boolean>(ctx, 'startTrayOnly')) === true, '取消后已生效值应回到保存值');
+      ctx.assert((await draftValue<boolean>(ctx, 'cueStart')) === true, '取消后草稿应回到保存值');
+      ctx.assert((await appliedValue<boolean>(ctx, 'cueStart')) === true, '取消后已生效值应回到保存值');
       ctx.assert((await ctx.attr('[data-act="settings-save"]', 'disabled')) !== null, '取消后保存应禁用');
     },
   },
   {
     name: '保存刷新基线并清掉黄点',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
       await ctx.click('[data-act="settings-save"]');
       await ctx.wait(200);
       ctx.assert(!(await ctx.exists('#dirty')), '保存后不该再有未保存标记');
-      ctx.assert((await savedValue<boolean>(ctx, 'startTrayOnly')) === false, '保存应更新基线');
+      ctx.assert((await savedValue<boolean>(ctx, 'cueStart')) === false, '保存应更新基线');
       ctx.assert((await ctx.attr('[data-act="settings-apply"]', 'disabled')) !== null, '保存后应用应禁用');
     },
   },

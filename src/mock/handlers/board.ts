@@ -19,10 +19,10 @@ import {
 } from '../../api/contract';
 import { EVENT_NAMES } from '../../api/events';
 import type { BoardView, Id, LaneView, TaskView } from '../../api/types';
-import type { Ctx } from '../context';
+import { createCtx, type Ctx } from '../context';
 import { parseBoardMarkdown, parseMarkdown, toBoardMarkdown, toMarkdown } from '../ops/markdown';
 import { add, addAtTop, createTaskId, levelOf, remove, setLevel, stats, toggle } from '../ops/task-ops';
-import { notifyShell } from '../scheduler';
+import { registerRepublisher } from '../republish';
 import { state } from '../state';
 
 /** 分组管理弹窗里的一行草稿。 */
@@ -127,7 +127,7 @@ function buildView(): BoardResult {
     (sum, lane) => sum + lane.tasks.filter((task) => task.done).length,
     0,
   );
-  return { lanes, lines: state.board.lines, laneWidth: state.board.laneWidth, maxed: state.board.maxed, done, total };
+  return { lanes, lines: state.board.lines, laneWidth: state.board.laneWidth, done, total };
 }
 
 /** 发任务树事件并返回视图；`extras` 一起带回给打开中的弹窗。 */
@@ -136,6 +136,11 @@ function publish(ctx: Ctx, extras: BoardExtras = {}): BoardResult {
   ctx.emit(EVENT_NAMES.taskTreeChanged, view);
   return view;
 }
+
+// 共享数据被其它窗口改动后，重新拼一次看板视图广播出去。
+registerRepublisher('board', () => {
+  publish(createCtx());
+});
 
 /** 只读命令的返回值：不发事件，避免无谓的重渲染。 */
 function snapshot(extras: BoardExtras = {}): BoardResult {
@@ -196,13 +201,6 @@ function applyLaneMarkdown(laneId: string, text: string, ctx: Ctx): BoardResult 
 export default {
   /** 读取整个看板。 */
   'board.get': (): BoardView => buildView(),
-
-  /** 最大化/还原看板：同时刷新外壳，让 `#win-board[data-max]` 跟随。 */
-  'board-max': (_args: Record<string, unknown>, ctx: Ctx): BoardResult => {
-    state.board.maxed = !state.board.maxed;
-    notifyShell();
-    return publish(ctx);
-  },
 
   /** 切换分组行数并按分组顺序平均分配。 */
   'board-lines': (args: Record<string, unknown>, ctx: Ctx): BoardResult => {

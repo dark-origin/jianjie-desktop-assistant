@@ -13,11 +13,36 @@
    bun run dev            # 默认 http://localhost:1420
    ```
 
-2. 页面就绪的判据是 `#dock` 出现（最多等 10 秒）。应用外壳尚未挂载时脚本会
-   超时并打印实际错误，而不是给出误导性的低分。
+2. 页面就绪的判据是联调台出现（`[data-stage="dev"]`，最多等 10 秒）。浏览器里
+   渲染的是 `src/dev/DevStage.vue`：三个主窗口叠在同一个舞台上，没有任务栏。
+   应用外壳尚未挂载时脚本会超时并打印实际错误，而不是给出误导性的低分。
 
 3. 浏览器来自 `docs/模块需求/_tools/cdp.ts` 的候选路径：本机需要 Chrome 或
    Edge，二者存在其一即可。每次运行都会用临时用户目录，不影响你正在用的浏览器。
+
+## 任务栏与托盘相关配方
+
+自绘任务栏、页面内托盘菜单、退出卡片已移除，入口改由系统托盘与全局快捷键承担。
+旧配方里的任务栏操作由 `tools/ui-check/shim.ts` 换成等价原生命令（点看板入口 =
+`open-window`，右键托盘 = 跳过，点暂停胶囊 = `scheduler_resume`，点最大化 =
+`window_toggle_maximize`）。以任务栏本身入镜的配方登记为作废，改由真机用例覆盖：
+
+- 模块 `01` 的全部配方
+- `00/shell`、`06/paused-dock`
+
+## 真机用例（ui:windows）
+
+七个窗口是真实的 Tauri 窗口，浏览器里验证不了。真机用例连 WebView2 调试端口：
+
+```bash
+# 终端 A
+WEBVIEW2_USER_DATA_FOLDER=C:/Users/n0tf0/.omp/tmp/jj-windows/uidir \
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223 \
+bun run tauri dev
+
+# 终端 B
+bun run ui:windows
+```
 
 端口不是 1420 时用 `--url` 覆盖：
 

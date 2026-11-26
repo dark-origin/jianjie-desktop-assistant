@@ -67,9 +67,9 @@ function selectTab(next: SettingsTab): void {
   void shell.dispatch('settings-tab', { tab: next });
 }
 
-/** 底部「今日任务」入口：直接打开今日任务窗口。 */
+/** 底部「今日任务」入口：打开今日任务窗口（真实窗口与联调台都由原生通道处理）。 */
 function openToday(): void {
-  void shell.dispatch('open-window', { win: 'today' });
+  void shell.dispatch('window_open', { target: 'today' });
 }
 
 /** 取消全部未保存改动。 */

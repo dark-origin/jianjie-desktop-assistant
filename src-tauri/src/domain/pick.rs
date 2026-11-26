@@ -90,19 +90,19 @@ fn pick_video<'a>(
     if !reminder.show_video || reminder.content_video == NO_VIDEO {
         return None;
     }
-    if !reminder.content_video.is_empty() && reminder.content_video != RANDOM_CONTENT {
-        if let Some(item) = videos
+    if !reminder.content_video.is_empty()
+        && reminder.content_video != RANDOM_CONTENT
+        && let Some(item) = videos
             .iter()
             .copied()
             .find(|item| item.id == reminder.content_video)
-        {
-            return Some(item);
-        }
+    {
+        return Some(item);
     }
-    if !config.video_id.is_empty() {
-        if let Some(item) = videos.iter().copied().find(|item| item.id == config.video_id) {
-            return Some(item);
-        }
+    if !config.video_id.is_empty()
+        && let Some(item) = videos.iter().copied().find(|item| item.id == config.video_id)
+    {
+        return Some(item);
     }
     videos.first().copied()
 }

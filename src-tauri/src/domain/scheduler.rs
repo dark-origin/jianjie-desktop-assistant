@@ -137,10 +137,10 @@ impl Scheduler {
         let Some(current) = self.reason else {
             return false;
         };
-        if let Some(expected) = reason {
-            if current != expected {
-                return false;
-            }
+        if let Some(expected) = reason
+            && current != expected
+        {
+            return false;
         }
         self.reason = None;
         self.pause_to.clear();
@@ -212,10 +212,10 @@ impl Scheduler {
             next = now + gap_ms;
         }
         let minutes = clock::minutes_of(next);
-        if !clock::in_window(&reminder.from, &reminder.to, minutes) {
-            if let Some(start) = clock::next_window_start(next, &reminder.from) {
-                next = start;
-            }
+        if !clock::in_window(&reminder.from, &reminder.to, minutes)
+            && let Some(start) = clock::next_window_start(next, &reminder.from)
+        {
+            next = start;
         }
         next
     }
@@ -358,8 +358,14 @@ impl Scheduler {
             }
             changed = true;
             if now - next > MISS_SKIP_MS {
-                self.last_fired.insert(reminder.id.clone(), now);
-                let value = self.compute_next(reminder, now);
+                // 错过的这一轮不补：从规则时间之后重排，避免下次触发仍早于现在
+                // 导致每秒重复记错过、甚至永远不触发。
+                let rule = next + Self::advance_lead_ms(reminder);
+                self.last_fired.insert(reminder.id.clone(), rule);
+                // 锚点不早于现在：只用过去时刻重算会得到仍然早于现在的下次触发，
+                // 于是每秒重复记错过，间隔型甚至永远补不上。
+                let base = (rule + 1000).max(now);
+                let value = self.compute_next(reminder, base);
                 self.next_fire.insert(reminder.id.clone(), value);
                 events.push(SchedulerEvent::Missed {
                     reminder_id: reminder.id.clone(),

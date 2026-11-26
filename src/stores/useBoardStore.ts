@@ -13,6 +13,9 @@ export const useBoardStore = defineStore('board', () => {
   /** 看板视图；`null` 表示尚未加载。 */
   const state = ref<BoardView | null>(null);
 
+  /** 窗口是否最大化，由 `window://maximized` 事件维护。 */
+  const maximized = ref(false);
+
   /**
    * 整体替换看板视图，供事件与 `also` 下发使用。
    *
@@ -48,13 +51,20 @@ export const useBoardStore = defineStore('board', () => {
   }
 
   /**
-   * 订阅任务树变更事件：看板与今日清单共用同一份任务树算法。
+   * 订阅任务树变更与窗口最大化：看板与今日清单共用同一份任务树算法。
    *
    * @returns 取消订阅函数。
    */
   async function onEvent(): Promise<Unsubscribe> {
-    return subscribe<BoardView>(EVENT_NAMES.taskTreeChanged, setView);
+    const offTree = await subscribe<BoardView>(EVENT_NAMES.taskTreeChanged, setView);
+    const offMax = await subscribe<boolean>(EVENT_NAMES.windowMaximized, (value) => {
+      maximized.value = value;
+    });
+    return () => {
+      offTree();
+      offMax();
+    };
   }
 
-  return { state, setView, load, dispatch, onEvent };
+  return { state, maximized, setView, load, dispatch, onEvent };
 });

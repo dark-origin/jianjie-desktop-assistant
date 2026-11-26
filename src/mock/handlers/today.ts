@@ -9,7 +9,7 @@
 import { MAX_QUICK_TASK_LEN, MAX_TITLE_LEN } from '../../api/contract';
 import { EVENT_NAMES } from '../../api/events';
 import type { Id, TodayView } from '../../api/types';
-import type { Ctx } from '../context';
+import { createCtx, type Ctx } from '../context';
 import { parseMarkdown } from '../ops/markdown';
 import {
   add,
@@ -20,6 +20,7 @@ import {
   toggle,
 } from '../ops/task-ops';
 import { buildTodayView } from '../ops/today-view';
+import { registerRepublisher } from '../republish';
 
 /**
  * 组装视图并发 `today://changed`。
@@ -32,6 +33,11 @@ function publish(ctx: Ctx): TodayView {
   ctx.emit(EVENT_NAMES.todayChanged, view);
   return view;
 }
+
+// 共享数据被其它窗口改动后，重新拼一次今日清单视图广播出去。
+registerRepublisher('today', () => {
+  publish(createCtx());
+});
 
 /**
  * 读取字符串参数。

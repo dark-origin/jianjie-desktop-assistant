@@ -1,18 +1,29 @@
-//! 后端事件：状态变更后向前端推送快照。
+//! 后端事件名。
 //!
 //! 事件名必须与 `src/api/events.ts` 里的 `EVENT_NAMES` 逐字一致，改名时两处一起改。
-//! 待实现：各业务模块在写入成功后调用 `AppHandle::emit`，前端据此刷新镜像。
 
-/// 设置变更。
+/// 共享数据快照变更。
+pub const DATA_CHANGED: &str = "data://changed";
+
+/// 调度视图变更。
+pub const SCHEDULER_CHANGED: &str = "scheduler://changed";
+
+/// 会话视图变更。
+pub const SESSION_CHANGED: &str = "session://changed";
+
+/// 提示条队列变更。
+pub const TOAST_CHANGED: &str = "toast://changed";
+
+/// 看板或任意窗口的最大化状态变更。
+pub const WINDOW_MAXIMIZED: &str = "window://maximized";
+
+/// 设置变更（旧事件，保留给既有前端常量）。
 pub const SETTINGS_CHANGED: &str = "settings://changed";
 
 /// 提醒定义变更。
 pub const REMINDER_CHANGED: &str = "reminder://changed";
 
-/// 调度器心跳。
-pub const SCHEDULER_TICK: &str = "scheduler://tick";
-
-/// 任务树变更，计划看板与今日清单共用。
+/// 任务树变更。
 pub const TASK_TREE_CHANGED: &str = "task-tree://changed";
 
 /// 内容库变更。

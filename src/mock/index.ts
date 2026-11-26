@@ -1,59 +1,61 @@
 /**
  * Mock 装配入口。
  *
- * `installMock()` 把命令通道与事件通道换成进程内实现，并启动调度与暂停时段检查；
- * 这是 Mock 阶段唯一的开关点，接入 Rust 后删掉 `src/mock/` 与本次调用即可。
+ * 两种环境：
+ * - 浏览器（`bun run dev` 的联调台）：命令由进程内 handler 执行，原生命令由
+ *   `native.ts` 的替身接管，事件走本地分发器；每秒推进一次替身计时。
+ * - Tauri：Mock 只接管非原生命令，执行后带版本号提交共享域；原生命令直连 Rust，
+ *   事件源是「本地分发器 + Tauri 事件」的合并。
+ *
+ * 这是 Mock 阶段唯一的开关点，接入完整 Rust 后端后删掉 `src/mock/` 即可。
  */
-import { resetCommandTransport, setCommandTransport } from '../api/commands';
-import { resetEventSource, setEventSource } from '../api/events';
+import { invokeNative, isNative, setCommandTransport } from '../api/commands';
+import { onTauriEvent, setEventSource, type Unsubscribe } from '../api/events';
 import { installDebug, uninstallDebug } from './debug';
 import { clearAll, on } from './emitter';
 import { handle } from './handlers';
+import { nativeStub, nativeTick, resetNative } from './native';
+import { flushToasts, inTauri, initSync } from './sync';
 
-/** 调度判定间隔（毫秒）：每秒算一次下次触发。 */
-const TICK_INTERVAL_MS = 1000;
-
-/** 暂停时段检查间隔（毫秒）：每 20 秒比一次时段。 */
-const PAUSE_CHECK_INTERVAL_MS = 20_000;
-
-/** 调度模块的类型，用动态导入取得，模块缺失时 Mock 其余部分仍可用。 */
-type SchedulerModule = typeof import('./scheduler');
+/** 替身计时的推进间隔（毫秒）。 */
+const NATIVE_TICK_MS = 1000;
 
 /** 是否已装配，避免重复注入。 */
 let installed = false;
 
-/** 已加载的调度模块，加载成功后复用。 */
-let scheduler: SchedulerModule | null = null;
+/** 浏览器环境下的替身计时器。 */
+let nativeTimer: ReturnType<typeof setInterval> | undefined;
 
-/** 调度模块缺失的告警只打一次，避免每秒刷屏。 */
-let schedulerWarned = false;
-
-/** 本次装配启动的定时器，`stopMock()` 逐个清理。 */
-let timers: ReturnType<typeof setInterval>[] = [];
+/** 已建立的 Tauri 事件订阅，卸载时逐个退订。 */
+const tauriSubs: Unsubscribe[] = [];
 
 /**
- * 加载调度模块。
+ * 把本地分发器与 Tauri 事件合并成一个事件源。
  *
- * @returns 调度模块；尚未实现时返回 `null` 并只告警一次
+ * @param name 事件名
+ * @param handler 载荷处理函数
+ * @returns 取消订阅函数
  */
-async function loadScheduler(): Promise<SchedulerModule | null> {
-  if (scheduler) {
-    return scheduler;
-  }
+async function mergedSource(
+  name: string,
+  handler: (payload: unknown) => void,
+): Promise<Unsubscribe> {
+  const offLocal = on(name, handler);
   try {
-    scheduler = await import('./scheduler');
+    const offTauri = await onTauriEvent<unknown>(name, handler);
+    tauriSubs.push(offTauri);
+    return () => {
+      offLocal();
+      offTauri();
+    };
   } catch (error) {
-    if (!schedulerWarned) {
-      schedulerWarned = true;
-      console.warn('[mock] 调度模块尚未就绪，定时判定暂不生效', error);
-    }
-    return null;
+    console.warn(`[mock] 订阅 Tauri 事件失败：${name}`, error);
+    return offLocal;
   }
-  return scheduler;
 }
 
 /**
- * 装配 Mock：注入命令传输与事件源、启动两个定时器、挂调试接口。
+ * 装配 Mock：注入命令传输与事件源、启动替身计时或同步层、挂调试接口。
  *
  * 设置 `VITE_USE_MOCK=false` 时不装配，命令与事件仍走 Tauri。
  */
@@ -66,32 +68,39 @@ export function installMock(): void {
   }
   installed = true;
 
-  setCommandTransport((name, args) => handle(name, args));
-  setEventSource((name, cb) => Promise.resolve(on(name, cb)));
-
-  timers = [
-    setInterval(() => {
-      void loadScheduler().then((module) => module?.tick());
-    }, TICK_INTERVAL_MS),
-    setInterval(() => {
-      void loadScheduler().then((module) => module?.checkPauseWindow());
-    }, PAUSE_CHECK_INTERVAL_MS),
-  ];
+  if (inTauri()) {
+    setCommandTransport((name, args) =>
+      // 原生命令直连 Rust；其余交给 Mock，执行后提交共享域。
+      isNative(name) ? invokeNative(name, args) : handle(name, args),
+    );
+    setEventSource(mergedSource);
+    void initSync();
+  } else {
+    setCommandTransport((name, args) => (isNative(name) ? nativeStub(name, args) : handle(name, args)));
+    setEventSource((name, cb) => Promise.resolve(on(name, cb)));
+    nativeTimer = setInterval(() => {
+      nativeTick();
+    }, NATIVE_TICK_MS);
+  }
 
   installDebug();
 }
 
-/** 停止 Mock：清定时器、撤调试接口、恢复默认通道并清空订阅。 */
+/**
+ * 停止 Mock：清定时器、撤调试接口、恢复默认通道并清空订阅。
+ */
 export function stopMock(): void {
-  for (const timer of timers) {
-    clearInterval(timer);
+  if (nativeTimer !== undefined) {
+    clearInterval(nativeTimer);
+    nativeTimer = undefined;
   }
-  timers = [];
+  for (const off of tauriSubs) {
+    off();
+  }
+  tauriSubs.length = 0;
   uninstallDebug();
   clearAll();
-  resetCommandTransport();
-  resetEventSource();
-  scheduler = null;
-  schedulerWarned = false;
+  resetNative();
+  flushToasts();
   installed = false;
 }

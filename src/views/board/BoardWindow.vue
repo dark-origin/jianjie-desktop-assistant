@@ -84,9 +84,9 @@ function laneStyle(lane: LaneState): Record<string, string> {
   };
 }
 
-/** 切换最大化。 */
+/** 切换最大化：原生命令直接改当前窗口，状态由 `window://maximized` 事件回填。 */
 function toggleMax(): void {
-  void run('board-max');
+  void board.dispatch('window_toggle_maximize');
 }
 
 /** 切换分组行数。 */
@@ -236,10 +236,11 @@ async function dropOnLane(targetId: string): Promise<void> {
       <button
         type="button"
         class="wc"
-        data-act="board-max"
-        :aria-pressed="view?.maxed ? 'true' : 'false'"
-        :aria-label="view?.maxed ? '还原窗口' : '最大化窗口'"
-        :title="view?.maxed ? '还原窗口' : '最大化窗口'"
+        data-act="window-toggle-maximize"
+        :data-max="board.maximized ? 'true' : 'false'"
+        :aria-pressed="board.maximized ? 'true' : 'false'"
+        :aria-label="board.maximized ? '还原窗口' : '最大化窗口'"
+        :title="board.maximized ? '还原窗口' : '最大化窗口'"
         @click="toggleMax"
       >
         <svg class="od-icon" style="--od-icon-size: 12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

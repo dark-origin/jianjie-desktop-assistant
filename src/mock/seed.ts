@@ -10,18 +10,15 @@ import {
   NO_VIDEO,
   RANDOM_CONTENT,
   type AppConfig,
-  type CornerCardView,
   type Id,
   type LaneMode,
   type LibraryItem,
-  type PageSceneView,
-  type PauseSource,
   type PlayerView,
   type Reminder,
+  type SchedulerView,
   type SettingsTab,
   type TaskItem,
   type TaskLevel,
-  type ToastItem,
   type VideoModalView,
   type WindowName,
 } from '../api/types';
@@ -64,33 +61,25 @@ export interface MockTemplate {
   items: MockTask[];
 }
 
-/** 外壳状态（非视图）：窗口、菜单、当前页签与热键录入项。 */
+/** 外壳状态（非视图）：联调台当前窗口、当前页签与热键录入项。 */
 export interface MockShellState {
   win: WindowName | null;
-  appQuit: boolean;
-  trayMenuOpen: boolean;
-  previewMenuOpen: boolean;
   settingsTab: SettingsTab;
   hotkeyRecording: NullableHotkeyKey;
-  clock: string;
 }
 
 /** 外壳状态里 `hotkeyRecording` 的取值类型。 */
 export type NullableHotkeyKey = 'lockHotkey' | 'pauseHotkey' | 'boardHotkey' | 'taskHotkey' | null;
 
-/** 调度状态：暂停来源、稍后截止与每个提醒的下次触发时间。 */
-export interface MockSchedulerState {
-  pauseReason: PauseSource | null;
-  /** 暂停至时间，`HH:MM`，无则 `null`。 */
-  pausedUntil: string | null;
-  /** 用户在暂停时段内手动恢复过，本时段不再自动暂停。 */
-  suppressedWindow: boolean;
-  /** 每个提醒的下次触发时间戳（毫秒）。 */
-  nextFireAt: Record<Id, number>;
-  /** 每个提醒的上次触发时间戳（毫秒），用于间隔型计算。 */
-  lastFiredAt: Record<Id, number>;
-  /** 上一次随机挑选的背景图 id，避免连续重复。 */
-  lastRandomBgId: Id | null;
+/** 默认调度视图：未暂停、文字「运行中」。 */
+export function createInitialSchedulerView(): SchedulerView {
+  return {
+    paused: false,
+    pauseSource: null,
+    pauseStatusText: '运行中',
+    menuPauseText: '运行中',
+    nextFireAt: {},
+  };
 }
 
 /** Mock 的全部可变状态。字段名由计划与各模块 handler 共同约定。 */
@@ -107,24 +96,18 @@ export interface MockState {
   remindersSaved: Reminder[];
   /** 内容库条目与默认锁屏视频。 */
   library: { items: LibraryItem[]; defaultVideoId: string | null };
-  /** 看板分组、行数、宽度与最大化状态。 */
-  board: { lanes: MockLane[]; lines: 1 | 2 | 3; laneWidth: number; maxed: boolean };
+  /** 看板分组、行数与宽度；最大化状态由窗口决定，不在共享数据里。 */
+  board: { lanes: MockLane[]; lines: 1 | 2 | 3; laneWidth: number };
   /** 今日任务清单与 Markdown 视图开关。 */
   today: { items: MockTask[]; markdownMode: boolean };
   /** 今日任务模板。 */
   templates: MockTemplate[];
   /** 外壳状态。 */
   shell: MockShellState;
-  /** 整屏提醒页状态。 */
-  page: PageSceneView;
-  /** 角落提醒卡状态。 */
-  corner: CornerCardView;
-  /** 健康锁屏状态。 */
-  player: PlayerView;
-  /** 当前提示条。 */
-  toasts: ToastItem[];
-  /** 调度状态。 */
-  scheduler: MockSchedulerState;
+  /** 调度视图的本地缓存，由 `scheduler://changed` 写入。 */
+  schedulerView: SchedulerView;
+  /** 视频弹窗状态，只在弹窗窗口内使用。 */
+  videoModal: VideoModalView;
 }
 
 /**
@@ -520,6 +503,10 @@ export function createInitialPlayer(volume = 60): PlayerView {
     videoDuration: 0,
     videoElapsed: 0,
     videoHasFile: false,
+    exitMethod: 'button',
+    cueStart: true,
+    cueEnd: true,
+    cueVolume: 60,
   };
 }
 
@@ -547,41 +534,6 @@ export function createInitialVideoModal(volume = 60): VideoModalView {
 }
 
 /**
- * 创建关闭状态的整屏提醒页。
- *
- * @param volume 初始音量，透传给视频弹窗
- * @returns 未打开的页面场景
- */
-export function createInitialPage(volume = 60): PageSceneView {
-  return { open: false, variant: 'popup', card: null, video: createInitialVideoModal(volume) };
-}
-
-/**
- * 创建关闭状态的角落提醒卡。
- *
- * @param position 当前弹窗落点
- * @param snooze 当前稍后选项
- * @returns 未打开的角落卡
- */
-export function createInitialCorner(position: AppConfig['position'], snooze: number[]): CornerCardView {
-  return {
-    open: false,
-    reminderId: '',
-    kind: 'popup',
-    flag: '',
-    img: '',
-    alt: '',
-    title: '',
-    text: '',
-    kicker: '',
-    position,
-    countdownSec: 0,
-    snooze: [...snooze],
-    videos: [],
-  };
-}
-
-/**
  * 创建完整的 Mock 初始状态。
  *
  * 设置三份副本（saved/draft/applied）内容一致；提醒草稿与保存快照各自独立，避免互相引用。
@@ -598,30 +550,16 @@ export function createSeedState(): MockState {
     reminders,
     remindersSaved: cloneReminders(reminders),
     library: { items: createSeedLibrary(), defaultVideoId: DEFAULT_VIDEO_ID },
-    board: { lanes: createSeedLanes(), lines: 2, laneWidth: DEFAULT_LANE_WIDTH, maxed: false },
+    board: { lanes: createSeedLanes(), lines: 2, laneWidth: DEFAULT_LANE_WIDTH },
     today: { items: createSeedToday(), markdownMode: false },
     templates: createSeedTemplates(),
     shell: {
       win: 'settings',
-      appQuit: false,
-      trayMenuOpen: false,
-      previewMenuOpen: false,
       settingsTab: 'general',
       hotkeyRecording: null,
-      clock: '',
     },
-    page: createInitialPage(),
-    corner: createInitialCorner(configSaved.position, configSaved.snooze),
-    player: createInitialPlayer(configSaved.volume),
-    toasts: [],
-    scheduler: {
-      pauseReason: null,
-      pausedUntil: null,
-      suppressedWindow: false,
-      nextFireAt: {},
-      lastFiredAt: {},
-      lastRandomBgId: null,
-    },
+    schedulerView: createInitialSchedulerView(),
+    videoModal: createInitialVideoModal(configSaved.volume),
   };
 }
 
