@@ -13,8 +13,8 @@ import { state } from '../state';
 /** 可打开的三个主窗口。 */
 const WINDOWS: readonly WindowName[] = ['settings', 'board', 'today'];
 
-/** 设置中心七个页签，用于校验 `settings-tab` 入参。 */
-const TABS: readonly SettingsTab[] = ['general', 'reminders', 'lock', 'video', 'image', 'today', 'data'];
+/** 设置中心八个页签，用于校验 `settings-tab` 入参。 */
+const TABS: readonly SettingsTab[] = ['general', 'reminders', 'lock', 'video', 'image', 'noise', 'today', 'data'];
 
 /**
  * 判断入参是否为合法窗口名。
@@ -30,7 +30,7 @@ function isWindow(value: unknown): value is WindowName {
  * 判断入参是否为合法设置页签。
  *
  * @param value 命令入参
- * @returns 是七个页签之一时为 `true`
+ * @returns 是八个页签之一时为 `true`
  */
 function isTab(value: unknown): value is SettingsTab {
   return typeof value === 'string' && (TABS as readonly string[]).includes(value);

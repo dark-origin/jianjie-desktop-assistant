@@ -28,3 +28,6 @@ pub const TASK_TREE_CHANGED: &str = "task-tree://changed";
 
 /// 内容库变更。
 pub const LIBRARY_CHANGED: &str = "library://changed";
+
+/// 白噪音库变更。
+pub const NOISE_CHANGED: &str = "noise://changed";

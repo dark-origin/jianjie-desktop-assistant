@@ -11,6 +11,8 @@ import type {
   AppConfig,
   LibraryItem,
   LockSessionView,
+  NoiseItem,
+  NoiseView,
   PauseSource,
   PreviewRequest,
   Reminder,
@@ -29,6 +31,7 @@ import {
   pickContent,
   type PickResult,
 } from './ops/preview-views';
+import { createBuiltinNoiseItems } from './seed';
 import { state } from './state';
 import { dismissLocalToast, localToastList, pushLocalToast } from './sync';
 
@@ -37,6 +40,15 @@ const COMPLETE_AUTO_CLOSE_SEC = 15;
 
 /** 卡片倒计时推进间隔（毫秒）：比 1 秒心跳更密，保证到点不差一秒。 */
 const CARD_TICK_MS = 250;
+
+/** 导入音频允许的扩展名。 */
+const NOISE_EXTS = ['mp3', 'wav', 'ogg', 'm4a', 'flac'];
+
+/** 单个音频文件大小上限：20MB。 */
+const NOISE_MAX_BYTES = 20 * 1024 * 1024;
+
+/** 文件选择框关闭后的等待时间（毫秒）：窗口重新聚焦且没有 change 事件即视为取消。 */
+const NOISE_PICK_GRACE_MS = 600;
 
 /** 会话计时器：倒计时截止、休息开始时刻、暂停起点与累计暂停时长。 */
 interface SessionTiming {
@@ -77,6 +89,9 @@ let maximized = false;
 /** 上一次随机挑选的背景图 id，避免连续重复。 */
 let lastRandomBgId: string | null = null;
 
+/** 导入音频的对象 URL，按条目 id 保存：删除单条与复位时逐个释放，避免内存泄漏。 */
+const noiseUrls = new Map<string, string>();
+
 /**
  * 生成一份空会话。
  *
@@ -90,6 +105,8 @@ function emptySession(): SessionView {
     card: null,
     lock: null,
     paused: false,
+    noises: [],
+    noiseDefaultId: 'builtin-white',
   };
 }
 
@@ -171,7 +188,12 @@ function schedulerView(): SchedulerView {
  * @returns 当前会话视图。
  */
 function view(): SessionView {
-  return { ...session, paused };
+  return {
+    ...session,
+    paused,
+    noises: state.noise.items,
+    noiseDefaultId: state.noise.defaultId,
+  };
 }
 
 /**
@@ -328,6 +350,8 @@ function enterLock(reminder: Reminder | null, item: LibraryItem | null, preview:
     card: null,
     lock: buildLockView(reminder, item, preview, currentConfig(), library),
     paused: false,
+    noises: state.noise.items,
+    noiseDefaultId: state.noise.defaultId,
   };
   timing = { deadline: null, startedAt: Date.now(), pausedAt: null, pausedTotal: 0 };
   return publishSession();
@@ -541,6 +565,8 @@ function openPreview(request: PreviewRequest): SessionView | { ok: false; code: 
     card,
     lock: null,
     paused: false,
+    noises: state.noise.items,
+    noiseDefaultId: state.noise.defaultId,
   };
   timing = {
     ...emptyTiming(),
@@ -732,6 +758,185 @@ async function debugHotkey(key: string): Promise<unknown> {
 }
 
 /**
+ * 组装白噪音视图。
+ *
+ * @returns 当前列表副本与默认项 id
+ */
+function noiseView(): NoiseView {
+  return { items: [...state.noise.items], defaultId: state.noise.defaultId };
+}
+
+/**
+ * 广播白噪音变化并返回视图。
+ *
+ * @returns 广播后的白噪音视图
+ */
+function emitNoise(): NoiseView {
+  const next = noiseView();
+  emit(EVENT_NAMES.noiseChanged, next);
+  return next;
+}
+
+/**
+ * 弹出系统文件选择框，让用户挑一个音频文件。
+ *
+ * 浏览器无法直接得知用户是否取消：窗口重新聚焦后等一小段时间仍没有 change 事件，
+ * 就按取消处理并返回 `null`。
+ *
+ * @returns 选中的文件；取消时为 `null`
+ */
+function pickNoiseFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'audio/*';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+
+    let settled = false;
+    const finish = (file: File | null): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      window.removeEventListener('focus', onFocus);
+      input.removeEventListener('change', onChange);
+      input.remove();
+      resolve(file);
+    };
+    const onChange = (): void => {
+      finish(input.files?.[0] ?? null);
+    };
+    const onFocus = (): void => {
+      window.setTimeout(() => finish(input.files?.[0] ?? null), NOISE_PICK_GRACE_MS);
+    };
+
+    input.addEventListener('change', onChange);
+    window.addEventListener('focus', onFocus);
+    input.click();
+  });
+}
+
+/**
+ * 校验导入文件：扩展名在白名单内且不超过 20MB。
+ *
+ * @param file 用户选中的文件
+ * @returns 失败时的错误码与提示文案；通过时为 `null`
+ */
+function noiseFileProblem(file: File): { code: string; message: string } | null {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  if (!NOISE_EXTS.includes(ext)) {
+    return { code: 'extension', message: '只支持 MP3、WAV、OGG、M4A、FLAC 音频文件。' };
+  }
+  if (file.size > NOISE_MAX_BYTES) {
+    return { code: 'too-large', message: '音频文件不能超过 20MB。' };
+  }
+  return null;
+}
+
+/**
+ * 生成下一个 `noise-<n>` id：取现有导入条目（内置 `builtin-*` 不参与）的最大编号加一。
+ *
+ * 不复用中间被删掉的编号，与 Rust 侧规则一致。
+ *
+ * @returns 新的导入条目 id
+ */
+function nextNoiseId(): string {
+  let max = 0;
+  for (const item of state.noise.items) {
+    const matched = /^noise-(\d+)$/.exec(item.id);
+    if (matched) {
+      max = Math.max(max, Number(matched[1]));
+    }
+  }
+  return `noise-${max + 1}`;
+}
+
+/**
+ * 与现有条目重名时依次追加 ` (2)`、` (3)`，与 Rust 侧规则一致。
+ *
+ * @param base 文件主名（去扩展名）
+ * @returns 库内唯一的显示名
+ */
+function uniqueNoiseName(base: string): string {
+  let name = base;
+  let seq = 2;
+  while (state.noise.items.some((entry) => entry.name === name)) {
+    name = `${base} (${seq})`;
+    seq += 1;
+  }
+  return name;
+}
+
+/**
+ * 处理白噪音命令。
+ *
+ * 导入项的文件路径换成 blob URL 供播放器直接读取；每次成功变更都广播
+ * `noise://changed`，让设置中心与锁屏同时刷新。
+ *
+ * @param name 命令名
+ * @param args 命令入参
+ * @returns 白噪音视图、失败对象；不是噪声命令时为 `undefined`
+ */
+async function noiseCommand(name: string, args: Record<string, unknown>): Promise<unknown> {
+  switch (name) {
+    case 'noise_get':
+      return noiseView();
+    case 'noise_import': {
+      const file = await pickNoiseFile();
+      if (!file) {
+        return noiseView();
+      }
+      const problem = noiseFileProblem(file);
+      if (problem) {
+        return { ok: false, ...problem };
+      }
+      const base = file.name.replace(/\.[^.]+$/, '') || '导入的音频';
+      const id = nextNoiseId();
+      const src = URL.createObjectURL(file);
+      noiseUrls.set(id, src);
+      const item: NoiseItem = {
+        id,
+        name: uniqueNoiseName(base),
+        src,
+        builtin: null,
+        size: file.size,
+      };
+      state.noise.items.push(item);
+      return emitNoise();
+    }
+    case 'noise_delete': {
+      const id = String(args.id ?? '');
+      const item = state.noise.items.find((entry) => entry.id === id);
+      if (!item) {
+        return { ok: false, code: 'not-found', message: '声源不存在或已被删除。' };
+      }
+      if (item.builtin) {
+        return { ok: false, code: 'builtin', message: '内置声源不能删除。' };
+      }
+      URL.revokeObjectURL(noiseUrls.get(id) ?? item.src);
+      noiseUrls.delete(id);
+      state.noise.items = state.noise.items.filter((entry) => entry.id !== id);
+      if (state.noise.defaultId === id) {
+        // 与 Rust 一致：默认项被删后回落到剩余第一条，空库为空串。
+        state.noise.defaultId = state.noise.items[0]?.id ?? '';
+      }
+      return emitNoise();
+    }
+    case 'noise_default': {
+      const id = String(args.id ?? '');
+      if (!state.noise.items.some((entry) => entry.id === id)) {
+        return { ok: false, code: 'not-found', message: '声源不存在或已被删除。' };
+      }
+      state.noise.defaultId = id;
+      return emitNoise();
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
  * 原生命令替身入口：按命令名分派。
  *
  * @param name 原生命令名，取值见 `NATIVE_COMMANDS`。
@@ -751,6 +956,10 @@ export async function nativeStub(name: string, args?: Record<string, unknown>): 
   const sessionResult = sessionCommand(name, input);
   if (sessionResult !== undefined) {
     return sessionResult;
+  }
+  const noiseResult = await noiseCommand(name, input);
+  if (noiseResult !== undefined) {
+    return noiseResult;
   }
   const windowResult = await windowCommand(name, input);
   if (windowResult !== undefined) {
@@ -828,6 +1037,11 @@ export function debugSessionView(): SessionView {
 
 /** 清空全部替身状态，供联调台复位使用。 */
 export function resetNative(): void {
+  for (const url of noiseUrls.values()) {
+    URL.revokeObjectURL(url);
+  }
+  noiseUrls.clear();
+  state.noise = { items: createBuiltinNoiseItems(), defaultId: 'builtin-white' };
   revision = 0;
   data = null;
   paused = false;

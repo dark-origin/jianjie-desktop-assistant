@@ -1,0 +1,80 @@
+/* 04 白噪音管理：页签内的列表样式，卡片外壳沿用 settings.css 的 `.panel`。 */
+.noise-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0 10px;
+}
+
+.noise-empty {
+  padding: 6px 0 12px;
+}
+
+.noise-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 12px;
+}
+
+.noise-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 82px auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.noise-name {
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noise-badge {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  border: 1px solid rgba(7, 193, 96, .45);
+  background: rgba(7, 193, 96, .12);
+}
+
+.noise-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.noise-size {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.noise-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.noise-acts .btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.noise-acts .btn[aria-pressed="true"] {
+  border-color: rgba(7, 193, 96, .55);
+  color: var(--accent);
+}

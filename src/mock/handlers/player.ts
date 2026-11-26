@@ -8,10 +8,10 @@
 
 import { MAX_QUICK_TASK_LEN } from '../../api/contract';
 import { EVENT_NAMES } from '../../api/events';
-import type { Id, LockSessionView, PlayerView, SessionView, TodayView } from '../../api/types';
+import type { Id, NoiseItem, NoiseView, PlayerView, SessionView, TodayView } from '../../api/types';
 import type { Ctx } from '../context';
 import { emit, on } from '../emitter';
-import { setNoiseVolume, startWhiteNoise, stopWhiteNoise } from '../media';
+import { playNoiseItem, setNoiseVolume, stopNoisePlayer } from '../media';
 import { add, remove, toggle } from '../ops/task-ops';
 import { buildTodayView } from '../ops/today-view';
 import { createInitialPlayer } from '../seed';
@@ -24,6 +24,24 @@ import { state } from '../state';
  */
 let view: PlayerView | null = null;
 
+/** 最近一次会话载荷：噪声目标由它的锁屏/卡片字段推导。 */
+let sessionData: SessionView | null = null;
+
+/** 可选白噪音与默认项，随会话事件刷新；首屏用种子数据兜底。 */
+let noiseItems: NoiseItem[] = [...state.noise.items];
+
+/** 默认白噪音 id。 */
+let noiseDefaultId = state.noise.defaultId;
+
+/** 本窗口当前选择的白噪音 id，空串表示关闭。 */
+let noiseId = '';
+
+/** 用户本次会话的手动选择：`undefined` 未手动改过，`null` 手动关闭，字符串为选中的 id。 */
+let manualNoiseId: string | null | undefined;
+
+/** 正在播放的噪声 id；`null` 表示当前没有声音在响。 */
+let playingNoiseId: string | null = null;
+
 /**
  * 判断会话事件载荷是否可用：只要有 `lock` 字段就按会话视图处理。
  *
@@ -35,16 +53,170 @@ function isSessionView(value: unknown): value is SessionView {
 }
 
 /**
- * 把会话的锁屏数据合并进本地视图，本地字段保持上一次的取值。
+ * 把提醒里的 `default` 换成当前默认噪声 id。
  *
- * @param lock 锁屏数据；`null` 表示会话已结束，回到关闭态
+ * @param id 提醒里保存的噪声 id
+ * @returns 可直接播放的噪声 id
+ */
+function resolveNoiseId(id: string): string {
+  return id === 'default' ? noiseDefaultId : id;
+}
+
+/**
+ * 把 id 解析成可播放的条目：找不到时回落到默认项，默认项也找不到时回落到第一条。
+ *
+ * 提醒里保存的声源可能已被删除，这里统一收敛，避免调用方各自兜底。
+ *
+ * @param id 目标噪声 id
+ * @returns 可播放条目；库为空时为 `null`
+ */
+function pickNoiseItem(id: string): NoiseItem | null {
+  const direct = noiseItems.find((entry) => entry.id === id);
+  if (direct) {
+    return direct;
+  }
+  const fallbackDefault = noiseItems.find((entry) => entry.id === noiseDefaultId);
+  if (fallbackDefault) {
+    return fallbackDefault;
+  }
+  return noiseItems[0] ?? null;
+}
+
+/**
+ * 判断事件载荷是否为白噪音视图：带 `items` 数组与 `defaultId` 字符串即可。
+ *
+ * @param value 事件载荷
+ * @returns 是白噪音视图时为 `true`
+ */
+function isNoiseView(value: unknown): value is NoiseView {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as { items?: unknown; defaultId?: unknown };
+  return Array.isArray(candidate.items) && typeof candidate.defaultId === 'string';
+}
+
+/**
+ * 会话期望的噪声 id：锁屏优先，其次卡片；都没开时为 `null`。
+ *
+ * @returns 期望播放的噪声 id，或 `null` 表示应当静音
+ */
+function wantedNoiseId(): string | null {
+  if (manualNoiseId !== undefined) {
+    return manualNoiseId;
+  }
+  const lock = sessionData?.lock;
+  if (lock) {
+    // 锁屏视频与白噪音二选一：视频模式视频优先，不自动开噪声。
+    if (lock.mode === 'video') {
+      return null;
+    }
+    return lock.noiseEnabled ? resolveNoiseId(lock.noiseId) : null;
+  }
+  if (sessionData?.card?.noiseEnabled) {
+    return resolveNoiseId(sessionData.card.noiseId);
+  }
+  return null;
+}
+
+/**
+ * 判断当前 WebView 是否负责播放这次会话的噪声。
+ *
+ * 所有窗口都会加载 player handler 并收到会话事件，只有与形态匹配的窗口出声，
+ * 联调台（没有窗口标识）不分窗口。
+ *
+ * @returns 本窗口负责播放时为 `true`
+ */
+function ownsSessionNoise(): boolean {
+  const label = document.body.dataset.win ?? '';
+  const kind = sessionData?.kind ?? 'none';
+  return label === '' || label === kind;
+}
+
+/**
+ * 让实际播放的噪声与期望目标保持一致。
+ *
+ * 目标没变就不打断当前音频：预提醒进入正式锁屏时同一声源继续播。
+ */
+function syncNoise(): void {
+  if (!view) {
+    return;
+  }
+  const wanted = ownsSessionNoise() ? wantedNoiseId() : null;
+  const target = wanted === null ? null : pickNoiseItem(wanted);
+  const targetId = target?.id ?? '';
+  if (targetId === (playingNoiseId ?? '') && view.noiseId === targetId && view.whiteNoise === (target !== null)) {
+    return;
+  }
+  if (target === null) {
+    playingNoiseId = null;
+    stopNoisePlayer();
+    view.whiteNoise = false;
+    view.noiseId = '';
+    publish();
+    return;
+  }
+  if (target.id !== playingNoiseId) {
+    playNoiseItem(target, view.muted ? 0 : view.volume);
+  }
+  playingNoiseId = target.id;
+  noiseId = target.id;
+  view.noiseId = target.id;
+  view.whiteNoise = true;
+  publish();
+}
+
+/**
+ * 直接播放指定噪声，并把它记成当前选择。
+ *
+ * @param id 噪声 id
+ * @param value 本地播放器视图
+ * @returns 找到并开始播放时为 `true`，id 不存在时为 `false`
+ */
+function startNoise(id: string, value: PlayerView): boolean {
+  const item = noiseItems.find((entry) => entry.id === id);
+  if (!item) {
+    return false;
+  }
+  noiseId = item.id;
+  playingNoiseId = item.id;
+  value.noiseId = item.id;
+  value.whiteNoise = true;
+  playNoiseItem(item, value.muted ? 0 : value.volume);
+  return true;
+}
+
+/**
+ * 停掉白噪音并清空手动选择，供视频开始播放时保证两路声音不同时存在。
+ */
+function muteNoiseForVideo(): void {
+  playingNoiseId = null;
+  manualNoiseId = undefined;
+  stopNoisePlayer();
+  if (view) {
+    view.whiteNoise = false;
+    publish();
+  }
+}
+
+/**
+ * 把会话数据合并进本地视图，本地字段保持上一次的取值。
+ *
+ * 白噪音列表与默认项取会话下发的值；锁屏打开时若本地还没选过，就沿用提醒里
+ * 保存的声源，用户手动改过的选择优先。
+ *
+ * @param session 会话视图；锁屏为 `null` 表示会话已结束，回到关闭态
  * @returns 合并后的播放器视图
  */
-function mergeLock(lock: LockSessionView | null): PlayerView {
-  if (!lock) {
-    if (view?.whiteNoise) {
-      stopWhiteNoise();
-    }
+function mergeLock(session: SessionView): PlayerView {
+  const { lock } = session;
+  noiseItems = [...session.noises];
+  noiseDefaultId = session.noiseDefaultId;
+  if (session.kind === 'none') {
+    manualNoiseId = undefined;
+    noiseId = '';
+    playingNoiseId = null;
+    stopNoisePlayer();
     const closed = view ?? createInitialPlayer(state.configApplied.volume);
     return {
       ...closed,
@@ -55,6 +227,26 @@ function mergeLock(lock: LockSessionView | null): PlayerView {
       stageFullscreen: false,
       whiteNoise: false,
       complete: false,
+      noiseItems: [...noiseItems],
+      noiseDefaultId,
+      noiseId: '',
+    };
+  }
+  if (!lock) {
+    // 卡片会话：锁屏没开，噪声仍按卡片的开关走，本地选择保留。
+    const closed = view ?? createInitialPlayer(state.configApplied.volume);
+    return {
+      ...closed,
+      open: false,
+      preview: false,
+      playing: false,
+      videoPlaying: false,
+      stageFullscreen: false,
+      whiteNoise: playingNoiseId !== null,
+      complete: false,
+      noiseItems: [...noiseItems],
+      noiseDefaultId,
+      noiseId,
     };
   }
   const previous = view && view.open ? view : null;
@@ -63,6 +255,9 @@ function mergeLock(lock: LockSessionView | null): PlayerView {
   // 会话事件把用户手动的暂停冲掉。
   if (!previous && lock.mode === 'video' && lock.videos.length > 0) {
     local.videoPlaying = true;
+  }
+  if (!noiseId && lock.noiseEnabled) {
+    noiseId = resolveNoiseId(lock.noiseId);
   }
   return {
     ...local,
@@ -92,16 +287,41 @@ function mergeLock(lock: LockSessionView | null): PlayerView {
     videoHasFile: lock.videoHasFile,
     volume: previous ? previous.volume : lock.volume,
     muted: previous ? previous.muted : lock.volume === 0,
+    whiteNoise: playingNoiseId !== null,
+    noiseItems: [...noiseItems],
+    noiseDefaultId,
+    noiseId,
   };
 }
 
-/** 会话变化时重算本地视图并广播，锁屏窗口据此刷新。 */
+/** 会话变化时重算本地视图与噪声，并广播给锁屏窗口。 */
 on(EVENT_NAMES.sessionChanged, (payload) => {
   if (!isSessionView(payload)) {
     return;
   }
-  view = mergeLock(payload.lock);
+  sessionData = payload;
+  view = mergeLock(payload);
+  syncNoise();
   emit(EVENT_NAMES.playerChanged, { ...view });
+});
+
+/**
+ * 设置中心改动白噪音库时刷新本地列表与默认项。
+ *
+ * 正在播放的条目可能在别处被删除或改默认，这里重算一次播放目标，让锁屏与
+ * 设置中心保持一致。
+ */
+on(EVENT_NAMES.noiseChanged, (payload) => {
+  if (!isNoiseView(payload)) {
+    return;
+  }
+  noiseItems = [...payload.items];
+  noiseDefaultId = payload.defaultId;
+  const current = ensure();
+  current.noiseItems = [...noiseItems];
+  current.noiseDefaultId = noiseDefaultId;
+  syncNoise();
+  publish();
 });
 
 /** 取当前视图；从未收到会话事件时用关闭态兜底。 */
@@ -139,6 +359,7 @@ function selectVideo(index: number): boolean {
   current.videoPlaying = true;
   current.videoDuration = item.duration;
   current.videoHasFile = Boolean(item.src);
+  muteNoiseForVideo();
   return true;
 }
 
@@ -229,6 +450,9 @@ export default {
     if (current.videoPlaying && current.videoElapsed >= current.videoDuration) {
       current.videoElapsed = 0;
     }
+    if (current.videoPlaying) {
+      muteNoiseForVideo();
+    }
     publish();
     return current;
   },
@@ -302,12 +526,52 @@ export default {
 
   'player-sound': (): PlayerView => {
     const current = ensure();
-    current.whiteNoise = !current.whiteNoise;
     if (current.whiteNoise) {
-      setNoiseVolume(current.muted ? 0 : current.volume);
-      startWhiteNoise();
+      manualNoiseId = null;
+      noiseId = '';
+      playingNoiseId = null;
+      stopNoisePlayer();
+      current.whiteNoise = false;
+      current.noiseId = '';
     } else {
-      stopWhiteNoise();
+      // 先按会话设置开；会话没指定声源时播放当前选择或默认项。
+      manualNoiseId = undefined;
+      syncNoise();
+      if (!current.whiteNoise) {
+        const fallback = noiseId || noiseDefaultId;
+        if (startNoise(fallback, current)) {
+          manualNoiseId = fallback;
+        }
+      }
+      if (current.whiteNoise) {
+        current.videoPlaying = false;
+      }
+    }
+    publish();
+    return current;
+  },
+
+  'player-noise-pick': (args: Record<string, unknown>): PlayerView => {
+    const current = ensure();
+    const id = String(args.id ?? '');
+    if (!id) {
+      manualNoiseId = null;
+      noiseId = '';
+      playingNoiseId = null;
+      stopNoisePlayer();
+      current.noiseId = '';
+      current.whiteNoise = false;
+    } else if (current.open && startNoise(id, current)) {
+      manualNoiseId = id;
+      current.videoPlaying = false;
+    } else {
+      // 锁屏没开时只记下选择，等会话开始时再播。
+      const item = noiseItems.find((entry) => entry.id === id);
+      if (item) {
+        manualNoiseId = item.id;
+        noiseId = item.id;
+        current.noiseId = item.id;
+      }
     }
     publish();
     return current;

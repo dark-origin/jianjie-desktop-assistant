@@ -7,6 +7,7 @@
 pub mod clock;
 pub mod markdown;
 pub mod model;
+pub mod noise;
 pub mod pick;
 pub mod scheduler;
 pub mod session;
