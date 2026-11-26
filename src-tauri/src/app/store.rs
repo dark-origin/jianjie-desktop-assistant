@@ -4,12 +4,21 @@
 //! 这里用「读快照 → 本地改 → 带版本号提交」的方式串行化，版本对不上时把最新快照
 //! 交回给调用方，由前端重放一次命令。纯结构，不依赖 tauri，可以单独测。
 
+use std::path::Path;
+
 use serde_json::Value;
 
+use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
+use crate::repo::{config_repo, library_repo, task_repo};
 
 /// 提交前最多记住多少个域的变化。
 pub const DOMAINS: [&str; 6] = ["settings", "reminders", "library", "templates", "board", "today"];
+
+/// 六个域的名称列表，供「全部落盘」「全部联动」使用。
+pub fn all_domains() -> Vec<String> {
+    DOMAINS.iter().map(|name| (*name).to_string()).collect()
+}
 
 /// 共享数据仓库。
 #[derive(Debug, Default)]
@@ -72,6 +81,81 @@ impl SharedStore {
         self.revision += 1;
         self.data = Some(data);
         Ok((self.snapshot(), changed))
+    }
+
+    /// 把一次已提交但落盘失败的数据退回上一个快照。
+    ///
+    /// 只在「提交成功、写磁盘失败」时使用：调用方因此可以保证「报错即状态不变」。
+    pub fn restore(&mut self, data: Option<SharedData>, revision: u64) {
+        self.data = data;
+        self.revision = revision;
+    }
+
+    /// 从磁盘加载六个域。
+    ///
+    /// 任一文件缺失都返回 `Ok(None)`，表示「还没有完整存档」，由前端走 `data_init` 播种。
+    ///
+    /// # Errors
+    /// 文件损坏且备份不可用时返回 [`DomainError`]，调用方降级为前端播种。
+    pub fn load_from(dir: &Path) -> Result<Option<SharedData>, DomainError> {
+        let Some(config) = config_repo::load(dir)? else {
+            return Ok(None);
+        };
+        let Some(templates) = task_repo::load_templates(dir)? else {
+            return Ok(None);
+        };
+        let Some(board) = task_repo::load_board(dir)? else {
+            return Ok(None);
+        };
+        let Some(today) = task_repo::load_today(dir)? else {
+            return Ok(None);
+        };
+        let Some(library) = library_repo::load(dir)? else {
+            return Ok(None);
+        };
+        Ok(Some(SharedData {
+            config_saved: config.config_saved,
+            config_applied: config.config_applied,
+            reminders_saved: config.reminders_saved,
+            library,
+            templates,
+            board,
+            today,
+        }))
+    }
+
+    /// 把发生变化的域写回磁盘；还没初始化时什么也不做。
+    ///
+    /// 设置与提醒同属 `config.json`，任一变化都整体重写。
+    ///
+    /// # Errors
+    /// 任一文件写入失败时返回 [`DomainError`]，后续域不再写入。
+    pub fn save_domains(&self, dir: &Path, domains: &[String]) -> Result<(), DomainError> {
+        let Some(data) = self.data.as_ref() else {
+            return Ok(());
+        };
+        let changed = |name: &str| domains.iter().any(|domain| domain == name);
+        if changed("settings") || changed("reminders") {
+            config_repo::save(
+                dir,
+                &data.config_saved,
+                &data.config_applied,
+                &data.reminders_saved,
+            )?;
+        }
+        if changed("library") {
+            library_repo::save(dir, &data.library)?;
+        }
+        if changed("templates") {
+            task_repo::save_templates(dir, &data.templates)?;
+        }
+        if changed("board") {
+            task_repo::save_board(dir, &data.board)?;
+        }
+        if changed("today") {
+            task_repo::save_today(dir, &data.today)?;
+        }
+        Ok(())
     }
 }
 

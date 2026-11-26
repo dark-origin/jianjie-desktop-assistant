@@ -186,6 +186,11 @@ pub enum ToastKind {
 pub struct AppConfig {
     /// 开机自启开关。
     pub auto_start: bool,
+    /// 启动后仅在托盘运行，依赖开机自启（需求 R02-07）。
+    ///
+    /// 存档早于该字段时按默认值 `true` 读回，避免旧数据加载失败。
+    #[serde(default = "default_tray_only")]
+    pub tray_only: bool,
     /// 是否启用暂停时段。
     pub pause_window: bool,
     /// 休息开始提示音。
@@ -228,10 +233,16 @@ pub struct AppConfig {
     pub board_lines: u8,
 }
 
+/// `tray_only` 的缺省值：启动后只在托盘。
+fn default_tray_only() -> bool {
+    true
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
             auto_start: true,
+            tray_only: true,
             pause_window: false,
             cue_start: true,
             cue_end: true,

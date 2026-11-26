@@ -23,6 +23,7 @@ import type {
   ToastConfig,
 } from '../api/types';
 import { emit } from './emitter';
+import { playCue } from './media';
 import {
   buildLockView,
   buildPopupCard,
@@ -354,7 +355,9 @@ function enterLock(reminder: Reminder | null, item: LibraryItem | null, preview:
     noiseDefaultId: state.noise.defaultId,
   };
   timing = { deadline: null, startedAt: Date.now(), pausedAt: null, pausedTotal: 0 };
-  return publishSession();
+  const next = publishSession();
+  playCue('start');
+  return next;
 }
 
 /**
@@ -377,12 +380,16 @@ function lockNow(): SessionView {
  * @param lock 锁屏数据，原地改写完成字段。
  */
 function markComplete(lock: LockSessionView): void {
+  const firstTime = !lock.complete;
   lock.complete = true;
   lock.completeTitle = lock.preview ? '预览结束' : '休息完成';
   lock.completeText = lock.preview
     ? '这是一次预览，未计入休息时长。'
     : `已休息 ${fmtClock(lock.elapsedSec)}，工作现场已恢复。`;
   lock.autoCloseLeft = lock.preview ? 0 : COMPLETE_AUTO_CLOSE_SEC;
+  if (firstTime) {
+    playCue('end');
+  }
 }
 
 /**

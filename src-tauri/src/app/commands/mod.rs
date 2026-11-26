@@ -4,14 +4,20 @@
 //! 开窗与广播通过 [`crate::app::engine`]。
 
 pub mod data_cmd;
-pub mod library;
+pub mod board_cmd;
+pub mod library_cmd;
 pub mod noise_cmd;
-pub mod reminder;
-pub mod scheduler;
+pub mod pages_cmd;
+pub mod player_cmd;
+pub mod reminder_cmd;
 pub mod scheduler_cmd;
 pub mod session_cmd;
-pub mod settings;
-pub mod task;
+pub mod settings_cmd;
+pub mod shell_cmd;
+pub mod task_shared;
+pub mod today_cmd;
 pub mod toast_cmd;
+pub mod tpl_cmd;
 pub mod tray_cmd;
+pub mod ui;
 pub mod window_cmd;

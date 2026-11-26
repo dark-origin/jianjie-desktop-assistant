@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::{engine, events, state};
 use crate::app::state::AppState;
+use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
 
 /// 广播用的载荷：快照加上提交来源窗口。
@@ -38,6 +39,10 @@ pub fn data_init(
 ) -> Snapshot {
     let (snapshot, changed) = state::lock(&state).store.init(data);
     if changed {
+        let domains = crate::app::store::all_domains();
+        if let Err(err) = persist(&app, &domains) {
+            eprintln!("[data] 首次落盘失败：{err}");
+        }
         engine::after_data_changed(&app, &["settings".to_string(), "reminders".to_string()]);
         notify(&app);
     }
@@ -46,8 +51,12 @@ pub fn data_init(
 
 /// 带版本号提交；版本不符时返回 `stale` 与最新快照。
 ///
+/// 提交与落盘在同一把状态锁里完成：写盘失败时把内存快照退回提交前，
+/// 因此「返回错误」等价于「共享数据没有变」，不会出现内存与磁盘分叉。
+///
 /// # Errors
-/// 版本号与后端不一致时返回 [`CommandError`]，错误码 `stale`。
+/// 版本号与后端不一致时返回 [`CommandError`]，错误码 `stale`；取不到数据目录
+/// 或写盘失败时返回 `storage`。
 #[tauri::command]
 pub fn data_commit(
     base_revision: u64,
@@ -55,13 +64,38 @@ pub fn data_commit(
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<Snapshot, CommandError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|err| DomainError::new("storage", format!("取应用数据目录失败：{err}")))?;
     let (snapshot, changed) = {
         let mut guard = state::lock(&state);
-        guard.store.commit(base_revision, data)?
+        let previous = guard.store.data().cloned();
+        let previous_revision = guard.store.snapshot().revision;
+        let (snapshot, changed) = guard.store.commit(base_revision, data)?;
+        if let Err(err) = guard.store.save_domains(&dir, &changed) {
+            guard.store.restore(previous, previous_revision);
+            return Err(err.into());
+        }
+        (snapshot, changed)
     };
     engine::after_data_changed(&app, &changed);
     notify(&app);
     Ok(snapshot)
+}
+
+/// 把发生变化的域写到应用数据目录。
+///
+/// # Errors
+/// 取不到数据目录或写入失败时返回 [`DomainError`]，消息里带文件路径。
+fn persist(app: &AppHandle, domains: &[String]) -> Result<(), DomainError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|err| DomainError::new("storage", format!("取应用数据目录失败：{err}")))?;
+    let manager = app.state::<Mutex<AppState>>();
+    let guard = state::lock(&manager);
+    guard.store.save_domains(&dir, domains)
 }
 
 /// 广播共享数据变更。

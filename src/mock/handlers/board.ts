@@ -206,6 +206,10 @@ export default {
   'board-lines': (args: Record<string, unknown>, ctx: Ctx): BoardResult => {
     const n = Math.min(3, Math.max(1, Math.round(num(args, 'n', 2))));
     state.board.lines = n as 1 | 2 | 3;
+    // 分组行数也是设置项（需求 R02-06）：三份设置副本按保存语义一起更新。
+    state.configSaved.boardLines = n as 1 | 2 | 3;
+    state.configDraft.boardLines = n as 1 | 2 | 3;
+    state.configApplied.boardLines = n as 1 | 2 | 3;
     evenDistributeRows();
     return publish(ctx);
   },

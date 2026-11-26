@@ -5,11 +5,15 @@
 //! 副作用由应用层执行。
 
 pub mod clock;
+pub mod error;
+pub mod library;
 pub mod markdown;
 pub mod model;
 pub mod noise;
 pub mod pick;
+pub mod reminder;
 pub mod scheduler;
 pub mod session;
+pub mod settings;
 pub mod task_tree;
 pub mod text;

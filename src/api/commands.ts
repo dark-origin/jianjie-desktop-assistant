@@ -1,13 +1,13 @@
 /**
  * 前端调用 Rust 命令的唯一出口。
  *
- * 约定：`invoke(` 只允许出现在本文件。界面、store 与 Mock 一律经
- * `callCommand()` 发命令；`NATIVE_COMMAND_SET` 里的命令打到 Rust，其余打到 Mock。
- * 浏览器环境下原生命令由 `src/mock/native.ts` 的替身接管，界面代码无需区分环境。
+ * 约定：`invoke(` 只允许出现在本文件。界面、store 与 Mock 一律经 `callCommand()`
+ * 发命令；Tauri 环境里命令 id 经 `toRustCommandName()` 换成 Rust 注册名后直接
+ * `invoke()`，不再回落到 Mock。浏览器环境由 `src/mock/index.ts` 换上替身传输。
  */
 import { invoke } from '@tauri-apps/api/core';
 
-import { COMMAND_TIMEOUT_MS, NATIVE_COMMAND_SET } from './contract';
+import { COMMAND_TIMEOUT_MS, NATIVE_COMMAND_SET, toRustCommandName } from './contract';
 
 /**
  * 命令传输实现：把命令名与入参交给某一侧（Tauri 或 Mock）并取回返回值。
@@ -47,10 +47,10 @@ export function toFailure(name: string, err: unknown): CommandFailure {
   return { ok: false, code: 'transport', message: message || `命令失败：${name}` };
 }
 
-/** 默认传输：直接调用 Tauri 的 `invoke`，被拒绝时转成失败对象。 */
+/** 默认传输：把命令 id 映射成 Rust 注册名后调用 `invoke`，被拒绝时转成失败对象。 */
 const defaultTransport: CommandTransport = async (name, args) => {
   try {
-    return await invoke(name, args);
+    return await invoke(toRustCommandName(name), args);
   } catch (err) {
     return toFailure(name, err);
   }
@@ -74,18 +74,10 @@ export function resetCommandTransport(): void {
 }
 
 /**
- * 绕过路由直接调用 Tauri，只给 Mock 装配层分流使用。
+ * 判断一条命令是不是原生命令。
  *
- * @param name 原生命令 id。
- * @param args 命令入参。
- * @returns 命令返回值。
- */
-export function invokeNative(name: string, args?: Record<string, unknown>): Promise<unknown> {
-  return defaultTransport(name, args);
-}
-
-/**
- * 判断一条命令是否走原生通道。
+ * 只在浏览器 Mock 装配时使用：原生命令交给 `native.ts` 的替身，其余交给 handler。
+ * Tauri 环境不再按这份白名单分流。
  *
  * @param name 命令 id。
  * @returns 属于原生命令表时为 `true`。

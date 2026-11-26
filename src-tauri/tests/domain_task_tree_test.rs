@@ -1,0 +1,324 @@
+//! 任务树域规则（`domain::task_tree`）的集成测试。
+//!
+//! 用例从模块内嵌单测原样迁出，测试逻辑与断言未改动，只把 `use super::*`
+//! 换成对 `jianjie_desktop_assistant_lib::domain` 的显式引用。
+
+use jianjie_desktop_assistant_lib::domain::task_tree::{
+    add_child, add_task, descendant_count, done_count, find_task, indent_task, normalize_lane_name,
+    normalize_quick_title, outdent_task, remove_task, rename_task, set_done, set_level, stats_for,
+    sync_levels, toggle_task, total_count, validate_lane_color, Lane, TaskLevel, TaskNode,
+    ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY, ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN,
+    ERR_TASK_NO_PREVIOUS, ERR_TASK_TITLE_EMPTY, LANE_COLORS, MAX_LANE_NAME_CHARS,
+    MAX_QUICK_TITLE_CHARS,
+};
+
+/// 造一条任务，测试里不关心 id 规律。
+fn task(id: &str, title: &str, level: TaskLevel, done: bool) -> TaskNode {
+    TaskNode {
+        id: id.to_string(),
+        title: title.to_string(),
+        done,
+        level,
+        children: Vec::new(),
+    }
+}
+
+/// 一级任务带两个二级子任务。
+fn sample() -> Vec<TaskNode> {
+    let mut parent = task("a", "写周报", TaskLevel::First, false);
+    parent
+        .children
+        .push(task("a1", "收集数据", TaskLevel::Second, false));
+    parent
+        .children
+        .push(task("a2", "写结论", TaskLevel::Second, false));
+    vec![parent, task("b", "整理桌面", TaskLevel::First, false)]
+}
+
+/// 按 id 取任务；完成排序会移动位置，测试不能依赖下标。
+fn node<'a>(tasks: &'a [TaskNode], id: &str) -> &'a TaskNode {
+    find_task(tasks, &id.to_string()).expect("任务应存在")
+}
+
+#[test]
+fn toggle_parent_checks_all_children() {
+    let mut tree = sample();
+    assert!(toggle_task(&mut tree, &"a".to_string()));
+    let parent = node(&tree, "a");
+    assert!(parent.done);
+    assert!(parent.children.iter().all(|child| child.done));
+}
+
+#[test]
+fn toggle_all_children_checks_parent() {
+    let mut tree = sample();
+    assert!(toggle_task(&mut tree, &"a1".to_string()));
+    assert!(node(&tree, "a1").done);
+    assert!(!node(&tree, "a").done, "只勾一个子任务时父任务不能跟着完成");
+    assert!(toggle_task(&mut tree, &"a2".to_string()));
+    assert!(node(&tree, "a").done, "子任务全部完成后父任务自动完成");
+}
+
+#[test]
+fn uncheck_one_child_unchecks_parent() {
+    let mut tree = sample();
+    toggle_task(&mut tree, &"a".to_string());
+    assert!(node(&tree, "a").done);
+    assert!(toggle_task(&mut tree, &"a1".to_string()));
+    assert!(!node(&tree, "a1").done);
+    assert!(!node(&tree, "a").done, "有子任务未完成时父任务要取消完成");
+}
+
+#[test]
+fn completed_tasks_move_after_incomplete_siblings() {
+    let mut tree = sample();
+    toggle_task(&mut tree, &"a".to_string());
+    assert_eq!(tree[0].id, "b");
+    assert_eq!(tree[1].id, "a");
+    // 取消完成后不再搬回去：排序只把完成项放到后面，未完成项之间保持原顺序。
+    toggle_task(&mut tree, &"a".to_string());
+    assert_eq!(tree[0].id, "b");
+    assert_eq!(tree[1].id, "a");
+    assert!(!node(&tree, "a").done);
+}
+
+#[test]
+fn set_done_checks_subtree_and_is_idempotent() {
+    let mut tree = sample();
+    assert!(set_done(&mut tree, &"a".to_string(), true));
+    let parent = node(&tree, "a");
+    assert!(parent.done && parent.children.iter().all(|child| child.done));
+    assert!(set_done(&mut tree, &"a".to_string(), true));
+    assert!(!set_done(&mut tree, &"missing".to_string(), true));
+}
+
+#[test]
+fn add_child_under_second_level_reaches_third() {
+    let mut tree = sample();
+    let level = add_child(&mut tree, &"a".to_string(), "a3".to_string(), "新子任务").unwrap();
+    assert_eq!(level, TaskLevel::Second);
+    let parent = node(&tree, "a");
+    assert_eq!(parent.children.len(), 3);
+    assert_eq!(parent.children[2].title, "新子任务");
+}
+
+#[test]
+fn add_child_under_third_level_is_rejected() {
+    let mut tree = sample();
+    add_child(&mut tree, &"a1".to_string(), "a11".to_string(), "三级").unwrap();
+    let error =
+        add_child(&mut tree, &"a11".to_string(), "a111".to_string(), "四级").unwrap_err();
+    assert_eq!(error.code, ERR_TASK_DEPTH_LIMIT);
+    assert!(error.message.contains("3 级"));
+}
+
+#[test]
+fn add_task_rejects_empty_title() {
+    let mut tree = Vec::new();
+    let error = add_task(&mut tree, "n1".to_string(), "   ").unwrap_err();
+    assert_eq!(error.code, ERR_TASK_TITLE_EMPTY);
+    assert!(tree.is_empty());
+}
+
+#[test]
+fn quick_title_is_capped_at_80_chars() {
+    let long = "字".repeat(MAX_QUICK_TITLE_CHARS + 5);
+    let title = normalize_quick_title(&long).unwrap();
+    assert_eq!(title.chars().count(), MAX_QUICK_TITLE_CHARS);
+    let error = normalize_quick_title("  ").unwrap_err();
+    assert_eq!(error.code, ERR_TASK_TITLE_EMPTY);
+}
+
+#[test]
+fn lane_name_is_capped_at_24_chars() {
+    let long = "组".repeat(MAX_LANE_NAME_CHARS + 3);
+    assert_eq!(
+        normalize_lane_name(&long).unwrap().chars().count(),
+        MAX_LANE_NAME_CHARS
+    );
+    assert_eq!(
+        normalize_lane_name(" ").unwrap_err().code,
+        ERR_LANE_NAME_EMPTY
+    );
+}
+
+#[test]
+fn lane_color_must_be_one_of_six() {
+    assert!(validate_lane_color(LANE_COLORS[3]).is_ok());
+    assert_eq!(
+        validate_lane_color("#000000").unwrap_err().code,
+        ERR_LANE_COLOR_INVALID
+    );
+}
+
+#[test]
+fn remove_task_cascades_to_children() {
+    let mut tree = sample();
+    assert!(remove_task(&mut tree, &"a".to_string()));
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].id, "b");
+    assert!(!remove_task(&mut tree, &"a".to_string()));
+}
+
+#[test]
+fn remove_last_unfinished_child_marks_parent_done() {
+    let mut tree = sample();
+    toggle_task(&mut tree, &"a1".to_string());
+    assert!(!node(&tree, "a").done);
+    remove_task(&mut tree, &"a2".to_string());
+    assert!(
+        node(&tree, "a").done,
+        "剩下唯一的子任务已完成时父任务自动完成"
+    );
+}
+
+#[test]
+fn rename_task_rejects_empty_title() {
+    let mut tree = sample();
+    assert_eq!(
+        rename_task(&mut tree, &"a".to_string(), "  ")
+            .unwrap_err()
+            .code,
+        ERR_TASK_TITLE_EMPTY
+    );
+    rename_task(&mut tree, &"a".to_string(), "写周报与复盘").unwrap();
+    assert_eq!(node(&tree, "a").title, "写周报与复盘");
+}
+
+#[test]
+fn indent_task_becomes_child_of_previous_sibling() {
+    let mut tree = sample();
+    indent_task(&mut tree, &"b".to_string()).unwrap();
+    assert_eq!(tree.len(), 1);
+    assert_eq!(
+        tree[0].children.last().map(|child| child.id.as_str()),
+        Some("b")
+    );
+    assert_eq!(
+        tree[0].children.last().map(|child| child.level),
+        Some(TaskLevel::Second)
+    );
+}
+
+#[test]
+fn indent_first_task_is_rejected() {
+    let mut tree = sample();
+    let error = indent_task(&mut tree, &"a".to_string()).unwrap_err();
+    assert_eq!(error.code, ERR_TASK_NO_PREVIOUS);
+}
+
+#[test]
+fn indent_beyond_three_levels_is_rejected() {
+    // p、q 同级，q 下面已经压了两级，整棵子树再降一级会到第四级。
+    let mut tree = vec![
+        task("p", "前", TaskLevel::First, false),
+        task("q", "后", TaskLevel::First, false),
+    ];
+    add_child(&mut tree, &"q".to_string(), "q1".to_string(), "二级").unwrap();
+    add_child(&mut tree, &"q1".to_string(), "q11".to_string(), "三级").unwrap();
+    let error = indent_task(&mut tree, &"q".to_string()).unwrap_err();
+    assert_eq!(error.code, ERR_TASK_DEPTH_LIMIT);
+    assert_eq!(tree.len(), 2, "被拒绝的降级不能改动清单");
+}
+
+#[test]
+fn indent_shifts_whole_subtree_levels() {
+    let mut tree = vec![
+        task("p", "前", TaskLevel::First, false),
+        task("q", "后", TaskLevel::First, false),
+    ];
+    add_child(&mut tree, &"q".to_string(), "q1".to_string(), "二级").unwrap();
+    indent_task(&mut tree, &"q".to_string()).unwrap();
+    assert_eq!(tree.len(), 1);
+    let moved = &tree[0].children[0];
+    assert_eq!(moved.level, TaskLevel::Second);
+    assert_eq!(moved.children[0].level, TaskLevel::Third);
+}
+
+#[test]
+fn outdent_task_becomes_sibling_after_parent() {
+    let mut tree = sample();
+    outdent_task(&mut tree, &"a1".to_string()).unwrap();
+    assert_eq!(tree.len(), 3);
+    assert_eq!(tree[0].id, "a");
+    assert_eq!(tree[1].id, "a1");
+    assert_eq!(tree[1].level, TaskLevel::First);
+}
+
+#[test]
+fn outdent_first_level_is_rejected() {
+    let mut tree = sample();
+    let error = outdent_task(&mut tree, &"a".to_string()).unwrap_err();
+    assert_eq!(error.code, ERR_TASK_LEVEL_MIN);
+}
+
+#[test]
+fn set_level_moves_subtree_and_reports_new_level() {
+    let mut tree = sample();
+    assert_eq!(
+        set_level(&mut tree, &"b".to_string(), 1).unwrap(),
+        TaskLevel::Second
+    );
+    assert_eq!(
+        set_level(&mut tree, &"a1".to_string(), -1).unwrap(),
+        TaskLevel::First
+    );
+    assert_eq!(
+        set_level(&mut tree, &"a".to_string(), 0).unwrap(),
+        TaskLevel::First
+    );
+}
+
+#[test]
+fn stats_and_counts_cover_whole_tree() {
+    let mut tree = sample();
+    toggle_task(&mut tree, &"a1".to_string());
+    let stats = stats_for(&tree, &"a".to_string()).unwrap();
+    assert_eq!((stats.done, stats.total), (1, 2));
+    assert_eq!(done_count(&tree), 1);
+    assert_eq!(total_count(&tree), 4);
+    let parent = node(&tree, "a");
+    assert_eq!(descendant_count(parent), 2);
+    assert_eq!(parent.subtree_depth(), 2);
+}
+
+#[test]
+fn sync_levels_repairs_stored_levels() {
+    let mut tree = sample();
+    tree[0].children[0].level = TaskLevel::Third;
+    sync_levels(&mut tree);
+    assert_eq!(tree[0].children[0].level, TaskLevel::Second);
+    assert_eq!(tree[0].level, TaskLevel::First);
+}
+
+#[test]
+fn indent_into_done_parent_reopens_it() {
+    let mut tree = sample();
+    // 把 a 手动置为已完成（子任务全完成），保持 a 在 b 前面，便于 b 降级到 a 之下。
+    tree[0].done = true;
+    for child in &mut tree[0].children {
+        child.done = true;
+    }
+    assert!(node(&tree, "a").done, "子任务全完成后父任务已完成");
+
+    indent_task(&mut tree, &"b".to_string()).expect("b 可以降到 a 下");
+    let parent = node(&tree, "a");
+    assert!(
+        parent.children.iter().any(|child| child.id == "b"),
+        "b 应成为 a 的子任务"
+    );
+    assert!(!parent.done, "移入未完成子任务后父级要变回未完成");
+}
+
+#[test]
+fn lane_counts_follow_tasks() {
+    let lane = Lane {
+        id: "l1".to_string(),
+        name: "工作".to_string(),
+        color: LANE_COLORS[0].to_string(),
+        folded: false,
+        tasks: sample(),
+    };
+    assert_eq!(lane.total_count(), 4);
+    assert_eq!(lane.done_count(), 0);
+}

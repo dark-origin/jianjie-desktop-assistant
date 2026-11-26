@@ -3,6 +3,7 @@
  *
  * 每个 Tauri 窗口加载同一份产物，用地址里的 `win` 参数决定渲染哪一扇窗；
  * 浏览器里没有这个参数，渲染联调台给界面用例与截图配方使用。
+ * Mock 只在浏览器里装配，桌面端命令与事件全部直连 Rust。
  * 这里只做装配，不承载业务逻辑。
  */
 import { isTauri } from '@tauri-apps/api/core';
@@ -14,7 +15,6 @@ import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 
 import App from './App.vue';
-import { installMock } from './mock';
 import type { WindowLabel } from './stores/start';
 import './styles/od-layout.css';
 import './styles/theme.css';
@@ -58,20 +58,34 @@ function readWindowLabel(): WindowLabel | null {
   return hit ?? 'settings';
 }
 
-const label = readWindowLabel();
-if (label) {
-  document.body.dataset.win = label;
-}
-if (isTauri()) {
-  document.body.dataset.host = 'tauri';
-}
-if (label) {
-  document.body.dataset.winRoot = label;
+/**
+ * 装配并挂载应用。
+ *
+ * 浏览器先等 Mock 装好再挂载，界面首次发命令时传输已经就位；
+ * 桌面端完全跳过 Mock，命令与事件走 Tauri。
+ */
+async function bootstrap(): Promise<void> {
+  if (!isTauri()) {
+    // 静态导入会把整套 Mock（emitter、handler、基准状态）打进桌面端产物，这里只在浏览器分支懒加载。
+    const { installMock } = await import('./mock');
+    installMock();
+  }
+
+  const label = readWindowLabel();
+  if (label) {
+    document.body.dataset.win = label;
+  }
+  if (isTauri()) {
+    document.body.dataset.host = 'tauri';
+  }
+  if (label) {
+    document.body.dataset.winRoot = label;
+  }
+
+  const app = createApp(App, { label });
+  app.use(createPinia());
+  app.use(ElementPlus, { locale: zhCn });
+  app.mount('#app');
 }
 
-installMock();
-
-const app = createApp(App, { label });
-app.use(createPinia());
-app.use(ElementPlus, { locale: zhCn });
-app.mount('#app');
+void bootstrap();

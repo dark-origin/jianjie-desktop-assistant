@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
+use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, NoiseLibrary};
 use crate::domain::noise::{command_error, sanitize};
 use crate::repo;
@@ -32,7 +33,7 @@ pub fn load_at(path: &Path, allowed_dir: &Path) -> NoiseLibrary {
 }
 
 /// 主文件解析失败时尝试备份文件，失败则告警并回退默认库。
-fn load_backup(path: &Path, err: &std::io::Error) -> NoiseLibrary {
+fn load_backup(path: &Path, err: &DomainError) -> NoiseLibrary {
     let backup = backup_path(path);
     match repo::read_json::<NoiseLibrary>(&backup) {
         Ok(Some(lib)) => {

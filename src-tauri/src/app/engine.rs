@@ -9,8 +9,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::app::state::{self, AppState, CARD_FALLBACK, TOAST_FALLBACK};
+use crate::app::store::{SharedStore, all_domains};
 use crate::app::windows;
-use crate::app::{events, hotkeys, tray};
+use crate::app::{autostart, events, hotkeys, media, tray};
 use crate::domain::model::{
     AppConfig, ExitReason, Library, PauseSource, PreviewRequest, Reminder, SessionForm,
     SessionKind, SessionView, ToastConfig, ToastKind,
@@ -83,8 +84,20 @@ pub fn library_of(state: &AppState) -> Library {
         })
 }
 
-/// 启动心跳：每秒一次，进程退出时随运行时停止。
+/// 启动心跳：先恢复磁盘存档，再开始每秒推进。
 pub fn start(app: &AppHandle) {
+    restore_from_disk(app);
+    // 开机自启以磁盘里的已生效设置为准：存档还没恢复时交给前端 `data_init`
+    // 后的 after_data_changed 再同步，避免拿默认值擅改用户注册表。
+    if let Some(manager) = app.try_state::<Mutex<AppState>>() {
+        let auto_start = state::lock(&manager)
+            .store
+            .data()
+            .map(|data| data.config_applied.auto_start);
+        if let Some(auto_start) = auto_start {
+            autostart::sync_from_config(auto_start);
+        }
+    }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(std::time::Duration::from_secs(1));
@@ -93,6 +106,38 @@ pub fn start(app: &AppHandle) {
             tick_once(&handle);
         }
     });
+}
+
+/// 从应用数据目录恢复六个共享域。
+///
+/// 没有完整存档时保持未初始化，前端 `initSync` 随后走 `data_init` 播种。
+/// 恢复成功后按最新设置重绑热键、重排提醒，并刷新托盘。
+fn restore_from_disk(app: &AppHandle) {
+    let Some(manager) = app.try_state::<Mutex<AppState>>() else {
+        return;
+    };
+    let dir = match app.path().app_data_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            eprintln!("[app] 取应用数据目录失败，改用前端播种：{err}");
+            return;
+        }
+    };
+    let loaded = match SharedStore::load_from(&dir) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("[app] 读取存档失败，改用前端播种：{err}");
+            return;
+        }
+    };
+    let Some(data) = loaded else {
+        return;
+    };
+    let (_, written) = state::lock(&manager).store.init(data);
+    if written {
+        let changed = all_domains();
+        after_data_changed(app, &changed);
+    }
 }
 
 /// 推进一次心跳。
@@ -230,8 +275,18 @@ pub fn apply_session_effects(app: &AppHandle, effects: Vec<SessionEffect>, now: 
                 minutes,
             } => snooze_one(app, &reminder_id, minutes, now),
             SessionEffect::Cue { start } => {
-                // 提示音由锁屏窗口播放：这里只把状态同步出去，音效跟随视图变化。
-                let _ = start;
+                let config = app
+                    .try_state::<Mutex<AppState>>()
+                    .map(|manager| config_of(&state::lock(&manager)))
+                    .unwrap_or_default();
+                let kind = if start {
+                    media::CueKind::Start
+                } else {
+                    media::CueKind::End
+                };
+                if let Err(err) = media::play_cue(&config, kind) {
+                    eprintln!("[audio] 提示音播放失败：{err}");
+                }
             }
         }
     }
@@ -606,10 +661,12 @@ pub fn after_data_changed(app: &AppHandle, changed: &[String]) {
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
         return;
     };
-    let (config, hotkeys_changed) = {
+    let settings_changed = changed.iter().any(|name| name == "settings");
+    let (config, hotkeys_changed, auto_start_changed) = {
         let mut guard = state::lock(&manager);
         let config = applied_config(&guard);
-        let hotkeys_changed = match guard.config_cache.as_ref() {
+        let previous = guard.config_cache.as_ref();
+        let hotkeys_changed = match previous {
             Some(previous) => {
                 previous.lock_hotkey != config.lock_hotkey
                     || previous.pause_hotkey != config.pause_hotkey
@@ -618,15 +675,24 @@ pub fn after_data_changed(app: &AppHandle, changed: &[String]) {
             }
             None => true,
         };
+        let auto_start_changed = match previous {
+            Some(previous) => previous.auto_start != config.auto_start,
+            None => true,
+        };
         guard.config_cache = Some(config.clone());
         if changed.iter().any(|name| name == "reminders" || name == "settings") {
             let list = reminders(&guard);
             guard.scheduler.reschedule_all(&list, now_ms());
         }
-        (config, hotkeys_changed)
+        (config, hotkeys_changed, auto_start_changed)
     };
     if hotkeys_changed {
         hotkeys::rebind(app, &config);
+    }
+    // 已生效设置里的「开机自启」变了（保存/应用/取消/重置/前端播种）才同步注册表，
+    // 需求 R02-07；改主题之类无关设置不必碰系统注册表。
+    if settings_changed && auto_start_changed {
+        autostart::sync_from_config(config.auto_start);
     }
     sync_views(app);
 }

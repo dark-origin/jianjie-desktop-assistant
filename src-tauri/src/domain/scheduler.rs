@@ -300,11 +300,14 @@ impl Scheduler {
     }
 
     /// 到点后的重排：预提醒时刻已到，下一次从规则时间之后算，避免同一轮再次命中。
+    ///
+    /// 锚点必须落在规则时间之后一秒：固定提醒在整分钟内每秒都会被 tick 到，
+    /// 若从「现在」重算会得到同一个时间点，同一分钟里重复触发（R06-02）。
     pub fn mark_fired(&mut self, reminder: &Reminder, now: i64) {
         let lead = Self::advance_lead_ms(reminder);
         let rule_time = now + lead;
         self.last_fired.insert(reminder.id.clone(), rule_time);
-        let base = if lead > 0 { rule_time + 1000 } else { now };
+        let base = rule_time + 1000;
         let value = self.compute_next(reminder, base);
         self.next_fire.insert(reminder.id.clone(), value);
     }
@@ -316,11 +319,14 @@ impl Scheduler {
     }
 
     /// 取消本次锁屏后按原规则从当下重排。
+    ///
+    /// 与 [`Self::mark_fired`] 一样以规则时间之后一秒为锚点，避免提前量为零时
+    /// 下次触发仍停在刚刚取消的那一分钟。
     pub fn cancel_lock(&mut self, reminder: &Reminder, now: i64) {
         let lead = Self::advance_lead_ms(reminder);
         let rule_time = now + lead;
         self.last_fired.insert(reminder.id.clone(), rule_time);
-        let base = if lead > 0 { rule_time + 1000 } else { rule_time };
+        let base = rule_time + 1000;
         let value = self.compute_next(reminder, base);
         self.next_fire.insert(reminder.id.clone(), value);
     }

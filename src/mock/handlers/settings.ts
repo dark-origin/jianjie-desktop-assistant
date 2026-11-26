@@ -29,8 +29,8 @@ import { registerRepublisher } from '../republish';
 import { APP_VERSION, createInitialConfig, createSeedReminders, createSeedTemplates } from '../seed';
 import { state } from '../state';
 
-/** 四个布尔开关的设置键。 */
-const FLAG_KEYS: readonly FlagKey[] = ['autoStart', 'pauseWindow', 'cueStart', 'cueEnd'];
+/** 五个布尔开关的设置键。 */
+const FLAG_KEYS: readonly FlagKey[] = ['autoStart', 'trayOnly', 'pauseWindow', 'cueStart', 'cueEnd'];
 
 /** 四组全局热键的设置键。 */
 const HOTKEY_KEYS: readonly HotkeyKey[] = ['lockHotkey', 'pauseHotkey', 'boardHotkey', 'taskHotkey'];
@@ -89,6 +89,8 @@ export default {
     if (!FLAG_KEYS.includes(key)) return buildSettingsView();
     const config = state.configDraft;
     config[key] = !config[key];
+    // 需求 R02-07：开机自启关着时「启动后仅在托盘运行」不能为开。
+    if (!config.autoStart) config.trayOnly = false;
     return publish();
   },
 

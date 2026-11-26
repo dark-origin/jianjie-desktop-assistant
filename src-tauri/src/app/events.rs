@@ -26,6 +26,12 @@ pub const REMINDER_CHANGED: &str = "reminder://changed";
 /// 任务树变更。
 pub const TASK_TREE_CHANGED: &str = "task-tree://changed";
 
+/// 今日任务清单变更。
+pub const TODAY_CHANGED: &str = "today://changed";
+
+/// 模板列表变更。
+pub const TEMPLATES_CHANGED: &str = "templates://changed";
+
 /// 内容库变更。
 pub const LIBRARY_CHANGED: &str = "library://changed";
 

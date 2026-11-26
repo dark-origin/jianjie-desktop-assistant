@@ -8,7 +8,6 @@ import { ref } from 'vue';
 import { callCommand } from '../api/commands';
 import { EVENT_NAMES, onEvent as subscribe, type Unsubscribe } from '../api/events';
 import type { SchedulerView } from '../api/types';
-import { state as mockState } from '../mock/state';
 import { registerViewSink } from './viewSink';
 
 export const useSchedulerStore = defineStore('scheduler', () => {
@@ -16,18 +15,13 @@ export const useSchedulerStore = defineStore('scheduler', () => {
   const state = ref<SchedulerView | null>(null);
 
   /**
-   * 整体替换调度视图，同时把镜像写进 Mock 状态。
-   *
-   * Mock 侧的状态文字（设置页、托盘菜单）都读 `state.schedulerView`，
-   * 这里写入后两边看到的是同一份数据。
+   * 整体替换调度视图。
    *
    * @param view 新的调度视图。
    */
   function setView(view: unknown): void {
     if (!view || typeof view !== 'object' || !('paused' in view)) return;
-    const next = view as SchedulerView;
-    state.value = next;
-    mockState.schedulerView = next;
+    state.value = view as SchedulerView;
   }
 
   registerViewSink('scheduler', setView);

@@ -1,0 +1,762 @@
+//! 任务类命令共用的数据转换、视图拼装与提交入口。
+//!
+//! 模板、计划看板和今日清单在前端与共享域里都是「带 `level` 的扁平任务列表」，
+//! 而领域层 `task_tree` 以嵌套结构为唯一真实来源。本模块负责两边互转、拼装前端
+//! 直接消费的视图，并提供「改一个共享域 → 提交版本 → 落盘 → 广播」的统一入口，
+//! 避免三组命令各写一份。
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use tauri::{AppHandle, Manager};
+
+use crate::app::commands::ui;
+use crate::app::{engine, state};
+use crate::app::state::AppState;
+use crate::domain::clock;
+use crate::domain::error::DomainError;
+use crate::domain::markdown;
+use crate::domain::model::{CommandError, Id, SharedData, ToastConfig, ToastKind};
+use crate::domain::task_tree::{Lane, TaskLevel, TaskNode, TaskStats, MAX_TASK_DEPTH};
+
+/// 扁平任务数据格式不对时的业务码。
+pub const CODE_INVALID_PAYLOAD: &str = "task-invalid-payload";
+
+/// 共享数据尚未初始化时的业务码。
+pub const CODE_NOT_INITIALIZED: &str = "data-not-initialized";
+
+/// 看板默认行数（需求 09 的 R09-03）。
+pub const DEFAULT_BOARD_LINES: u8 = 2;
+
+/// 看板行数上限。
+pub const MAX_BOARD_LINES: u8 = 3;
+
+/// 看板分组默认宽度（像素）。
+pub const DEFAULT_LANE_WIDTH: u32 = 360;
+
+/// 看板分组宽度下限（像素）。
+pub const MIN_LANE_WIDTH: u32 = 240;
+
+/// 看板分组宽度上限（像素）。
+pub const MAX_LANE_WIDTH: u32 = 600;
+
+/// 共享域名称。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Domain {
+    /// 模板列表。
+    Templates,
+    /// 计划看板。
+    Board,
+    /// 今日清单。
+    Today,
+}
+
+impl Domain {
+    /// 域名称，与 `SharedStore::save_domains` 使用的字符串一致。
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Templates => "templates",
+            Self::Board => "board",
+            Self::Today => "today",
+        }
+    }
+
+    /// 取共享数据里对应的原始 JSON。
+    fn slot(self, data: &mut SharedData) -> &mut Value {
+        match self {
+            Self::Templates => &mut data.templates,
+            Self::Board => &mut data.board,
+            Self::Today => &mut data.today,
+        }
+    }
+}
+
+/// 扁平任务：与前端 `TaskItem` 逐字段对应，额外字段原样保留。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskItem {
+    /// 任务标识。
+    pub id: Id,
+    /// 任务标题。
+    pub title: String,
+    /// 层级 1–3。
+    pub level: u8,
+    /// 是否已完成。
+    pub done: bool,
+    /// 前端附加字段（优先级、截止日期、标签等），原样透传。
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl TaskItem {
+    /// 新建一条未完成任务。
+    pub fn new(id: Id, title: impl Into<String>, level: u8, done: bool) -> Self {
+        Self {
+            id,
+            title: title.into(),
+            level: level.clamp(1, MAX_TASK_DEPTH),
+            done,
+            extra: Map::new(),
+        }
+    }
+
+    /// 层级夹到 1–3。
+    pub fn depth(&self) -> u8 {
+        self.level.clamp(1, MAX_TASK_DEPTH)
+    }
+}
+
+/// 分组默认展示模式。
+fn default_lane_mode() -> String {
+    "card".to_string()
+}
+
+/// 默认分组行数。
+const fn default_board_lines() -> u8 {
+    DEFAULT_BOARD_LINES
+}
+
+/// 默认分组宽度。
+const fn default_lane_width() -> u32 {
+    DEFAULT_LANE_WIDTH
+}
+
+/// 模板的存储结构。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateData {
+    /// 模板标识。
+    pub id: Id,
+    /// 模板名称。
+    pub name: String,
+    /// 模板条目。
+    pub items: Vec<TaskItem>,
+}
+
+/// 看板分组的存储结构：在领域 `Lane` 之外保留行号与展示模式。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaneData {
+    /// 分组标识。
+    pub id: Id,
+    /// 分组名称。
+    pub name: String,
+    /// 分组配色。
+    pub color: String,
+    /// 是否折叠。
+    #[serde(default)]
+    pub folded: bool,
+    /// 所在行号，从 0 开始。
+    #[serde(default)]
+    pub row: u32,
+    /// 展示模式：`card` 或 `md`。
+    #[serde(default = "default_lane_mode")]
+    pub mode: String,
+    /// 分组内任务。
+    #[serde(default)]
+    pub tasks: Vec<TaskItem>,
+}
+
+impl LaneData {
+    /// 新建空分组。
+    pub fn empty(id: Id, name: impl Into<String>, color: impl Into<String>, row: u32) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            color: color.into(),
+            folded: false,
+            row,
+            mode: default_lane_mode(),
+            tasks: Vec::new(),
+        }
+    }
+
+    /// 换成领域层的 `Lane`。
+    pub fn to_domain(&self) -> Lane {
+        Lane {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            color: self.color.clone(),
+            folded: self.folded,
+            tasks: forest_of(&self.tasks),
+        }
+    }
+}
+
+/// 看板的存储结构。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardData {
+    /// 全部分组。
+    #[serde(default)]
+    pub lanes: Vec<LaneData>,
+    /// 分组行数。
+    #[serde(default = "default_board_lines")]
+    pub lines: u8,
+    /// 分组宽度。
+    #[serde(default = "default_lane_width")]
+    pub lane_width: u32,
+}
+
+impl Default for BoardData {
+    fn default() -> Self {
+        Self {
+            lanes: Vec::new(),
+            lines: DEFAULT_BOARD_LINES,
+            lane_width: DEFAULT_LANE_WIDTH,
+        }
+    }
+}
+
+impl BoardData {
+    /// 分组行数夹到 1–3。
+    pub fn row_count(&self) -> u32 {
+        u32::from(self.lines.clamp(1, MAX_BOARD_LINES))
+    }
+}
+
+/// 视图里的任务项：附带直接子任务统计。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskViewItem {
+    /// 任务标识。
+    pub id: Id,
+    /// 任务标题。
+    pub title: String,
+    /// 层级。
+    pub level: u8,
+    /// 是否完成。
+    pub done: bool,
+    /// 直接子任务统计；没有子任务时为 `None`。
+    pub children: Option<TaskStats>,
+}
+
+/// 今日任务视图。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodayView {
+    /// 清单条目。
+    pub items: Vec<TaskViewItem>,
+    /// 已完成数。
+    pub done: usize,
+    /// 总数。
+    pub total: usize,
+    /// 顶部日期文案。
+    pub date_text: String,
+    /// 是否处于 Markdown 视图。
+    pub markdown_mode: bool,
+    /// 清单序列化后的 Markdown 文本。
+    pub markdown_text: String,
+}
+
+/// 模板视图。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateView {
+    /// 模板标识。
+    pub id: Id,
+    /// 模板名称。
+    pub name: String,
+    /// 模板条目。
+    pub items: Vec<TaskViewItem>,
+}
+
+/// 模板管理页整页视图。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplatesView {
+    /// 全部模板。
+    pub templates: Vec<TemplateView>,
+    /// 当前选中的模板 id。
+    pub selected_id: Id,
+    /// 是否处于 Markdown 视图。
+    pub markdown_mode: bool,
+    /// 选中模板的 Markdown 文本。
+    pub markdown_text: String,
+}
+
+/// 追加弹窗里的一个条目。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateAppendItem {
+    /// 条目 id。
+    pub item_id: Id,
+    /// 条目标题。
+    pub title: String,
+    /// 条目层级。
+    pub level: u8,
+    /// 今日是否已有同名条目。
+    pub in_today: bool,
+}
+
+/// 追加弹窗视图。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateAppendView {
+    /// 来源模板 id。
+    pub template_id: Id,
+    /// 可勾选条目。
+    pub items: Vec<TemplateAppendItem>,
+    /// 当前勾选的条目 id。
+    pub checked_ids: Vec<Id>,
+    /// 是否至少勾选一条。
+    pub can_append: bool,
+    /// 勾选计数文案。
+    pub count_text: String,
+}
+
+/// 看板分组视图。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaneView {
+    /// 分组标识。
+    pub id: Id,
+    /// 分组名称。
+    pub name: String,
+    /// 分组配色。
+    pub color: String,
+    /// 所在行号。
+    pub row: u32,
+    /// 是否折叠。
+    pub folded: bool,
+    /// 展示模式。
+    pub mode: String,
+    /// 分组内任务。
+    pub tasks: Vec<TaskViewItem>,
+    /// 分组任务的 Markdown 文本。
+    pub md_text: String,
+    /// 已完成数。
+    pub done: usize,
+    /// 任务总数。
+    pub total: usize,
+}
+
+/// 看板整页视图。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardView {
+    /// 全部分组。
+    pub lanes: Vec<LaneView>,
+    /// 分组行数。
+    pub lines: u8,
+    /// 分组宽度。
+    pub lane_width: u32,
+    /// 全部已完成数。
+    pub done: usize,
+    /// 全部任务数。
+    pub total: usize,
+}
+
+/// 分组管理弹窗里的一行草稿。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupRow {
+    /// 分组标识。
+    pub id: Id,
+    /// 分组名称。
+    pub name: String,
+    /// 分组配色。
+    pub color: String,
+}
+
+/// 生成一个进程内唯一的标识。
+pub fn new_id(prefix: &str) -> Id {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}{}{seq:x}", engine::now_ms())
+}
+
+/// 扁平任务格式错误。
+pub fn invalid_payload(detail: &str) -> DomainError {
+    DomainError::new(CODE_INVALID_PAYLOAD, format!("任务数据格式不正确：{detail}"))
+}
+
+/// 数据尚未初始化。
+pub fn not_initialized() -> DomainError {
+    DomainError::new(CODE_NOT_INITIALIZED, "共享数据尚未初始化")
+}
+
+/// 把 JSON 数组解析成扁平任务列表。
+///
+/// # Errors
+/// 结构不符合 `TaskItem` 时返回 [`CODE_INVALID_PAYLOAD`]。
+pub fn parse_items(value: &Value) -> Result<Vec<TaskItem>, DomainError> {
+    serde_json::from_value(value.clone()).map_err(|err| invalid_payload(&err.to_string()))
+}
+
+/// 把模板域 JSON 解析成模板列表。
+///
+/// # Errors
+/// 结构不符合模板结构时返回 [`CODE_INVALID_PAYLOAD`]。
+pub fn parse_templates(value: &Value) -> Result<Vec<TemplateData>, DomainError> {
+    serde_json::from_value(value.clone()).map_err(|err| invalid_payload(&err.to_string()))
+}
+
+/// 把看板域 JSON 解析成看板结构。
+///
+/// # Errors
+/// 结构不符合看板结构时返回 [`CODE_INVALID_PAYLOAD`]。
+pub fn parse_board(value: &Value) -> Result<BoardData, DomainError> {
+    serde_json::from_value(value.clone()).map_err(|err| invalid_payload(&err.to_string()))
+}
+
+/// 由扁平任务还原嵌套任务树，层级按顺序重新归一。
+pub fn forest_of(items: &[TaskItem]) -> Vec<TaskNode> {
+    let mut cursor = 0;
+    build_level(items, &mut cursor, 1)
+}
+
+/// 递归收集某一层级的任务；层级跳跃按父级加一处理，超过三级压到三级。
+fn build_level(items: &[TaskItem], cursor: &mut usize, level: u8) -> Vec<TaskNode> {
+    let mut out = Vec::new();
+    while *cursor < items.len() {
+        let item = &items[*cursor];
+        if item.depth() < level {
+            break;
+        }
+        *cursor += 1;
+        let children = if level < MAX_TASK_DEPTH {
+            build_level(items, cursor, level + 1)
+        } else {
+            Vec::new()
+        };
+        out.push(TaskNode {
+            id: item.id.clone(),
+            title: item.title.clone(),
+            done: item.done,
+            level: TaskLevel::from_depth(level),
+            children,
+        });
+    }
+    out
+}
+
+/// 把嵌套任务树拉平，并带回每条任务原有的附加字段。
+pub fn flatten_forest(nodes: &[TaskNode]) -> Vec<TaskItem> {
+    let mut out = Vec::new();
+    push_flat(nodes, 1, &mut out);
+    out
+}
+
+/// 递归写出扁平任务。
+fn push_flat(nodes: &[TaskNode], level: u8, out: &mut Vec<TaskItem>) {
+    for node in nodes {
+        out.push(TaskItem {
+            id: node.id.clone(),
+            title: node.title.clone(),
+            level: level.clamp(1, MAX_TASK_DEPTH),
+            done: node.done,
+            extra: Map::new(),
+        });
+        push_flat(&node.children, level + 1, out);
+    }
+}
+
+/// 按 id 收集附加字段，供编辑后重新拼回扁平列表。
+pub fn extras_of(items: &[TaskItem]) -> HashMap<Id, Map<String, Value>> {
+    items
+        .iter()
+        .filter(|item| !item.extra.is_empty())
+        .map(|item| (item.id.clone(), item.extra.clone()))
+        .collect()
+}
+
+/// 把嵌套任务树拉平并恢复附加字段。
+pub fn flatten_with_extras(nodes: &[TaskNode], extras: &HashMap<Id, Map<String, Value>>) -> Vec<TaskItem> {
+    let mut items = flatten_forest(nodes);
+    for item in &mut items {
+        if let Some(extra) = extras.get(&item.id) {
+            item.extra = extra.clone();
+        }
+    }
+    items
+}
+
+/// 把扁平任务序列化成模板与今日清单共用的 Markdown 方言。
+pub fn markdown_of(items: &[TaskItem]) -> String {
+    markdown::to_markdown(&forest_of(items))
+}
+
+/// 解析 Markdown 文本，按同下标复用旧任务的 id 与附加字段（与前端 Mock 一致）。
+pub fn parse_markdown_items(text: &str, previous: &[TaskItem]) -> Vec<TaskItem> {
+    let parsed = markdown::parse_markdown(text, || new_id("i"));
+    let mut items = flatten_forest(&parsed);
+    for (index, item) in items.iter_mut().enumerate() {
+        if let Some(old) = previous.get(index) {
+            item.id = old.id.clone();
+            item.extra = old.extra.clone();
+        }
+    }
+    items
+}
+
+/// 统计一条任务的直接子任务，按扁平顺序扫描。
+pub fn stats_at(items: &[TaskItem], index: usize) -> Option<TaskStats> {
+    let item = items.get(index)?;
+    let level = item.depth();
+    let mut total = 0;
+    let mut done = 0;
+    let mut cursor = index + 1;
+    while cursor < items.len() && items[cursor].depth() > level {
+        if items[cursor].depth() == level + 1 {
+            total += 1;
+            if items[cursor].done {
+                done += 1;
+            }
+        }
+        cursor += 1;
+    }
+    (total > 0).then_some(TaskStats { done, total })
+}
+
+/// 拼装带子任务统计的任务视图列表。
+pub fn task_views(items: &[TaskItem]) -> Vec<TaskViewItem> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| TaskViewItem {
+            id: item.id.clone(),
+            title: item.title.clone(),
+            level: item.depth(),
+            done: item.done,
+            children: stats_at(items, index),
+        })
+        .collect()
+}
+
+/// 统计扁平清单里已完成的条数。
+pub fn done_count(items: &[TaskItem]) -> usize {
+    items.iter().filter(|item| item.done).count()
+}
+
+/// 生成顶部日期文案，如「11 月 25 日 · 周二」。
+pub fn date_text(now_ms: i64) -> String {
+    const WEEKDAYS: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    let (_, month, day, weekday) = clock::local_date(now_ms);
+    let index = usize::try_from(weekday.clamp(1, 7) - 1).unwrap_or(0);
+    format!("{month} 月 {day} 日 · {}", WEEKDAYS[index])
+}
+
+/// 按当前时刻拼装今日任务视图。
+pub fn today_view(items: &[TaskItem], markdown_mode: bool) -> TodayView {
+    today_view_at(items, markdown_mode, engine::now_ms())
+}
+
+/// 按指定时刻拼装今日任务视图，供测试固定日期。
+pub fn today_view_at(items: &[TaskItem], markdown_mode: bool, now_ms: i64) -> TodayView {
+    TodayView {
+        items: task_views(items),
+        done: done_count(items),
+        total: items.len(),
+        date_text: date_text(now_ms),
+        markdown_mode,
+        markdown_text: markdown_of(items),
+    }
+}
+
+/// 拼装模板管理页视图。
+pub fn templates_view(
+    templates: &[TemplateData],
+    selected: Option<&Id>,
+    markdown_mode: bool,
+) -> TemplatesView {
+    let views: Vec<TemplateView> = templates
+        .iter()
+        .map(|template| TemplateView {
+            id: template.id.clone(),
+            name: template.name.clone(),
+            items: task_views(&template.items),
+        })
+        .collect();
+    let selected_id = selected
+        .filter(|id| templates.iter().any(|template| &template.id == *id))
+        .cloned()
+        .or_else(|| templates.first().map(|template| template.id.clone()))
+        .unwrap_or_default();
+    let markdown_text = templates
+        .iter()
+        .find(|template| template.id == selected_id)
+        .map(|template| markdown_of(&template.items))
+        .unwrap_or_default();
+    TemplatesView {
+        templates: views,
+        selected_id,
+        markdown_mode,
+        markdown_text,
+    }
+}
+
+/// 拼装看板视图。
+pub fn board_view(board: &BoardData) -> BoardView {
+    let lanes: Vec<LaneView> = board
+        .lanes
+        .iter()
+        .map(|lane| LaneView {
+            id: lane.id.clone(),
+            name: lane.name.clone(),
+            color: lane.color.clone(),
+            row: lane.row,
+            folded: lane.folded,
+            mode: lane.mode.clone(),
+            tasks: task_views(&lane.tasks),
+            md_text: markdown_of(&lane.tasks),
+            done: done_count(&lane.tasks),
+            total: lane.tasks.len(),
+        })
+        .collect();
+    let total = board.lanes.iter().map(|lane| lane.tasks.len()).sum();
+    let done = board.lanes.iter().map(|lane| done_count(&lane.tasks)).sum();
+    BoardView {
+        lanes,
+        lines: board.lines.clamp(1, MAX_BOARD_LINES),
+        lane_width: board.lane_width,
+        done,
+        total,
+    }
+}
+
+/// 拼装追加弹窗视图。
+pub fn append_view(
+    template: Option<&TemplateData>,
+    today: &[TaskItem],
+    checked: &BTreeSet<Id>,
+) -> TemplateAppendView {
+    let titles: BTreeSet<String> = today.iter().map(|item| item.title.clone()).collect();
+    let items: Vec<TemplateAppendItem> = template
+        .map(|template| {
+            template
+                .items
+                .iter()
+                .map(|item| TemplateAppendItem {
+                    item_id: item.id.clone(),
+                    title: item.title.clone(),
+                    level: item.depth(),
+                    in_today: titles.contains(&item.title),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let checked_ids: Vec<Id> = items
+        .iter()
+        .filter(|item| !item.in_today && checked.contains(&item.item_id))
+        .map(|item| item.item_id.clone())
+        .collect();
+    let total = items.len();
+    TemplateAppendView {
+        template_id: template.map(|item| item.id.clone()).unwrap_or_default(),
+        items,
+        count_text: format!("已选 {} / {total}", checked_ids.len()),
+        can_append: !checked_ids.is_empty(),
+        checked_ids,
+    }
+}
+
+/// 按模板里「已选且今日没有同名」生成默认勾选集合。
+pub fn default_checked(template: &TemplateData, today: &[TaskItem]) -> BTreeSet<Id> {
+    let titles: BTreeSet<String> = today.iter().map(|item| item.title.clone()).collect();
+    template
+        .items
+        .iter()
+        .filter(|item| !titles.contains(&item.title))
+        .map(|item| item.id.clone())
+        .collect()
+}
+
+/// 读取一个共享域的原始 JSON；未初始化时返回 `None`。
+pub fn domain_value(app: &AppHandle, domain: Domain) -> Option<Value> {
+    let manager = app.try_state::<Mutex<AppState>>()?;
+    let guard = state::lock(&manager);
+    let data = guard.store.data()?;
+    Some(match domain {
+        Domain::Templates => data.templates.clone(),
+        Domain::Board => data.board.clone(),
+        Domain::Today => data.today.clone(),
+    })
+}
+
+/// 修改共享数据并提交：版本号自增、只落盘变化的域、广播 `data://changed`。
+///
+/// 读取、修改与提交都在同一把状态锁里完成，调用方拿不到「读到旧快照、稍后提交
+/// 覆盖别人改动」的窗口；落盘失败时 [`ui::finish`] 已把内存中的提交广播出去，
+/// 这里仍然返回错误，保证「报错即调用方知道没落盘」。
+///
+/// # Errors
+/// 数据未初始化、版本冲突或落盘失败时返回 [`CommandError`]。
+pub fn update_shared<T>(
+    app: &AppHandle,
+    apply: impl FnOnce(&mut SharedData) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    let manager = app.state::<Mutex<AppState>>();
+    let (result, changed) = {
+        let mut guard = state::lock(&manager);
+        let mut data = guard
+            .store
+            .data()
+            .cloned()
+            .ok_or_else(|| CommandError::from(not_initialized()))?;
+        let result = apply(&mut data)?;
+        let base = guard.store.snapshot().revision;
+        let (_, changed) = guard.store.commit(base, data)?;
+        (result, changed)
+    };
+    ui::finish(app, &changed)?;
+    Ok(result)
+}
+
+/// 修改一个共享域并提交；域内数据的解析与写回由调用方在闭包里完成。
+///
+/// # Errors
+/// 数据未初始化、格式不对、版本冲突或落盘失败时返回 [`CommandError`]。
+pub fn update_domain<T>(
+    app: &AppHandle,
+    domain: Domain,
+    apply: impl FnOnce(&mut Value) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    update_shared(app, |data| apply(domain.slot(data)))
+}
+
+/// 推一条提示条；正文为空时省略。
+pub fn toast(app: &AppHandle, kind: Option<ToastKind>, title: impl Into<String>, body: impl Into<String>) {
+    let body = body.into();
+    engine::push_toast(
+        app,
+        ToastConfig {
+            kind,
+            title: title.into(),
+            body: (!body.is_empty()).then_some(body),
+            sticky: None,
+            action_label: None,
+            action_act: None,
+            action_args: None,
+        },
+    );
+}
+
+/// 找任务在扁平清单里的下标。
+pub fn index_of(items: &[TaskItem], id: &Id) -> Option<usize> {
+    items.iter().position(|item| &item.id == id)
+}
+
+/// 统计一条任务整棵子树里除自身以外的条数。
+pub fn descendant_count(items: &[TaskItem], id: &Id) -> usize {
+    let Some(index) = index_of(items, id) else {
+        return 0;
+    };
+    let level = items[index].depth();
+    let mut count = 0;
+    let mut cursor = index + 1;
+    while cursor < items.len() && items[cursor].depth() > level {
+        count += 1;
+        cursor += 1;
+    }
+    count
+}
+
+/// 查询任务层级。
+pub fn level_of(items: &[TaskItem], id: &Id) -> Option<u8> {
+    index_of(items, id).map(|index| items[index].depth())
+}
+
