@@ -6,9 +6,10 @@
  * - 脏标记只由「设置取值差异」与「提醒列表差异」决定，内容库、模板、看板与今日不计；
  * - 只有配色与弹窗位置即时写进 `configApplied`，其余字段保存或应用后才生效。
  *
- * 状态拷贝、脏标记与视图拼装在 `mock/ops/settings-state.ts`，暂停机与外壳视图在
- * `mock/scheduler.ts`，本文件只做「入参 → 状态 → 广播」的编排。
+ * 状态拷贝、脏标记与视图拼装在 `mock/ops/settings-state.ts`；暂停与恢复交给原生命令，
+ * 本文件只做「入参 → 状态 → 广播」的编排。
  */
+import { callCommand } from '../../api/commands';
 import { EVENT_NAMES } from '../../api/events';
 import type { AppConfig, FlagKey, HotkeyKey, SettingsView, ValueKey } from '../../api/types';
 import type { Ctx } from '../context';
@@ -24,15 +25,8 @@ import {
   writeClipboard,
   writeValue,
 } from '../ops/settings-state';
+import { registerRepublisher } from '../republish';
 import { APP_VERSION, createInitialConfig, createSeedReminders, createSeedTemplates } from '../seed';
-import {
-  checkPauseWindow,
-  ensureNextFires,
-  notifyShell,
-  pauseFromUser,
-  resumeAll,
-  resumeFromUser,
-} from '../scheduler';
 import { state } from '../state';
 
 /** 四个布尔开关的设置键。 */
@@ -47,13 +41,16 @@ const MODIFIERS: Record<string, true> = { Ctrl: true, Alt: true, Shift: true, Me
 /** 新增稍后选项时优先挑选的分钟数。 */
 const SNOOZE_POOL = [1, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120];
 
-/** 广播设置视图并顺带刷新外壳（脏标记、暂停文字）。 */
+/** 广播设置视图。 */
 function publish(): SettingsView {
   const view = buildSettingsView();
   emit(EVENT_NAMES.settingsChanged, view);
-  notifyShell();
   return view;
 }
+
+registerRepublisher('settings', () => {
+  publish();
+});
 
 /** 当前时刻的 `HH:MM`，用于更新检查提示。 */
 function clockText(): string {
@@ -154,9 +151,9 @@ export default {
     return publish();
   },
 
-  'pause-toggle': (): SettingsView => {
-    if (state.scheduler.pauseReason !== null) resumeFromUser();
-    else pauseFromUser();
+  'pause-toggle': async (): Promise<SettingsView> => {
+    const command = state.schedulerView.paused ? 'scheduler_resume' : 'scheduler_pause';
+    await callCommand(command);
     return publish();
   },
 
@@ -240,9 +237,6 @@ export default {
     state.templates = createSeedTemplates();
     state.board.lines = defaults.boardLines;
     state.shell.hotkeyRecording = null;
-    resumeAll(null);
-    ensureNextFires();
-    checkPauseWindow();
     notifyReminders();
     notifyTemplates();
     ctx.toast({ title: '已重置', body: '设置与提醒已恢复默认，看板、今日清单与内容库标题保留。' });
@@ -253,16 +247,12 @@ export default {
     state.configSaved = cloneConfig(state.configDraft);
     state.configApplied = cloneConfig(state.configDraft);
     state.remindersSaved = cloneReminders();
-    ensureNextFires();
-    checkPauseWindow();
     ctx.toast({ title: '设置已保存', body: '提醒引擎将按新配置重新计时。' });
     return publish();
   },
 
   'settings-apply': (_args: Record<string, unknown>, ctx: Ctx): SettingsView => {
     state.configApplied = cloneConfig(state.configDraft);
-    ensureNextFires();
-    checkPauseWindow();
     ctx.toast({ title: '已应用', body: '窗口关闭后配置仍然生效。' });
     return publish();
   },
@@ -273,8 +263,6 @@ export default {
     state.reminders = state.remindersSaved.map((reminder) => ({ ...reminder, times: [...reminder.times] }));
     state.board.lines = state.configSaved.boardLines;
     state.shell.hotkeyRecording = null;
-    ensureNextFires();
-    checkPauseWindow();
     notifyReminders();
     ctx.toast({ title: '已还原修改', body: '回到上次保存的配置。' });
     return publish();

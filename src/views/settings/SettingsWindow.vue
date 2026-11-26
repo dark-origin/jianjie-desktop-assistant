@@ -67,9 +67,14 @@ function selectTab(next: SettingsTab): void {
   void shell.dispatch('settings-tab', { tab: next });
 }
 
-/** 底部「今日任务」入口：直接打开今日任务窗口。 */
+/** 底部「今日任务」入口：打开今日任务窗口（真实窗口与联调台都由原生通道处理）。 */
 function openToday(): void {
-  void shell.dispatch('open-window', { win: 'today' });
+  void shell.dispatch('window_open', { target: 'today' });
+}
+
+/** 底部「计划看板」入口：打开计划任务看板窗口。 */
+function openBoard(): void {
+  void shell.dispatch('window_open', { target: 'board' });
 }
 
 /** 取消全部未保存改动。 */
@@ -109,6 +114,10 @@ function save(): void {
         <button type="button" class="nav-item" data-act="open-window" data-win="tasks" aria-current="false" @click="openToday">
           <AppIcon name="list" :size="16" />
           <span>今日任务</span>
+        </button>
+        <button type="button" class="nav-item" data-act="open-window" data-win="board" aria-current="false" @click="openBoard">
+          <AppIcon name="columns" :size="16" />
+          <span>计划看板</span>
         </button>
       </nav>
       <div class="set-main">

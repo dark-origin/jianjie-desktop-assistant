@@ -1,0 +1,21 @@
+[
+    {
+        "id": "stretch-6297106",
+        "kind": "video",
+        "status": "ok",
+        "provider": "pexels",
+        "path": "assets/video/stretch-6297106.mp4",
+        "title": "Man Stretching",
+        "alt": "A man performs yoga stretches indoors on a mat, showcasing calmness and concentration",
+        "author": "Klaus Nielsen",
+        "sourceUrl": "https://www.pexels.com/video/man-stretching-6297106",
+        "fileUrl": "https://videos.pexels.com/video-files/6297106/6297106-hd_1280_720_24fps.mp4",
+        "license": "Pexels License (https://www.pexels.com/license/)",
+        "width": 1280,
+        "height": 720,
+        "duration": 11,
+        "bytes": 3253221,
+        "hasAudio": true,
+        "usage": "P6 健康锁屏播放器 · v1 工位肩颈拉伸"
+    }
+]

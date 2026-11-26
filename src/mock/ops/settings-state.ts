@@ -7,7 +7,6 @@
 import type { AppConfig, SettingsView, ValueKey } from '../../api/types';
 import type { Ctx } from '../context';
 import { LIBRARY_DIR, APP_VERSION } from '../seed';
-import { pauseStatusText } from '../scheduler';
 import { state } from '../state';
 
 /** `HH:MM` 时段格式。 */
@@ -83,10 +82,11 @@ export function buildSettingsView(config: AppConfig = state.configDraft): Settin
   return {
     config: cloneConfig(config),
     dirty: isDirty(),
-    pauseStatusText: pauseStatusText(),
+    pauseStatusText: state.schedulerView.pauseStatusText,
     libraryDir: LIBRARY_DIR,
     version: APP_VERSION,
     exportText,
+    appliedThemeMode: state.configApplied.themeMode,
   };
 }
 

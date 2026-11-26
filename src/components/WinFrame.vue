@@ -3,12 +3,14 @@
  * 主窗口外壳：标题栏（品牌标记、标题、副标题、最小化与关闭）+ 内容区。
  *
  * 三个主窗口共用同一套外壳，窗口 id 按 `windowName` 生成（`#win-settings` 等），
- * 与原型一致，截图配方依赖这些 id。最小化与关闭直接发命令，状态由外壳 store 决定。
+ * 与原型一致，截图配方依赖这些 id。标题栏带 `data-tauri-drag-region`，
+ * 让无系统边框的窗口可以按住拖动；最小化与关闭都发 `window_close`，
+ * 由 Rust 隐藏当前窗口，状态由外壳 store 决定。
  */
 import type { WindowName } from '../api/types';
 import { useShellStore } from '../stores/useShellStore';
 
-const props = defineProps<{
+defineProps<{
   /** 窗口的无障碍名称，写到 `aria-label`。 */
   label: string;
   /** 标题栏主标题。 */
@@ -24,21 +26,21 @@ const props = defineProps<{
 const shell = useShellStore();
 
 /**
- * 发一条窗口控制命令。
+ * 隐藏当前窗口：最小化与关闭都走同一条原生命令，由 Rust 取调用窗口。
  *
- * @param name `minimize` 或 `close-window`。
+ * 关闭请求被 Rust 拦住并改成隐藏，同时提示「已最小化到托盘」。
  */
-function control(name: 'minimize' | 'close-window'): void {
-  void shell.dispatch(name, { win: props.windowName });
+function hideWindow(): void {
+  void shell.dispatch('window_close');
 }
 </script>
 
 <template>
   <section class="win" :id="domId ?? `win-${windowName}`" :aria-label="label">
-    <div class="win-bar">
-      <span class="app-mark" aria-hidden="true">简</span>
-      <h1>{{ title }}</h1>
-      <span class="sub">{{ sub }}</span>
+    <div class="win-bar" data-tauri-drag-region>
+      <span class="app-mark" aria-hidden="true" data-tauri-drag-region>简</span>
+      <h1 data-tauri-drag-region>{{ title }}</h1>
+      <span class="sub" data-tauri-drag-region>{{ sub }}</span>
       <div class="win-ctrls">
         <slot name="ctrls" />
         <button
@@ -47,7 +49,7 @@ function control(name: 'minimize' | 'close-window'): void {
           data-act="minimize"
           aria-label="最小化到托盘"
           title="最小化到托盘"
-          @click="control('minimize')"
+          @click="hideWindow"
         >
           <svg
             class="od-icon"
@@ -68,7 +70,7 @@ function control(name: 'minimize' | 'close-window'): void {
           data-act="close-window"
           aria-label="关闭窗口"
           title="关闭窗口"
-          @click="control('close-window')"
+          @click="hideWindow"
         >
           <svg
             class="od-icon"

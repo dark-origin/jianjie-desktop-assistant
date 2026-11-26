@@ -9,16 +9,24 @@ pub mod app;
 pub mod domain;
 pub mod repo;
 
+use tauri::RunEvent;
+
 /// 构建并启动桌面应用。
 ///
-/// 命令注册在 [`app::build`] 中完成；`generate_context!` 需要放在本 crate，
-/// 才能读到 `tauri.conf.json` 与图标资源。
+/// 窗口关闭不退出程序：主窗口只隐藏到托盘，退出由托盘菜单或 `app_quit` 触发。
+/// 系统从睡眠恢复时先跑一次心跳再打开今日任务。
 ///
 /// # Panics
 ///
 /// 应用初始化失败时 panic，错误信息为「Tauri 应用启动失败」。
 pub fn run() {
-    app::build()
-        .run(tauri::generate_context!())
+    let app = app::build()
+        .build(tauri::generate_context!())
         .expect("Tauri 应用启动失败");
+
+    app.run(|handle, event| match event {
+        RunEvent::Resumed => app::engine::on_resume(handle),
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        _ => {}
+    });
 }

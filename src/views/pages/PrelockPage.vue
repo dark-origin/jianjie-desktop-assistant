@@ -2,39 +2,42 @@
 /**
  * 预提醒页卡片：锁屏前的倒计时、稍后选项与「取消锁屏 / 现在锁屏」两个按钮。
  *
- * 倒计时每秒减一，剩 5 秒及更少时数字转警示色；预提醒信息里的 `{remaining}`
- * 与倒计时同步刷新（修需求 07:298）。减到零时直接请求进入正式锁屏。
+ * 倒计时数字由会话层每秒下发，本组件只负责显示：剩 5 秒及更少时数字转警示色，
+ * 预提醒信息里的 `{remaining}` 与倒计时同步刷新（修需求 07:298）。归零后由会话层
+ * 自己切到健康锁屏，这里不发命令。
  */
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed } from 'vue';
 
-import type { PageCardView } from '../../api/types';
-import { useSchedulerStore } from '../../stores/useSchedulerStore';
+import type { ReminderCardView } from '../../api/types';
+import { useSessionStore } from '../../stores/useSessionStore';
 
 const props = defineProps<{
   /** 预提醒页卡片数据。 */
-  card: PageCardView;
+  card: ReminderCardView;
 }>();
 
-const emit = defineEmits<{
-  /** 点卡片右上角的叉：只关页面，不改提醒规则。 */
-  close: [];
-}>();
+const session = useSessionStore();
 
-const store = useSchedulerStore();
+/** 距离进入健康锁屏的剩余秒数，由会话层下发。 */
+const remaining = computed(() => Math.max(0, Math.round(props.card.countdownSec)));
 
-/** 距离进入健康锁屏的剩余秒数。 */
-const remaining = ref(props.card.countdownSec);
-
-/** 倒计时计时器。 */
-let timer: ReturnType<typeof setInterval> | undefined;
-
-/** 把秒数格式化成 `mm:ss`。 */
+/**
+ * 把秒数格式化成 `mm:ss`。
+ *
+ * @param totalSeconds 剩余秒数。
+ * @returns `mm:ss` 文本。
+ */
 function fmtClock(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds));
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** 把秒数格式化成「3 分 20 秒」，与预提醒信息里的剩余时间一致。 */
+/**
+ * 把秒数格式化成「3 分 20 秒」，与预提醒信息里的剩余时间一致。
+ *
+ * @param totalSeconds 剩余秒数。
+ * @returns 「N 秒」「N 分钟」或「N 分 M 秒」。
+ */
 function fmtSpan(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds));
   const minutes = Math.floor(seconds / 60);
@@ -49,56 +52,32 @@ const countText = computed(() => fmtClock(remaining.value));
 const urgent = computed(() => remaining.value > 0 && remaining.value <= 5);
 /** 预提醒信息：按当前剩余时间替换 `{remaining}`。 */
 const bodyText = computed(() =>
-  (props.card.preBody || props.card.body).replace(/\{remaining\}/g, fmtSpan(remaining.value)),
+  (props.card.preBody || props.card.text).replace(/\{remaining\}/g, fmtSpan(remaining.value)),
 );
 
-/** 停掉倒计时。 */
-function stopCountdown(): void {
-  clearInterval(timer);
-  timer = undefined;
-}
-
-/** 直接进入正式锁屏。 */
-function lockNow(): void {
-  stopCountdown();
-  void store.dispatch('pa-lock', { reminderId: props.card.reminderId });
-}
-
-/** 按当前卡片重开倒计时，归零时进入锁屏。 */
-function startCountdown(): void {
-  stopCountdown();
-  remaining.value = props.card.countdownSec;
-  if (props.card.countdownSec <= 0) {
-    lockNow();
-    return;
-  }
-  timer = setInterval(() => {
-    remaining.value = Math.max(0, remaining.value - 1);
-    if (remaining.value === 0) {
-      lockNow();
-    }
-  }, 1000);
-}
-
-/** 点稍后选项：交给 Mock 重排下次触发并收起页面。 */
+/**
+ * 点稍后选项：交给会话层重排下次触发并收起页面。
+ *
+ * @param minutes 稍后多少分钟。
+ */
 function snooze(minutes: number): void {
-  stopCountdown();
-  void store.dispatch('pa-snooze', { reminderId: props.card.reminderId, minutes });
+  void session.dispatch('session_snooze', { minutes });
+}
+
+/** 只收起卡片：提醒规则不变。 */
+function dismiss(): void {
+  void session.dispatch('session_dismiss');
 }
 
 /** 取消本次锁屏。 */
 function cancel(): void {
-  stopCountdown();
-  void store.dispatch('pa-cancel', { reminderId: props.card.reminderId });
+  void session.dispatch('session_cancel_lock');
 }
 
-watch(
-  () => [props.card.reminderId, props.card.countdownSec],
-  () => startCountdown(),
-  { immediate: true },
-);
-
-onUnmounted(stopCountdown);
+/** 直接进入正式锁屏。 */
+function lockNow(): void {
+  void session.dispatch('session_lock_now');
+}
 </script>
 
 <template>
@@ -112,7 +91,7 @@ onUnmounted(stopCountdown);
   >
     <img class="ps-card-bg" id="ps-bg" :src="card.img" :alt="card.alt" aria-hidden="true" />
     <span class="ps-card-scrim" aria-hidden="true" />
-    <button type="button" class="ps-close" data-act="page-back" aria-label="关闭" title="关闭" @click="emit('close')">
+    <button type="button" class="ps-close" data-act="page-back" aria-label="关闭" title="关闭" @click="dismiss">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18" />
       </svg>

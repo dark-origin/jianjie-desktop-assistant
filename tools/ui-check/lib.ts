@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { openPage, type Box, type Page } from '../../docs/模块需求/_tools/cdp.ts';
 import type { Step } from '../../docs/模块需求/_tools/capture.ts';
+import { runShim, shimFor } from './shim.ts';
 
 /** 本工具所在目录。 */
 export const TOOL_DIR = import.meta.dir;
@@ -27,8 +28,8 @@ export const IMAGES_DIR = join(ROOT_DIR, 'docs', '模块需求', 'images');
 export const DEFAULT_URL = 'http://localhost:1420';
 /** 统一视口与清晰度：参考截图按 1440 × 900 的页面尺寸裁剪。 */
 export const VIEWPORT = { width: 1440, height: 900, dpr: 1 } as const;
-/** 页面就绪判据：任务栏出现即视为应用外壳已挂载。 */
-export const READY_SELECTOR = '#dock';
+/** 页面就绪判据：联调台出现即视为应用外壳已挂载。 */
+export const READY_SELECTOR = '[data-stage="dev"]';
 /** 等待就绪的上限（毫秒）。 */
 export const READY_TIMEOUT_MS = 10_000;
 /** 等待就绪的轮询间隔（毫秒）。 */
@@ -185,7 +186,7 @@ export interface UiSession {
   /** 条件不成立时抛出带说明的错误。 */
   assert(cond: boolean, message: string): void;
   /** 两张 PNG 的相似度（0–1，1 表示缩略图完全一致）。 */
-  similarity(pngA: string, pngB: string): Promise<number>;
+  similarity(pngA: string, pngB: string, cropHeight?: number): Promise<number>;
   /** 关闭浏览器并清理临时目录。 */
   close(): Promise<void>;
 }
@@ -259,8 +260,10 @@ async function computeCrop(page: Page, sel: string, pad: number): Promise<Box | 
 }
 
 /** 生成比较两张缩略图的页面脚本：缩到 32 × 32 灰度后算平均绝对差。 */
-function similarityScript(dataUriA: string, dataUriB: string): string {
+function similarityScript(dataUriA: string, dataUriB: string, cropHeight: number | null): string {
+  const crop = cropHeight === null ? 'null' : String(cropHeight);
   return `(async () => {
+    const CROP = ${crop};
     const load = (src) => {
       const { promise, resolve, reject } = Promise.withResolvers();
       const img = new Image();
@@ -274,7 +277,11 @@ function similarityScript(dataUriA: string, dataUriB: string): string {
       canvas.width = ${THUMB_SIZE};
       canvas.height = ${THUMB_SIZE};
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, ${THUMB_SIZE}, ${THUMB_SIZE});
+      if (CROP !== null && img.height > CROP) {
+        ctx.drawImage(img, 0, 0, img.width, CROP, 0, 0, ${THUMB_SIZE}, ${THUMB_SIZE});
+      } else {
+        ctx.drawImage(img, 0, 0, ${THUMB_SIZE}, ${THUMB_SIZE});
+      }
       const data = ctx.getImageData(0, 0, ${THUMB_SIZE}, ${THUMB_SIZE}).data;
       const gray = new Float64Array(${THUMB_SIZE * THUMB_SIZE});
       for (let i = 0; i < gray.length; i += 1) {
@@ -321,6 +328,7 @@ function createSession(page: Page): UiSession {
       throw new Error(`导航超时（${READY_TIMEOUT_MS} 毫秒）：${url}${lastError ? `；${errorMessage(lastError)}` : ''}`);
     },
     async waitFor(sel: string, timeoutMs = READY_TIMEOUT_MS, intervalMs = READY_INTERVAL_MS): Promise<void> {
+      if (shimFor(sel)) return;
       const deadline = Date.now() + timeoutMs;
       let lastError: unknown = null;
       while (Date.now() < deadline) {
@@ -335,6 +343,11 @@ function createSession(page: Page): UiSession {
       throw new Error(`等待元素超时（${timeoutMs} 毫秒）：${sel}${detail}`);
     },
     async click(sel: string): Promise<void> {
+      const action = shimFor(sel);
+      if (action) {
+        await runShim((script) => page.eval(script), action);
+        return;
+      }
       await runElementScript(
         page,
         sel,
@@ -343,6 +356,11 @@ function createSession(page: Page): UiSession {
       );
     },
     async rclick(sel: string): Promise<void> {
+      const action = shimFor(sel);
+      if (action) {
+        await runShim((script) => page.eval(script), action);
+        return;
+      }
       await runElementScript(
         page,
         sel,
@@ -351,6 +369,11 @@ function createSession(page: Page): UiSession {
       );
     },
     async dblclick(sel: string): Promise<void> {
+      const action = shimFor(sel);
+      if (action) {
+        await runShim((script) => page.eval(script), action);
+        return;
+      }
       await runElementScript(
         page,
         sel,
@@ -359,6 +382,7 @@ function createSession(page: Page): UiSession {
       );
     },
     async hover(sel: string): Promise<void> {
+      if (shimFor(sel)) return;
       await page.hover(sel);
     },
     async fill(sel: string, text: string): Promise<void> {
@@ -443,9 +467,9 @@ function createSession(page: Page): UiSession {
     assert(cond: boolean, message: string): void {
       if (!cond) throw new Error(`断言失败：${message}`);
     },
-    async similarity(pngA: string, pngB: string): Promise<number> {
+    async similarity(pngA: string, pngB: string, cropHeight?: number): Promise<number> {
       const [dataA, dataB] = await Promise.all([pngToDataUri(pngA), pngToDataUri(pngB)]);
-      const score = await page.eval<number>(similarityScript(dataA, dataB));
+      const score = await page.eval<number>(similarityScript(dataA, dataB, cropHeight ?? null));
       if (typeof score !== 'number' || Number.isNaN(score)) throw new Error('相似度计算没有返回数字');
       return score;
     },

@@ -9,10 +9,10 @@ import { computed, onMounted, onUnmounted } from 'vue';
 
 import type { VideoModalView } from '../../api/types';
 import { ESCAPE_PRIORITIES, registerEscape } from '../../composables/useEscapeStack';
-import { useSchedulerStore } from '../../stores/useSchedulerStore';
+import { useVideoModalStore } from '../../stores/useVideoModalStore';
 import AppIcon from '../../components/AppIcon.vue';
 
-const store = useSchedulerStore();
+const store = useVideoModalStore();
 
 const EMPTY: VideoModalView = {
   open: false,
@@ -30,7 +30,7 @@ const EMPTY: VideoModalView = {
 };
 
 /** 视频弹窗视图。 */
-const video = computed<VideoModalView>(() => store.state?.video ?? EMPTY);
+const video = computed<VideoModalView>(() => store.state ?? EMPTY);
 /** 播放进度百分比。 */
 const percent = computed(() =>
   video.value.durationSec > 0 ? (video.value.elapsedSec / video.value.durationSec) * 100 : 0,

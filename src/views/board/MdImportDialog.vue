@@ -6,6 +6,8 @@
  */
 import { ref, watch } from 'vue';
 
+import { useBackdropClose } from '../../composables/useBackdropClose';
+
 /** 导入方式。 */
 type ImportMode = 'replace' | 'append';
 
@@ -29,6 +31,9 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLDialogElement | null>(null);
 /** 粘贴的 Markdown 文本。 */
 const text = ref('');
+
+/** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, () => emit('close'));
 
 watch(
   () => props.open,

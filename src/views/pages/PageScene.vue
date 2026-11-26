@@ -1,46 +1,50 @@
 <script setup lang="ts">
 /**
- * 整屏提醒页容器：透明底、左上角返回与位置标签、居中或贴边的卡片。
+ * 整屏提醒页容器：透明底、左上角返回按钮与位置标签、按落点定位的卡片。
  *
- * 页面状态全部读 `useSchedulerStore`；关闭走 `page-back`，Esc 与点卡片外空白
- * 也归这里处理，卡片内容由弹窗页 / 预提醒页两个子组件按形态渲染。
+ * 卡片数据来自会话视图，本组件不做业务判断：按卡片类型决定渲染弹窗页还是
+ * 预提醒页，关闭动作统一交给会话层。Esc 与点卡片外空白也归这里处理。
  */
 import { computed, onMounted, onUnmounted } from 'vue';
 
+import type { ReminderCardView } from '../../api/types';
 import { ESCAPE_PRIORITIES, registerEscape } from '../../composables/useEscapeStack';
-import { useSchedulerStore } from '../../stores/useSchedulerStore';
+import { useSessionStore } from '../../stores/useSessionStore';
+import { useShellStore } from '../../stores/useShellStore';
 import PopupPage from './PopupPage.vue';
 import PrelockPage from './PrelockPage.vue';
 
-const store = useSchedulerStore();
+const props = defineProps<{
+  /** 当前要展示的卡片数据。 */
+  card: ReminderCardView;
+}>();
 
-/** 当前页面视图。 */
-const page = computed(() => store.state);
-/** 卡片数据；关闭时为 `null`。 */
-const card = computed(() => page.value?.card ?? null);
-/** 是否显示：页面打开且卡片数据就绪。 */
-const open = computed(() => Boolean(page.value?.open && card.value));
-/** 页面形态，决定渲染哪张卡片。 */
-const variant = computed(() => page.value?.variant ?? 'popup');
-/** 左上角标签：页面形态 + 占位位置名。 */
-const tagText = computed(() => {
-  const label = card.value?.positionLabel ?? '';
-  return `${variant.value === 'prelock' ? '预提醒页面' : '弹窗页面'} · ${label}`;
-});
+const session = useSessionStore();
+const shell = useShellStore();
+
+/** 锁屏型卡片进预提醒页，其余进弹窗页。 */
+const isPrelock = computed(() => props.card.kind === 'lock');
+/** 左上角标签：页面形态与落点显示名。 */
+const tagText = computed(() => `${isPrelock.value ? '预提醒页面' : '弹窗页面'} · ${props.card.positionLabel}`);
 /** 无障碍名称。 */
-const ariaLabel = computed(() => (variant.value === 'prelock' ? '预提醒页面' : '弹窗页面'));
+const ariaLabel = computed(() => (isPrelock.value ? '预提醒页面' : '弹窗页面'));
 
-/** 关闭页面：只关页面，不改提醒规则。 */
-function back(): void {
-  void store.dispatch('page-back');
+/** 收起当前页面：叉、知道了、点空白、Esc 与返回设置都走它。 */
+function dismiss(): void {
+  void session.dispatch('session_dismiss');
+}
+
+/** 返回设置中心：先收起整屏页，再打开设置窗口。 */
+function backToSettings(): void {
+  void session.dispatch('session_dismiss');
+  void shell.dispatch('window_open', { target: 'settings' });
 }
 
 let stopEscape: (() => void) | null = null;
 
 onMounted(() => {
   stopEscape = registerEscape(ESCAPE_PRIORITIES.pageScene, () => {
-    if (!open.value) return false;
-    back();
+    dismiss();
     return true;
   });
 });
@@ -51,15 +55,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <figure
-    class="page-scene"
-    id="page-scene"
-    :hidden="!open"
-    :aria-label="ariaLabel"
-    @click.self="back"
-  >
+  <figure class="page-scene" id="page-scene" :aria-label="ariaLabel" @click.self="dismiss">
     <div class="ps-top">
-      <button type="button" class="ps-back" data-act="page-back" aria-label="返回设置中心" @click="back">
+      <button type="button" class="ps-back" data-act="page-back" aria-label="返回设置中心" @click="backToSettings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M15 5l-7 7 7 7" />
         </svg>
@@ -67,7 +65,7 @@ onUnmounted(() => {
       </button>
       <span class="ps-tag" id="ps-tag">{{ tagText }}</span>
     </div>
-    <PopupPage v-if="open && card && variant === 'popup'" :card="card" @close="back" />
-    <PrelockPage v-else-if="open && card" :card="card" @close="back" />
+    <PrelockPage v-if="isPrelock" :card="card" />
+    <PopupPage v-else :card="card" />
   </figure>
 </template>

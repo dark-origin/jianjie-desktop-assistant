@@ -7,6 +7,7 @@
  */
 import { nextTick, ref, watch } from 'vue';
 
+import { useBackdropClose } from '../composables/useBackdropClose';
 import AppIcon from './AppIcon.vue';
 
 const props = defineProps<{
@@ -33,6 +34,9 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLDialogElement | null>(null);
 /** 标题输入框，打开时聚焦并全选。 */
 const titleRef = ref<HTMLTextAreaElement | null>(null);
+
+/** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, () => emit('close'));
 
 /** 打开时同步标题并聚焦；关闭时收起原生 dialog。 */
 async function syncOpen(open: boolean): Promise<void> {

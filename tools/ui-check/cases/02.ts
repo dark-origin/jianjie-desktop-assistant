@@ -31,6 +31,12 @@ function savedValue<T>(ctx: CaseContext, key: string): Promise<T> {
   return readState<T>(ctx, `mock.state.configSaved.${key}`);
 }
 
+/** 切到锁屏页签并等热量开关渲染。 */
+async function openCueSwitch(ctx: CaseContext): Promise<void> {
+  await ctx.click('#set-nav [data-tab="lock"]');
+  await ctx.waitFor('[data-key="cueStart"]');
+}
+
 export default [
   {
     name: '默认页签为常规且五个分区齐全',
@@ -52,46 +58,50 @@ export default [
   {
     name: '改开关后出现黄点且按钮可点',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
-      ctx.assert((await draftValue<boolean>(ctx, 'startTrayOnly')) === false, '草稿应已改为关闭');
+      ctx.assert((await draftValue<boolean>(ctx, 'cueStart')) === false, '草稿应已改为关闭');
       ctx.assert((await ctx.attr('[data-act="settings-save"]', 'disabled')) === null, '保存应可点');
     },
   },
   {
     name: '应用后黄点仍在且已生效值更新',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
       await ctx.click('[data-act="settings-apply"]');
       await ctx.wait(200);
       ctx.assert(await ctx.exists('#dirty'), '应用不该清掉未保存标记');
-      ctx.assert((await appliedValue<boolean>(ctx, 'startTrayOnly')) === false, '应用后已生效值应更新');
-      ctx.assert((await savedValue<boolean>(ctx, 'startTrayOnly')) === true, '应用不该改保存基线');
+      ctx.assert((await appliedValue<boolean>(ctx, 'cueStart')) === false, '应用后已生效值应更新');
+      ctx.assert((await savedValue<boolean>(ctx, 'cueStart')) === true, '应用不该改保存基线');
     },
   },
   {
     name: '取消回滚取值并清掉黄点',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
       await ctx.click('[data-act="settings-cancel"]');
       await ctx.wait(200);
       ctx.assert(!(await ctx.exists('#dirty')), '取消后不该再有未保存标记');
-      ctx.assert((await draftValue<boolean>(ctx, 'startTrayOnly')) === true, '取消后草稿应回到保存值');
-      ctx.assert((await appliedValue<boolean>(ctx, 'startTrayOnly')) === true, '取消后已生效值应回到保存值');
+      ctx.assert((await draftValue<boolean>(ctx, 'cueStart')) === true, '取消后草稿应回到保存值');
+      ctx.assert((await appliedValue<boolean>(ctx, 'cueStart')) === true, '取消后已生效值应回到保存值');
       ctx.assert((await ctx.attr('[data-act="settings-save"]', 'disabled')) !== null, '取消后保存应禁用');
     },
   },
   {
     name: '保存刷新基线并清掉黄点',
     async run(ctx: CaseContext): Promise<void> {
-      await ctx.click('[data-key="startTrayOnly"]');
+      await openCueSwitch(ctx);
+      await ctx.click('[data-key="cueStart"]');
       await ctx.waitFor('#dirty');
       await ctx.click('[data-act="settings-save"]');
       await ctx.wait(200);
       ctx.assert(!(await ctx.exists('#dirty')), '保存后不该再有未保存标记');
-      ctx.assert((await savedValue<boolean>(ctx, 'startTrayOnly')) === false, '保存应更新基线');
+      ctx.assert((await savedValue<boolean>(ctx, 'cueStart')) === false, '保存应更新基线');
       ctx.assert((await ctx.attr('[data-act="settings-apply"]', 'disabled')) !== null, '保存后应用应禁用');
     },
   },
@@ -159,6 +169,30 @@ export default [
       await ctx.wait(300);
       ctx.assert((await draftValue<number>(ctx, 'duration')) === 25, '示例配置应把休息时长改成 25 分钟');
       ctx.assert(await ctx.exists('#dirty'), '导入后应出现未保存标记');
+    },
+  },
+  {
+    name: '导航底部可打开计划看板',
+    async run(ctx: CaseContext): Promise<void> {
+      await ctx.waitFor('#set-nav [data-win="board"]');
+      await ctx.click('#set-nav [data-win="board"]');
+      await ctx.waitFor('#win-board', 3000);
+      ctx.assert(await ctx.exists('#win-board'), '点击计划看板入口后应显示看板窗口');
+      ctx.assert((await ctx.attr('#win-board', 'aria-label')) === '计划任务看板', '看板窗口无障碍名称不符');
+    },
+  },
+  {
+    name: '暂停时段随自动暂停开关显隐',
+    async run(ctx: CaseContext): Promise<void> {
+      await ctx.waitFor('[data-key="pauseWindow"]');
+      ctx.assert(!(await ctx.exists('[data-row="pause-window"]')), '开关关闭时不应显示暂停时段');
+      await ctx.click('[data-key="pauseWindow"]');
+      await ctx.waitFor('[data-row="pause-window"]', 3000);
+      ctx.assert(await ctx.exists('[data-row="pause-window"] [data-key="pauseFrom"]'), '开启后应可编辑暂停起始时间');
+      ctx.assert(await ctx.exists('[data-row="pause-window"] [data-key="pauseTo"]'), '开启后应可编辑暂停结束时间');
+      await ctx.click('[data-key="pauseWindow"]');
+      await ctx.wait(250);
+      ctx.assert(!(await ctx.exists('[data-row="pause-window"]')), '开关再次关闭后应隐藏暂停时段');
     },
   },
 ];

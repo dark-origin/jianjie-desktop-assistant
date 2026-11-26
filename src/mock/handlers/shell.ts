@@ -1,14 +1,14 @@
 /**
- * 应用外壳命令：窗口开关、任务栏菜单、托盘、暂停胶囊与退出重启。
+ * 应用外壳命令：联调台的窗口选择与设置页签。
  *
- * 视图文字、圆点与高亮全部复用 `scheduler.ts` 的 `buildShellView()`，本文件只改
- * `state.shell` 与退出态要收起的状态；任何状态文字都不在这里拼装。
+ * 真实多窗口下窗口开关由原生命令 `window_open` / `window_close` 负责，本文件只维护
+ * 联调台（`DevStage`）用到的 `state.shell`：当前显示哪一个主窗口、设置中心页签、
+ * 正在录入的热键项。视图一律现取自状态，不在本文件拼装文字。
  */
-import { callCommand } from '../../api/commands';
+import { EVENT_NAMES } from '../../api/events';
 import type { SettingsTab, ShellView, WindowName } from '../../api/types';
 import type { Ctx } from '../context';
-import { buildShellView, ensureNextFires, notifyFire, notifyShell, pauseFromUser, resumeFromUser } from '../scheduler';
-import { createInitialCorner, createInitialPage, createInitialPlayer } from '../seed';
+import { state } from '../state';
 
 /** 可打开的三个主窗口。 */
 const WINDOWS: readonly WindowName[] = ['settings', 'board', 'today'];
@@ -37,171 +37,52 @@ function isTab(value: unknown): value is SettingsTab {
 }
 
 /**
- * 打开一个主窗口并收起两个弹出菜单；退出态下忽略。
+ * 现取外壳视图。
  *
- * @param ctx 命令上下文
- * @param win 目标窗口
+ * @returns 当前窗口、当前页签与热键录入项
  */
-function openWindow(ctx: Ctx, win: WindowName): void {
-  if (ctx.state.shell.appQuit) {
-    return;
-  }
-  ctx.state.shell.win = win;
-  ctx.state.shell.trayMenuOpen = false;
-  ctx.state.shell.previewMenuOpen = false;
+function buildView(): ShellView {
+  return {
+    win: state.shell.win,
+    settingsTab: state.shell.settingsTab,
+    hotkeyRecording: state.shell.hotkeyRecording,
+  };
 }
 
 /**
- * 收起当前主窗口并提示已最小化到托盘，与原型 `closeWindow()` 一致。
+ * 广播外壳视图并把它交回调用方。
  *
  * @param ctx 命令上下文
+ * @returns 广播后的外壳视图
  */
-function closeWindow(ctx: Ctx): void {
-  if (ctx.state.shell.appQuit) {
-    return;
-  }
-  ctx.state.shell.win = null;
-  ctx.state.shell.trayMenuOpen = false;
-  ctx.state.shell.previewMenuOpen = false;
-  ctx.toast({ title: '已最小化到托盘', body: '左键点击托盘图标可再次打开设置中心。' });
-}
-
-/**
- * 进入退出态：收起三个窗口、角落卡、整屏页与播放器，只留退出卡片。
- *
- * @param ctx 命令上下文
- */
-function quitApp(ctx: Ctx): void {
-  const config = ctx.state.configApplied;
-  ctx.state.shell.appQuit = true;
-  ctx.state.shell.win = null;
-  ctx.state.shell.trayMenuOpen = false;
-  ctx.state.shell.previewMenuOpen = false;
-  ctx.state.corner = createInitialCorner(config.position, config.snooze);
-  ctx.state.page = createInitialPage();
-  ctx.state.player = createInitialPlayer(config.volume);
-  notifyFire();
+function publish(ctx: Ctx): ShellView {
+  const view = buildView();
+  ctx.emit(EVENT_NAMES.shellChanged, view);
+  return view;
 }
 
 /** 外壳命令处理表，键为命令表 `shell` 分组的命令 id。 */
 export default {
-  'shell.get': (): ShellView => buildShellView(),
+  'shell.get': (): ShellView => buildView(),
 
   'open-window': (args: Record<string, unknown>, ctx: Ctx): ShellView => {
     const win = args.win;
     if (!isWindow(win)) {
       ctx.fail('打开窗口需要合法的 win 参数');
     }
-    openWindow(ctx, win);
-    notifyShell();
-    return buildShellView();
+    state.shell.win = win;
+    return publish(ctx);
   },
 
   'close-window': (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    closeWindow(ctx);
-    notifyShell();
-    return buildShellView();
+    // 联调台语义：收起舞台上的窗口；真实隐藏由原生 `window_close` 处理。
+    state.shell.win = null;
+    return publish(ctx);
   },
 
   minimize: (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    closeWindow(ctx);
-    notifyShell();
-    return buildShellView();
-  },
-
-  'dock-preview': (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    if (ctx.state.shell.appQuit) {
-      return buildShellView();
-    }
-    const opening = !ctx.state.shell.previewMenuOpen;
-    ctx.state.shell.previewMenuOpen = opening;
-    if (opening) {
-      ctx.state.shell.trayMenuOpen = false;
-    }
-    notifyShell();
-    return buildShellView();
-  },
-
-  'tray-click': (args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    if (ctx.state.shell.appQuit) {
-      return buildShellView();
-    }
-    if (ctx.state.shell.trayMenuOpen) {
-      ctx.state.shell.trayMenuOpen = false;
-      notifyShell();
-      return buildShellView();
-    }
-    if (args.menu === true) {
-      ctx.state.shell.trayMenuOpen = true;
-      ctx.state.shell.previewMenuOpen = false;
-      notifyShell();
-      return buildShellView();
-    }
-    openWindow(ctx, 'settings');
-    notifyShell();
-    return buildShellView();
-  },
-
-  'tray-item': (args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    const item = args.item;
-    if (typeof item !== 'string') {
-      ctx.fail('托盘菜单项缺少 item 参数');
-    }
-    if (!['settings', 'board', 'today', 'lock', 'pause', 'quit'].includes(item)) {
-      ctx.fail(`未知托盘菜单项：${item}`);
-    }
-    ctx.state.shell.trayMenuOpen = false;
-    if (item === 'settings' || item === 'board' || item === 'today') {
-      openWindow(ctx, item);
-    }
-    if (item === 'lock') {
-      void callCommand('player-start', { preview: false });
-    }
-    if (item === 'pause') {
-      if (ctx.state.scheduler.pauseReason === null) {
-        pauseFromUser();
-      } else {
-        resumeFromUser();
-      }
-    }
-    if (item === 'quit') {
-      quitApp(ctx);
-      return buildShellView();
-    }
-    notifyShell();
-    return buildShellView();
-  },
-
-  'resume-reminders': (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    if (ctx.state.shell.appQuit) {
-      return buildShellView();
-    }
-    resumeFromUser();
-    notifyShell();
-    return buildShellView();
-  },
-
-  quit: (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    quitApp(ctx);
-    return buildShellView();
-  },
-
-  'restart-app': (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    ctx.state.shell.appQuit = false;
-    ctx.state.shell.win = 'settings';
-    ctx.state.shell.trayMenuOpen = false;
-    ctx.state.shell.previewMenuOpen = false;
-    ensureNextFires();
-    ctx.toast({ title: '简颉已启动', body: '托盘图标与提醒引擎恢复运行。' });
-    notifyShell();
-    return buildShellView();
-  },
-
-  'clock-tick': (_args: Record<string, unknown>, ctx: Ctx): ShellView => {
-    const now = new Date();
-    ctx.state.shell.clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    notifyShell();
-    return buildShellView();
+    state.shell.win = null;
+    return publish(ctx);
   },
 
   'settings-tab': (args: Record<string, unknown>, ctx: Ctx): ShellView => {
@@ -209,8 +90,7 @@ export default {
     if (!isTab(tab)) {
       ctx.fail('设置页签需要合法的 tab 参数');
     }
-    ctx.state.shell.settingsTab = tab;
-    notifyShell();
-    return buildShellView();
+    state.shell.settingsTab = tab;
+    return publish(ctx);
   },
 };

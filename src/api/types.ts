@@ -30,6 +30,9 @@ export type Lang = 'zh-CN' | 'ja-JP' | 'en-US';
 /** 健康锁屏的退出方式，决定底部退出提示文案。 */
 export type ExitMethod = 'button' | 'esc' | 'click' | 'doubleClick' | 'hotkey';
 
+/** 锁屏窗口上报的退出手势；是否真正退出由后端按退出方式判定。 */
+export type ExitReason = 'button' | 'esc' | 'click' | 'double-click' | 'hotkey';
+
 /** 可录入的四组热键在设置对象中的键名。 */
 export type HotkeyKey = 'lockHotkey' | 'pauseHotkey' | 'boardHotkey' | 'taskHotkey';
 
@@ -366,8 +369,6 @@ export interface BoardView {
   lines: 1 | 2 | 3;
   /** 分组宽度，全组共用，240–600。 */
   laneWidth: number;
-  /** 是否已最大化窗口。 */
-  maxed: boolean;
   /** 全部已完成任务数。 */
   done: number;
   /** 全部任务数。 */
@@ -454,50 +455,292 @@ export interface PlayerView {
   videoElapsed: number;
   /** 当前视频是否有真实文件。 */
   videoHasFile: boolean;
+  /** 退出方式，供锁屏窗口判断点击与热键。 */
+  exitMethod: ExitMethod;
+  /** 休息开始提示音开关。 */
+  cueStart: boolean;
+  /** 休息结束提示音开关。 */
+  cueEnd: boolean;
+  /** 提示音音量，0–100。 */
+  cueVolume: number;
 }
 
-/** 弹窗页与预提醒页上的卡片数据。 */
-export interface PageCardView {
+/** 角落卡与整屏页共用的一张卡片数据，字段与 Rust 的 `ReminderCardView` 一致。 */
+export interface ReminderCardView {
   /** 提醒类型。 */
   kind: ReminderKind;
-  /** 卡片标题。 */
-  title: string;
-  /** 卡片上方的一行分类说明：弹窗页是节奏文案，预提醒页是「锁屏预提醒」。 */
-  kicker: string;
-  /** 卡片正文前置段落，预提醒页保留未替换的 `{remaining}` 供倒计时同步。 */
-  preBody: string;
-  /** 卡片正文，已替换 `{remaining}`。 */
-  body: string;
-  /** 卡片封面图地址。 */
+  /** 来源提醒 id。 */
+  reminderId: Id;
+  /** 提醒名称，压在封面图左上角。 */
+  flag: string;
+  /** 封面图地址。 */
   img: string;
   /** 封面图替代文本。 */
   alt: string;
+  /** 卡片标题。 */
+  title: string;
+  /** 卡片正文，已替换 `{remaining}`。 */
+  text: string;
+  /** 正文上方的分类说明：弹窗卡是节奏文案，预提醒卡是「锁屏预提醒」。 */
+  kicker: string;
   /** 落点位置。 */
   position: PopupPosition;
-  /** 位置显示名。 */
-  positionLabel: string;
-  /** 自动收起倒计时秒数。 */
+  /** 倒计时秒数，由后端每秒下发。 */
   countdownSec: number;
-  /** 停留秒数，0 表示不自动收起。 */
-  holdSec: number;
   /** 稍后选项，分钟。 */
   snooze: number[];
-  /** 来源提醒 id。 */
-  reminderId: Id;
+  /** 视频缩略条数据。 */
+  videos: LibraryItem[];
+  /** 保留占位符的正文，预提醒页按倒计时实时替换。 */
+  preBody: string;
+  /** 落点显示名。 */
+  positionLabel: string;
+  /** 停留秒数，0 表示不自动收起。 */
+  holdSec: number;
   /** 标题字符数。 */
   titleCount: number;
 }
 
-/** 整屏提醒页的视图状态。 */
-export interface PageSceneView {
-  /** 是否打开。 */
-  open: boolean;
-  /** 页面形态：弹窗页或预提醒页。 */
-  variant: 'popup' | 'prelock';
-  /** 卡片数据，关闭时为 `null`。 */
-  card: PageCardView | null;
-  /** 视频弹窗状态，与提醒页同属展示域，关闭时为 `open=false`。 */
-  video: VideoModalView;
+/** 角落卡视图：与卡片同形，保留旧名字供既有组件使用。 */
+export type CornerCardView = ReminderCardView;
+
+/** 整屏页卡片视图：与卡片同形，保留旧名字供既有组件使用。 */
+export type PageCardView = ReminderCardView;
+
+/** 会话形态。 */
+export type SessionKind = 'none' | 'prelock' | 'popup' | 'lock';
+
+/** 卡片类会话的显示形态。 */
+export type SessionForm = 'corner' | 'fullscreen';
+
+/** 健康锁屏的会话数据，字段与 Rust 的 `LockSessionView` 一致。 */
+export interface LockSessionView {
+  /** 是否预览。 */
+  preview: boolean;
+  /** 内容模式。 */
+  mode: 'video' | 'image';
+  /** 顶部小标题。 */
+  kicker: string;
+  /** 顶部时间文案。 */
+  when: string;
+  /** 主标题。 */
+  title: string;
+  /** 正文。 */
+  body: string;
+  /** 封面图地址。 */
+  img: string;
+  /** 背景图地址。 */
+  bg: string;
+  /** 背景替代文本。 */
+  alt: string;
+  /** 媒体标题。 */
+  mediaTitle: string;
+  /** 本次休息总时长，秒。 */
+  durationSec: number;
+  /** 已休息时长，秒。 */
+  elapsedSec: number;
+  /** 计时是否运行。 */
+  playing: boolean;
+  /** 是否已进入完成层。 */
+  complete: boolean;
+  /** 完成层标题。 */
+  completeTitle: string;
+  /** 完成层正文。 */
+  completeText: string;
+  /** 完成层自动关闭剩余秒数。 */
+  autoCloseLeft: number;
+  /** 底部退出提示。 */
+  exitHint: string;
+  /** 退出按钮文字。 */
+  exitButtonText: string;
+  /** 可选视频。 */
+  videos: LibraryItem[];
+  /** 视频总时长，秒。 */
+  videoDuration: number;
+  /** 当前视频是否有真实文件。 */
+  videoHasFile: boolean;
+  /** 是否舞台全屏。 */
+  stageFullscreen: boolean;
+  /** 退出方式，供锁屏窗口判断点击与热键。 */
+  exitMethod: ExitMethod;
+  /** 休息开始提示音开关。 */
+  cueStart: boolean;
+  /** 休息结束提示音开关。 */
+  cueEnd: boolean;
+  /** 音量，0–100。 */
+  volume: number;
+  /** 提示音音量，0–100。 */
+  cueVolume: number;
+}
+
+/** 当前会话视图。 */
+export interface SessionView {
+  /** 会话形态。 */
+  kind: SessionKind;
+  /** 卡片显示形态。 */
+  form: SessionForm;
+  /** 是否预览。 */
+  preview: boolean;
+  /** 卡片数据，非卡片会话为 `null`。 */
+  card: ReminderCardView | null;
+  /** 锁屏数据，非锁屏会话为 `null`。 */
+  lock: LockSessionView | null;
+  /** 提醒是否暂停中。 */
+  paused: boolean;
+}
+
+/** 调度视图：暂停状态、状态文字与下次触发表。 */
+export interface SchedulerView {
+  /** 是否处于暂停中。 */
+  paused: boolean;
+  /** 暂停来源。 */
+  pauseSource: PauseSource | null;
+  /** 设置页的状态文字。 */
+  pauseStatusText: string;
+  /** 托盘菜单项的状态文字。 */
+  menuPauseText: string;
+  /** 每个提醒的下次触发时间戳。 */
+  nextFireAt: Record<Id, number>;
+}
+
+/** 打开会话的请求。 */
+export interface PreviewRequest {
+  /** 要打开的会话形态。 */
+  kind: SessionKind;
+  /** 卡片显示形态，省略时整屏。 */
+  form?: SessionForm;
+  /** 直接给一条提醒（提醒管理里的预览用）。 */
+  reminder?: Reminder;
+  /** 按 id 取提醒。 */
+  reminderId?: Id;
+  /** 内容库条目 id，用于试播。 */
+  itemId?: Id;
+}
+
+/** 六个共享域：由设置中心、看板、今日任务、锁屏四个窗口共同写入。 */
+export interface SharedData {
+  /** 上次保存的设置。 */
+  configSaved: AppConfig;
+  /** 已生效的设置。 */
+  configApplied: AppConfig;
+  /** 上次保存的提醒。 */
+  remindersSaved: Reminder[];
+  /** 内容库。 */
+  library: { items: LibraryItem[]; defaultVideoId: Id | null };
+  /** 模板列表，后端原样透传。 */
+  templates: unknown;
+  /** 看板，只含 `lanes`、`lines`、`laneWidth`。 */
+  board: { lanes: unknown[]; lines: 1 | 2 | 3; laneWidth: number };
+  /** 今日清单，只含 `items`。 */
+  today: { items: unknown[] };
+}
+
+/** 共享数据快照。 */
+export interface Snapshot {
+  /** 版本号，每次提交加一；未初始化时为 0。 */
+  revision: number;
+  /** 是否已经写入过基准数据。 */
+  initialized: boolean;
+  /** 数据本体；未初始化时为 `null`。 */
+  data: SharedData | null;
+}
+
+/** 共享数据变更事件载荷。 */
+export interface DataChangedPayload extends Snapshot {
+  /** 来源窗口标识，空串表示来自后端。 */
+  source: string;
+}
+
+/** 提示条入队参数。 */
+export interface ToastConfig {
+  /** 语义色，省略为成功。 */
+  kind?: ToastKind;
+  /** 标题。 */
+  title: string;
+  /** 正文。 */
+  body?: string;
+  /** 是否延长显示。 */
+  sticky?: boolean;
+  /** 按钮文案。 */
+  actionLabel?: string | null;
+  /** 按钮要执行的命令。 */
+  actionAct?: string | null;
+  /** 命令入参。 */
+  actionArgs?: Record<string, unknown>;
+}
+
+/** 窗口几何与状态，供真机用例断言。 */
+export interface WindowState {
+  /** 是否可见。 */
+  visible: boolean;
+  /** 是否聚焦。 */
+  focused: boolean;
+  /** 是否最大化。 */
+  maximized: boolean;
+  /** 左上角坐标。 */
+  position: [number, number];
+  /** 宽高。 */
+  size: [number, number];
+}
+
+/** 托盘对外状态。 */
+export interface TrayState {
+  /** 圆点状态。 */
+  dotState: TrayDotState;
+  /** 菜单项文字。 */
+  pauseText: string;
+  /** 图标风格。 */
+  trayStyle: TrayStyle;
+  /** 托盘图标是否已经建立。 */
+  present: boolean;
+}
+
+/** 单条提示条。 */
+export interface ToastItem {
+  /** 提示条 id。 */
+  id: string;
+  /** 语义色。 */
+  kind: ToastKind;
+  /** 标题。 */
+  title: string;
+  /** 正文。 */
+  body: string;
+  /** 是否常驻（延长显示时间）。 */
+  sticky: boolean;
+  /** 操作按钮文案，无操作时为 `null`。 */
+  actionLabel: string | null;
+  /** 操作按钮要执行的命令 id；`null` 表示按钮只关闭提示条。 */
+  actionAct?: string | null;
+  /** 操作命令的入参。 */
+  actionArgs?: Record<string, unknown>;
+}
+
+/** 应用外壳视图：只剩窗口标识、设置页签与热键录入项。 */
+export interface ShellView {
+  /** 当前打开的主窗口，联调台用来决定显示哪一个；真实多窗口下只用于联调。 */
+  win: WindowName | null;
+  /** 设置中心当前页签。 */
+  settingsTab: SettingsTab;
+  /** 正在录入的热键项，未录入时为 `null`。 */
+  hotkeyRecording: HotkeyKey | null;
+}
+
+/** 设置中心视图：设置取值、脏标记与只读信息。 */
+export interface SettingsView {
+  /** 当前草稿设置。 */
+  config: AppConfig;
+  /** 是否存在未保存改动。 */
+  dirty: boolean;
+  /** 暂停状态文字。 */
+  pauseStatusText: string;
+  /** 内容库文件夹路径。 */
+  libraryDir: string;
+  /** 版本号文案。 */
+  version: string;
+  /** 数据页导出弹窗里的配置 JSON，`cfg-export` 生成；其余时刻为空串。 */
+  exportText: string;
+  /** 已生效的配色模式，用于换主题（与草稿分开，避免未保存的改动提前生效）。 */
+  appliedThemeMode: ThemeMode;
 }
 
 /**
@@ -532,110 +775,5 @@ export interface VideoModalView {
   maxed: boolean;
 }
 
-/** 角落提醒卡的视图状态。 */
-export interface CornerCardView {
-  /** 是否打开。 */
-  open: boolean;
-  /** 来源提醒 id。 */
-  reminderId: Id;
-  /** 提醒类型，决定卡片形态。 */
-  kind: ReminderKind;
-  /** 提醒名称，压在封面图左上角。 */
-  flag: string;
-  /** 封面图地址。 */
-  img: string;
-  /** 封面图替代文本。 */
-  alt: string;
-  /** 卡片标题。 */
-  title: string;
-  /** 卡片正文。 */
-  text: string;
-  /** 正文上方的分类说明：弹窗卡是节奏文案，预提醒卡是「锁屏预提醒」。 */
-  kicker: string;
-  /** 落点位置。 */
-  position: PopupPosition;
-  /** 倒计时秒数。 */
-  countdownSec: number;
-  /** 稍后选项，分钟。 */
-  snooze: number[];
-  /** 视频缩略条数据。 */
-  videos: LibraryItem[];
-}
-
-/** 单条提示条。 */
-export interface ToastItem {
-  /** 提示条 id。 */
-  id: string;
-  /** 语义色。 */
-  kind: ToastKind;
-  /** 标题。 */
-  title: string;
-  /** 正文。 */
-  body: string;
-  /** 是否常驻（延长显示时间）。 */
-  sticky: boolean;
-  /** 操作按钮文案，无操作时为 `null`。 */
-  actionLabel: string | null;
-  /** 操作按钮要执行的命令 id；`null` 表示按钮只关闭提示条。 */
-  actionAct?: string | null;
-  /** 操作命令的入参。 */
-  actionArgs?: Record<string, unknown>;
-}
-
-/** 应用外壳视图：任务栏、窗口、菜单、托盘与提示条共用的状态。 */
-export interface ShellView {
-  /** 当前打开的主窗口，全部收起时为 `null`。 */
-  win: WindowName | null;
-  /** 是否处于退出态（只显示退出卡片）。 */
-  appQuit: boolean;
-  /** 设置是否有未保存改动。 */
-  dirty: boolean;
-  /** 当前生效配色。 */
-  theme: 'light' | 'dark';
-  /** 提醒是否暂停。 */
-  paused: boolean;
-  /** 暂停来源。 */
-  pauseReason: PauseSource | null;
-  /** 设置页的暂停状态文字。 */
-  pauseStatusText: string;
-  /** 任务栏暂停胶囊文案。 */
-  pillText: string;
-  /** 托盘菜单暂停项右侧文字。 */
-  menuPauseText: string;
-  /** 暂停至时间，`HH:MM`，无则 `null`。 */
-  pausedUntil: string | null;
-  /** 托盘圆点状态。 */
-  dotState: TrayDotState;
-  /** 托盘菜单是否展开。 */
-  trayMenuOpen: boolean;
-  /** 页面预览菜单是否展开。 */
-  previewMenuOpen: boolean;
-  /** 设置中心当前页签。 */
-  settingsTab: SettingsTab;
-  /** 生效的弹窗落点位置。 */
-  position: PopupPosition;
-  /** 当前显示的提示条。 */
-  toasts: ToastItem[];
-  /** 正在录入的热键项，未录入时为 `null`。 */
-  hotkeyRecording: HotkeyKey | null;
-  /** 任务栏时钟文案。 */
-  clock: string;
-  /** 看板是否最大化。 */
-  boardMaxed: boolean;
-}
-
-/** 设置中心视图：设置取值、脏标记与只读信息。 */
-export interface SettingsView {
-  /** 当前草稿设置。 */
-  config: AppConfig;
-  /** 是否存在未保存改动。 */
-  dirty: boolean;
-  /** 暂停状态文字。 */
-  pauseStatusText: string;
-  /** 内容库文件夹路径。 */
-  libraryDir: string;
-  /** 版本号文案。 */
-  version: string;
-  /** 数据页导出弹窗里的配置 JSON，`cfg-export` 生成；其余时刻为空串。 */
-  exportText: string;
-}
+/** 角落提醒卡的视图状态：与卡片同形。 */
+export type CornerCardViewLegacy = ReminderCardView;

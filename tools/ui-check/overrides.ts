@@ -49,7 +49,7 @@ export const JS_OVERRIDES: Record<string, readonly JsOverride[]> = {
   // 07 的提示条：参数原样交给 Mock 的提示条接口。
   '07/toasts': [
     {
-      code: 'window.__jjMock.toast({ title: "喝口水吧", body: "已经专注 45 分钟，起身接杯水。", kind: "warn", icon: "bell", action: { label: "知道了", act: "toast-dismiss" } });',
+      code: 'window.__jjMock.toast({ title: "喝口水吧", body: "已经专注 45 分钟，起身接杯水。", kind: "warn", icon: "bell", action: { label: "知道了", act: "toast_dismiss" } });',
       reason: '原型直接调用 toast，Vue 版调用同一份参数的 Mock 提示条接口',
     },
     {

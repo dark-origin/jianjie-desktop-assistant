@@ -1,8 +1,8 @@
 /**
- * 前端订阅 Rust 事件的唯一出口。
+ * 前端订阅事件的唯一出口。
  *
  * 约定：`listen(` 只允许出现在本文件。store 一律经 `onEvent()` 订阅；
- * Mock 阶段由 `installMock()` 把事件源换成进程内分发器。
+ * 浏览器环境由 `src/mock/index.ts` 把事件源换成「本地分发器 + 原生事件」的合并。
  */
 
 import { listen } from '@tauri-apps/api/event';
@@ -10,7 +10,7 @@ import { listen } from '@tauri-apps/api/event';
 /** 取消订阅函数，调用后不再收到该事件。 */
 export type Unsubscribe = () => void;
 
-/** 事件名常量：取值与 Mock 分发器、后续 Rust 侧常量保持一致。 */
+/** 事件名常量：取值与 Rust 的 `app/events.rs`、Mock 分发器逐字一致。 */
 export const EVENT_NAMES = {
   shellChanged: 'shell://changed',
   settingsChanged: 'settings://changed',
@@ -19,10 +19,13 @@ export const EVENT_NAMES = {
   libraryChanged: 'library://changed',
   taskTreeChanged: 'task-tree://changed',
   todayChanged: 'today://changed',
-  schedulerTick: 'scheduler://tick',
   playerChanged: 'player://changed',
-  pageChanged: 'page://changed',
-  toastPush: 'toast://push',
+  toastChanged: 'toast://changed',
+  videoModalChanged: 'video://changed',
+  dataChanged: 'data://changed',
+  sessionChanged: 'session://changed',
+  schedulerChanged: 'scheduler://changed',
+  windowMaximized: 'window://maximized',
 } as const;
 
 /** 事件名取值类型。 */
@@ -70,4 +73,17 @@ export function resetEventSource(): void {
  */
 export async function onEvent<T>(name: string, cb: (payload: T) => void): Promise<Unsubscribe> {
   return source(name, (payload) => cb(payload as T));
+}
+
+/**
+ * 直接订阅 Tauri 事件，不经过可替换的事件源。
+ *
+ * 只在 Tauri 环境下调用；浏览器里 `listen` 会直接失败，调用方需要自行判断环境。
+ *
+ * @param name 事件名。
+ * @param cb 载荷处理函数。
+ * @returns 取消订阅函数。
+ */
+export async function onTauriEvent<T>(name: string, cb: (payload: T) => void): Promise<Unsubscribe> {
+  return listen<T>(name, (event) => cb(event.payload));
 }

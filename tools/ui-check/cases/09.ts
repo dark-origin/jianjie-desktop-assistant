@@ -227,6 +227,37 @@ const board: Case[] = [
       await ctx.assert(text.includes('- [ ] 完成看板拖拽交互'), '包含未完成任务行');
     },
   },
+  {
+    name: '拖动分组支持行内换序、跨行插入且不替换',
+    async run(ctx) {
+      await openBoard(ctx);
+      const order = () => ctx.page.eval<string>(
+        "[...document.querySelectorAll('#lanes article.lane')].map((el) => el.dataset.lane).join(',')",
+      );
+      const laneMove = (id: string, row: number, index: number) => ctx.page.eval(`(async () => {
+        const entry = performance.getEntriesByType('resource')
+          .map((item) => item.name)
+          .find((name) => name.includes('/src/api/commands.ts'));
+        const module = await import(entry ?? '/src/api/commands.ts');
+        await module.callCommand('lane-move', { id: ${JSON.stringify(id)}, row: ${row}, index: ${index} });
+        return true;
+      })()`);
+      const before = await ctx.count('#lanes article.lane');
+      await laneMove('l1', 0, 1);
+      await ctx.wait(200);
+      ctx.assert((await order()).startsWith('l2,l1'), '同行右移后应为 l2,l1');
+      await laneMove('l1', 1, 0);
+      await ctx.wait(200);
+      const after = await order();
+      ctx.assert(after.endsWith('l1') === false, '跨行移动后 l1 不应留在末尾');
+      ctx.assert((await ctx.attr('[data-lane="l1"]', 'data-lane')) === 'l1', '分组仍在看板上');
+      ctx.assert(
+        (await ctx.page.eval<string>("document.querySelector('[data-lane=\\\"l1\\\"]').style.gridRow")) === '2',
+        'l1 应落在第 2 行',
+      );
+      ctx.assert((await ctx.count('#lanes article.lane')) === before, '拖动不应替换或丢失任何分组');
+    },
+  },
 ];
 
 export default board;

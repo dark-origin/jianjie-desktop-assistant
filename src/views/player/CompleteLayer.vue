@@ -7,15 +7,17 @@
 import { computed } from 'vue';
 
 import { usePlayerStore } from '../../stores/usePlayerStore';
+import { useSessionStore } from '../../stores/useSessionStore';
 
 const store = usePlayerStore();
+const session = useSessionStore();
 
 /** 播放器视图。 */
 const view = computed(() => store.state);
 
 /** 关闭锁屏，回到工作现场。 */
 function back(): void {
-  void store.dispatch('player-exit');
+  void session.dispatch('session_lock_exit');
 }
 </script>
 

@@ -2,24 +2,24 @@
 /**
  * 角落提醒卡：锁屏预提醒与弹窗提醒两种形态共用一张卡。
  *
- * 顶条是简颉标志、类型、时钟与关闭叉；中间是封面与视频缩略条（仅弹窗卡）；
+ * 顶条是简颉标志、类型与关闭叉；中间是封面与视频缩略条（仅弹窗卡）；
  * 文字区依次是分类说明、标题、正文；锁屏卡另有大倒计时、稍后选项与两个按钮。
- * 倒计时、文案、可选项全部读 Mock 产出的角落卡视图，本组件只做显示与转发动作。
+ * 倒计时、文案、可选项全部读会话视图下发的卡片数据，本组件只做显示与转发动作。
  */
 import { computed } from 'vue';
 
-import type { CornerCardView } from '../../api/types';
-import { useClock } from '../../composables/useClock';
-import { useSchedulerStore } from '../../stores/useSchedulerStore';
+import type { ReminderCardView } from '../../api/types';
+import { useSessionStore } from '../../stores/useSessionStore';
+import { useVideoModalStore } from '../../stores/useVideoModalStore';
 import AppIcon from '../../components/AppIcon.vue';
 
 const props = defineProps<{
-  /** 角落卡视图。 */
-  corner: CornerCardView;
+  /** 卡片数据。 */
+  corner: ReminderCardView;
 }>();
 
-const store = useSchedulerStore();
-const clock = useClock();
+const session = useSessionStore();
+const videoModal = useVideoModalStore();
 
 /** 是否为弹窗提醒卡。 */
 const isPopup = computed(() => props.corner.kind === 'popup');
@@ -39,14 +39,23 @@ const holdText = computed(() =>
 /** 弹窗卡上的视频缩略条。 */
 const videos = computed(() => (isPopup.value ? props.corner.videos : []));
 
-/** 转发一个命令，入参固定带上来历提醒 id。 */
+/**
+ * 转发一条会话命令；状态只由会话事件更新。
+ *
+ * @param name 会话命令 id。
+ * @param extra 追加的命令入参。
+ */
 function act(name: string, extra: Record<string, unknown> = {}): void {
-  void store.dispatch(name, { reminderId: props.corner.reminderId, ...extra });
+  void session.dispatch(name, extra);
 }
 
-/** 点缩略条：打开视频弹窗。 */
+/**
+ * 点缩略条：打开视频弹窗。
+ *
+ * @param id 内容库条目 id。
+ */
 function openVideo(id: string): void {
-  void store.dispatch('video-open', { id });
+  void videoModal.dispatch('video-open', { id });
 }
 </script>
 
@@ -61,8 +70,7 @@ function openVideo(id: string): void {
       <strong class="pa-app">简颉</strong>
       <span class="pa-kind">{{ kindText }}</span>
       <div class="grow" />
-      <span class="pa-clock">{{ clock }}</span>
-      <button type="button" class="icon-btn pa-close" data-act="pa-close" aria-label="关闭" title="关闭" @click="act('pa-close')">
+      <button type="button" class="icon-btn pa-close" data-act="pa-close" aria-label="关闭" title="关闭" @click="act('session_dismiss')">
         <AppIcon name="close" :size="12" />
       </button>
     </div>
@@ -105,7 +113,7 @@ function openVideo(id: string): void {
           class="pa-chip"
           data-act="pa-snooze"
           :data-min="minutes"
-          @click="act('pa-snooze', { minutes })"
+          @click="act('session_snooze', { minutes })"
         >
           {{ minutes }} 分钟
         </button>
@@ -114,11 +122,11 @@ function openVideo(id: string): void {
     <div class="pa-actions">
       <template v-if="isPopup">
         <span class="pa-hold" id="pa-hold">{{ holdText }}</span>
-        <button type="button" class="btn btn-primary btn-sm" data-act="pa-close" @click="act('pa-close')">知道了</button>
+        <button type="button" class="btn btn-primary btn-sm" data-act="pa-close" @click="act('session_dismiss')">知道了</button>
       </template>
       <template v-else>
-        <button type="button" class="btn btn-ghost btn-sm" data-act="pa-cancel" @click="act('pa-cancel')">取消锁屏</button>
-        <button type="button" class="btn btn-primary btn-sm" data-act="pa-lock" @click="act('pa-lock')">现在锁屏</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="pa-cancel" @click="act('session_cancel_lock')">取消锁屏</button>
+        <button type="button" class="btn btn-primary btn-sm" data-act="pa-lock" @click="act('session_lock_now')">现在锁屏</button>
       </template>
     </div>
   </div>

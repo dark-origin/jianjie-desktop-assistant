@@ -9,6 +9,7 @@ import { ref, watch } from 'vue';
 
 import { LANE_COLORS } from '../../api/contract';
 import AppIcon from '../../components/AppIcon.vue';
+import { useBackdropClose } from '../../composables/useBackdropClose';
 import type { GroupRow } from './dialogTypes';
 
 const props = defineProps<{
@@ -39,6 +40,9 @@ const emit = defineEmits<{
 
 /** 原生 dialog 元素。 */
 const dialogRef = ref<HTMLDialogElement | null>(null);
+
+/** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, () => emit('close'));
 
 watch(
   () => props.open,

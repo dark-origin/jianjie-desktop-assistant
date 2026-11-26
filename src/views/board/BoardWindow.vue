@@ -7,7 +7,7 @@
  * DOM 结构与原型一致：`#lanes`、`article.lane[data-lane]`、`[data-act="board-lines"]` 等
  * 钩子供截图回归与界面用例使用。
  */
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
 import AppIcon from '../../components/AppIcon.vue';
 import WinFrame from '../../components/WinFrame.vue';
@@ -65,15 +65,187 @@ const exportText = ref('');
 const dragging = ref('');
 
 /**
- * 发命令并取回带附加字段的视图。
+ * 当前落点提示。
  *
- * @param name 命令 id。
- * @param args 命令入参。
- * @returns 命令原始返回值。
+ * `row` 是目标行号，`index` 是该行「去掉被拖分组之后」的插入下标，
+ * `laneId` 负责高亮插入位置，`side` 为竖线贴在目标分组的哪一侧。
  */
+interface DropHint {
+  /** 目标行号，0 到 `lines - 1`。 */
+  row: number;
+  /** 目标行去掉自身后的插入下标。 */
+  index: number;
+  /** 高亮哪个分组；行尾落点取该行最后一个分组。 */
+  laneId: string;
+  /** 竖线贴在该分组的左侧还是右侧。 */
+  side: 'before' | 'after';
+  /** 是否为行尾空白区域的落点。 */
+  tail: boolean;
+}
+
+const dropHint = ref<DropHint | null>(null);
+
+/** 目标行里除被拖分组以外的分组，顺序即行内顺序。 */
+function rowPeers(row: number): LaneState[] {
+  return lanes.value.filter((lane) => lane.row === row && lane.id !== dragging.value);
+}
+
+/** 清掉拖动与落点提示，并解绑取消拖动的键盘监听。 */
+function cancelDrag(): void {
+  dragging.value = '';
+  dropHint.value = null;
+  window.removeEventListener('keydown', onDragKey);
+}
+
+/** 拖动中按 Esc 取消：清状态并放弃本次移动。 */
+function onDragKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') cancelDrag();
+}
+
+/** 记录被拖动的分组。 */
+function startDrag(id: string): void {
+  dragging.value = id;
+  dropHint.value = null;
+  window.addEventListener('keydown', onDragKey);
+}
+
+/** 指针落在某个分组的左/右半区：插到它之前/之后。 */
+function hoverLane(payload: { id: string; side: 'before' | 'after' }): void {
+  if (!dragging.value) return;
+  if (payload.id === dragging.value) {
+    // 停在被拖分组自己身上时不提示落点，避免误以为自己能插到自己旁边。
+    dropHint.value = null;
+    return;
+  }
+  const target = lanes.value.find((lane) => lane.id === payload.id);
+  if (!target) return;
+  const peers = rowPeers(target.row);
+  const base = peers.findIndex((lane) => lane.id === target.id);
+  if (base < 0) return;
+  dropHint.value = {
+    row: target.row,
+    index: payload.side === 'before' ? base : base + 1,
+    laneId: target.id,
+    side: payload.side,
+    tail: false,
+  };
+}
+
+/** 按落点纵坐标找最近的已存在分组行；没有分组时返回 `null`。 */
+function nearestRow(clientY: number): number | null {
+  const nodes = Array.from(document.querySelectorAll<HTMLElement>('#lanes .lane'));
+  let row: number | null = null;
+  let best = Number.POSITIVE_INFINITY;
+  for (const node of nodes) {
+    const lane = lanes.value.find((item) => item.id === node.dataset.lane);
+    if (!lane) continue;
+    const rect = node.getBoundingClientRect();
+    const distance = Math.abs(clientY - (rect.top + rect.height / 2));
+    if (distance < best) {
+      best = distance;
+      row = lane.row;
+    }
+  }
+  return row;
+}
+
+/** 指针在分组网格空白处：落到最近分组的左/右半区；超出最右分组时即行尾追加。 */
+function hoverBlank(clientX: number, clientY: number): void {
+  if (!dragging.value) return;
+  const row = nearestRow(clientY);
+  if (row === null) return;
+  const ids = new Set(lanes.value.filter((lane) => lane.row === row).map((lane) => lane.id));
+  const nodes = Array.from(document.querySelectorAll<HTMLElement>('#lanes .lane'));
+  let bestId = '';
+  let best = Number.POSITIVE_INFINITY;
+  let bestSide: 'before' | 'after' = 'before';
+  for (const node of nodes) {
+    const id = node.dataset.lane ?? '';
+    if (!ids.has(id)) continue;
+    const rect = node.getBoundingClientRect();
+    const center = rect.left + rect.width / 2;
+    const distance = Math.abs(clientX - center);
+    if (distance < best) {
+      best = distance;
+      bestId = id;
+      bestSide = clientX < center ? 'before' : 'after';
+    }
+  }
+  if (!bestId || bestId === dragging.value) {
+    // 落点只碰到自己：按行尾处理，避免提示停在自己身上。
+    const peers = rowPeers(row);
+    const last = peers[peers.length - 1];
+    if (!last) return;
+    dropHint.value = { row, index: peers.length, laneId: last.id, side: 'after', tail: true };
+    return;
+  }
+  const peers = rowPeers(row);
+  const base = peers.findIndex((lane) => lane.id === bestId);
+  if (base < 0) return;
+  dropHint.value = {
+    row,
+    index: bestSide === 'before' ? base : base + 1,
+    laneId: bestId,
+    side: bestSide,
+    tail: bestSide === 'after' && base === peers.length - 1,
+  };
+}
+
+/** 指针在分组网格空白处移动：更新插入落点。 */
+function onLanesDragOver(event: DragEvent): void {
+  if ((event.target as HTMLElement | null)?.closest('.lane')) return;
+  event.preventDefault();
+  hoverBlank(event.clientX, event.clientY);
+}
+
+/** 指针离开分组网格：清掉落点提示，拖动本身继续。 */
+function onLanesDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget as Node | null;
+  if (next && (event.currentTarget as HTMLElement).contains(next)) return;
+  dropHint.value = null;
+}
+
+/** 在分组网格空白处释放：按当前落点提交。 */
+function onLanesDrop(event: DragEvent): void {
+  if ((event.target as HTMLElement | null)?.closest('.lane')) return;
+  event.preventDefault();
+  hoverBlank(event.clientX, event.clientY);
+  void commitDrop();
+}
+
+/** 提交一次移动：同位置落点直接跳过，其余交给 `lane-move`。 */
+async function commitDrop(): Promise<void> {
+  const id = dragging.value;
+  const hint = dropHint.value;
+  cancelDrag();
+  if (!id || !hint) return;
+  const lane = lanes.value.find((item) => item.id === id);
+  if (!lane) return;
+  if (lane.row === hint.row) {
+    const current = lanes.value.filter((item) => item.row === hint.row).findIndex((item) => item.id === id);
+    if (current === hint.index) return;
+  }
+  await run('lane-move', { id, row: hint.row, index: hint.index });
+}
+
+/** 某分组当前的插入指示方向；没有提示时为空字符串。 */
+function dropSideOf(laneId: string): 'before' | 'after' | '' {
+  const hint = dropHint.value;
+  if (!hint || hint.laneId !== laneId) return '';
+  return hint.side;
+}
+
+/** 插入竖线是否落在该分组的行尾空白处。 */
+function isDropTail(laneId: string): boolean {
+  return dropHint.value?.laneId === laneId && dropHint.value.tail;
+}
+
+/** 发命令并取回带附加字段的视图。 */
 async function run<T = BoardState>(name: string, args?: Record<string, unknown>): Promise<T> {
   return board.dispatch<T>(name, args);
 }
+
+onBeforeUnmount(cancelDrag);
 
 /** 分组在网格里的位置与主题色。 */
 function laneStyle(lane: LaneState): Record<string, string> {
@@ -84,9 +256,9 @@ function laneStyle(lane: LaneState): Record<string, string> {
   };
 }
 
-/** 切换最大化。 */
+/** 切换最大化：原生命令直接改当前窗口，状态由 `window://maximized` 事件回填。 */
 function toggleMax(): void {
-  void run('board-max');
+  void board.dispatch('window_toggle_maximize');
 }
 
 /** 切换分组行数。 */
@@ -212,22 +384,6 @@ async function copyExport(text: string): Promise<void> {
     exportRef.value?.selectAll();
   }
 }
-
-/** 记录被拖动的分组。 */
-function startDrag(id: string): void {
-  dragging.value = id;
-}
-
-/** 拖到目标分组上：按目标行与列插入。 */
-async function dropOnLane(targetId: string): Promise<void> {
-  const id = dragging.value;
-  dragging.value = '';
-  if (!id || id === targetId) return;
-  const target = lanes.value.find((lane) => lane.id === targetId);
-  if (!target) return;
-  const index = lanes.value.filter((lane) => lane.row === target.row).findIndex((lane) => lane.id === targetId);
-  await run('lane-move', { id, row: target.row, index });
-}
 </script>
 
 <template>
@@ -236,10 +392,11 @@ async function dropOnLane(targetId: string): Promise<void> {
       <button
         type="button"
         class="wc"
-        data-act="board-max"
-        :aria-pressed="view?.maxed ? 'true' : 'false'"
-        :aria-label="view?.maxed ? '还原窗口' : '最大化窗口'"
-        :title="view?.maxed ? '还原窗口' : '最大化窗口'"
+        data-act="window-toggle-maximize"
+        :data-max="board.maximized ? 'true' : 'false'"
+        :aria-pressed="board.maximized ? 'true' : 'false'"
+        :aria-label="board.maximized ? '还原窗口' : '最大化窗口'"
+        :title="board.maximized ? '还原窗口' : '最大化窗口'"
         @click="toggleMax"
       >
         <svg class="od-icon" style="--od-icon-size: 12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -280,16 +437,26 @@ async function dropOnLane(targetId: string): Promise<void> {
         id="lanes"
         aria-label="任务分组泳道"
         :data-lines="view?.lines ?? 2"
+        :data-drop-row="dropHint ? String(dropHint.row) : undefined"
+        :data-drop-index="dropHint ? String(dropHint.index) : undefined"
         :style="{ '--lane-cols': String(columnCount), '--lane-w': `${view?.laneWidth ?? 360}px` }"
+        @dragover="onLanesDragOver"
+        @dragleave="onLanesDragLeave"
+        @drop="onLanesDrop"
       >
         <LaneColumn
           v-for="lane in lanes"
           :key="lane.id"
           :lane="lane"
           :style="laneStyle(lane)"
+          :dragging="dragging === lane.id"
+          :drop-side="dropSideOf(lane.id)"
+          :drop-tail="isDropTail(lane.id)"
           @edit="openTaskEditor"
           @dragstart="startDrag"
-          @drop="dropOnLane"
+          @dragover="hoverLane"
+          @drop="commitDrop"
+          @dragend="cancelDrag"
         />
       </div>
     </div>

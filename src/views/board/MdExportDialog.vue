@@ -6,6 +6,8 @@
  */
 import { ref, watch } from 'vue';
 
+import { useBackdropClose } from '../../composables/useBackdropClose';
+
 const props = defineProps<{
   /** 是否打开。 */
   open: boolean;
@@ -24,6 +26,9 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLDialogElement | null>(null);
 /** 只读文本域。 */
 const textRef = ref<HTMLTextAreaElement | null>(null);
+
+/** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, () => emit('close'));
 
 watch(
   () => props.open,

@@ -3,6 +3,7 @@
  * 清空已完成与 Markdown 视图。
  *
  * 每条用例都会新开页面，因此 Mock 状态都是基准数据（n1–n4，其中 n2 已完成）。
+ * 任务栏相关断言已移到 windows.ts。
  */
 import type { CaseContext } from '../lib.ts';
 
@@ -11,6 +12,18 @@ async function openToday(ctx: CaseContext): Promise<void> {
   await ctx.click('#dock-tasks');
   await ctx.waitFor('#today-list');
   await ctx.wait(120);
+}
+
+/** 进入正式健康锁屏。 */
+async function openLock(ctx: CaseContext): Promise<void> {
+  await ctx.page.eval(`(async () => {
+    const entry = performance.getEntriesByType('resource')
+      .map((item) => item.name)
+      .find((name) => name.includes('/src/api/commands.ts'));
+    const module = await import(entry ?? '/src/api/commands.ts');
+    await module.callCommand('session_open_preview', { request: { kind: 'lock', reminderId: 'r1' } });
+  })()`);
+  await ctx.waitFor('#player', 3000);
 }
 
 /**
@@ -182,14 +195,7 @@ export default [
       await openToday(ctx);
       await ctx.click('#today-md-btn');
       await ctx.waitFor('[data-today-md]', 3000);
-      await ctx.page.eval(`(async () => {
-        const entry = performance.getEntriesByType('resource')
-          .map((item) => item.name)
-          .find((name) => name.includes('/src/api/commands.ts'));
-        const module = await import(entry ?? '/src/api/commands.ts');
-        await module.callCommand('player-start', { preview: false, reminderId: 'r1' });
-      })()`);
-      await ctx.waitFor('#player', 3000);
+      await openLock(ctx);
       if ((await ctx.attr('#p-tasks', 'data-open')) === 'false') {
         await ctx.click('#p-tasks-btn');
         await ctx.wait(200);
@@ -199,6 +205,38 @@ export default [
       const mode = await ctx.page.eval<boolean>('window.__jjMock.state.today.markdownMode === true');
       ctx.assert(mode, '从锁屏面板勾选后 state.today.markdownMode 应仍为 true');
       ctx.assert(await ctx.exists('[data-today-md]'), '今日窗口应仍在 Markdown 视图');
+    },
+  },
+  {
+    name: '任务详情弹窗点遮罩关闭、点内容不关闭',
+    async run(ctx: CaseContext): Promise<void> {
+      await openToday(ctx);
+      await ctx.click('#today-list .task');
+      await ctx.waitFor('#dlg-today[open]', 3000);
+      await ctx.page.eval(`document.querySelector('#dlg-today').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0 }),
+      )`);
+      await ctx.wait(200);
+      ctx.assert(
+        !(await ctx.page.eval<boolean>("document.querySelector('#dlg-today').open")),
+        '点击遮罩应关闭弹窗',
+      );
+      await ctx.click('#today-list .task');
+      await ctx.waitFor('#dlg-today[open]', 3000);
+      await ctx.page.eval(`document.querySelector('#dlg-today .dlg-head').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0 }),
+      )`);
+      await ctx.wait(200);
+      ctx.assert(
+        await ctx.page.eval<boolean>("document.querySelector('#dlg-today').open"),
+        '点击弹窗内容不应关闭',
+      );
+      await ctx.click('#dlg-today [data-act="dlg-close"]');
+      await ctx.wait(150);
+      ctx.assert(
+        !(await ctx.page.eval<boolean>("document.querySelector('#dlg-today').open")),
+        '右上角关闭按钮仍可用',
+      );
     },
   },
 ];

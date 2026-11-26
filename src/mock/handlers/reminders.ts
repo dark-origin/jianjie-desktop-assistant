@@ -27,8 +27,11 @@ import type { Ctx } from '../context';
 import { emit } from '../emitter';
 import { buildSettingsView } from '../ops/settings-state';
 import { buildRemindersView, notifyReminders, selectReminder } from '../ops/shared-views';
-import { ensureNextFires, notifyShell } from '../scheduler';
+import { registerRepublisher } from '../republish';
 import { state } from '../state';
+
+// 其它窗口改动共享数据后，本窗口按域重发提醒视图。
+registerRepublisher('reminders', () => notifyReminders());
 
 /** 提醒标题里可插入的剩余时间占位符。 */
 const REMAINING_VAR = '{remaining}';
@@ -170,15 +173,13 @@ function writeField(reminder: Reminder, field: string, raw: unknown): void {
 }
 
 /**
- * 改动后的统一收尾：重算下次触发、广播提醒与设置（脏标记）、最后广播外壳。
+ * 改动后的统一收尾：广播提醒与设置（脏标记）。
  *
  * @returns 最新的提醒视图
  */
 function publish(): RemindersView {
-  ensureNextFires();
   const view = notifyReminders();
   emit(EVENT_NAMES.settingsChanged, buildSettingsView());
-  notifyShell();
   return view;
 }
 
@@ -337,8 +338,13 @@ export default {
     const reminder = findReminder(args);
     if (!reminder) return buildRemindersView();
     ctx.toast({ kind: 'warn', title: '当前未保存', body: '预览使用编辑中的内容，保存后才会写入配置。' });
-    await callCommand(reminder.kind === 'lock' ? 'page-prelock' : 'page-popup', {
-      reminderId: reminder.id,
+    await callCommand('session_open_preview', {
+      request: {
+        kind: reminder.kind === 'lock' ? 'prelock' : 'popup',
+        form: 'fullscreen',
+        reminder: { ...reminder },
+        reminderId: reminder.id,
+      },
     });
     return buildRemindersView();
   },
@@ -347,7 +353,13 @@ export default {
     const reminder = findReminder(args);
     if (!reminder) return buildRemindersView();
     ctx.toast({ kind: 'warn', title: '当前未保存', body: '预览使用编辑中的内容，保存后才会写入配置。' });
-    await callCommand('player-start', { preview: true, reminderId: reminder.id });
+    await callCommand('session_open_preview', {
+      request: {
+        kind: 'lock',
+        reminder: { ...reminder },
+        reminderId: reminder.id,
+      },
+    });
     return buildRemindersView();
   },
 };

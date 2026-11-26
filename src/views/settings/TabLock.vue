@@ -8,11 +8,11 @@
 import { computed } from 'vue';
 
 import type { ValueKey } from '../../api/types';
-import { usePlayerStore } from '../../stores/usePlayerStore';
+import { useSessionStore } from '../../stores/useSessionStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 
 const settings = useSettingsStore();
-const player = usePlayerStore();
+const session = useSessionStore();
 
 /** 当前设置视图；未加载时为 `null`。 */
 const view = computed(() => settings.state);
@@ -80,7 +80,7 @@ function setSnooze(index: number, value: number | undefined): void {
 
 /** 进入一次 60 秒的锁屏预览。 */
 function previewLock(): void {
-  void player.dispatch('lock-preview');
+  void session.dispatch('session_open_preview', { request: { kind: 'lock' } });
 }
 </script>
 

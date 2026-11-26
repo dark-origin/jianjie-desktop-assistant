@@ -46,11 +46,23 @@ docs/                需求文档（见上表）
 ## 开发（实现启动后可用）
 
 ```bash
-bun install          # 安装前端依赖
-bun tauri dev        # 开发模式：前端热更新 + Rust 自动重编
-bun tauri build      # 打包发布版
-cargo test           # Rust 业务规则单测（在 src-tauri/ 下）
+bun install                      # 安装前端依赖
+bun tauri dev                    # 开发模式：前端热更新 + Rust 自动重编
+bun tauri build                  # 打包发布版（Windows 默认 GNU 工具链）
+
+bun check                        # 前端类型检查（vue-tsc）
+bun run build                    # 生产构建冒烟
+cd src-tauri && cargo test --offline
+cd src-tauri && cargo clippy --offline --all-targets -- -D warnings
+
+bun run dev                      # 另开终端：浏览器联调台 http://localhost:1420
+bun run ui:cases                 # 89 条界面用例
+bun run ui:regress               # 107 张截图回归（12 张任务栏配方已作废）
+bun run ui:windows               # 17 条真机窗口用例（需 9223 调试端口，见下文）
 ```
+
+真机用例与截图的完整前置见 `tools/ui-check/README.md`：启动应用前设置
+`WEBVIEW2_USER_DATA_FOLDER` 与 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223`。
 
 ## 参与贡献
 

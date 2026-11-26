@@ -13,7 +13,8 @@ import { callCommand } from '../../api/commands';
 import { MAX_TITLE_LEN } from '../../api/contract';
 import { EVENT_NAMES } from '../../api/events';
 import type { Id, LibraryItem, LibraryKind, LibraryView } from '../../api/types';
-import type { Ctx } from '../context';
+import { type Ctx, createCtx } from '../context';
+import { registerRepublisher } from '../republish';
 import { LIBRARY_DIR } from '../seed';
 import { state } from '../state';
 
@@ -74,6 +75,9 @@ const queries: Record<LibraryKind, string> = { video: '', image: '' };
 
 /** 两个页签各自的选中项；失效时由视图回落到可见第一条。 */
 const selections: Record<LibraryKind, Id> = { video: '', image: '' };
+
+/** 最近一次组装视图用的页签，共享数据变化后按它重发视图。 */
+let activeKind: LibraryKind = 'video';
 
 /**
  * 清空两个页签的搜索词与选中项。
@@ -175,6 +179,7 @@ function buildDetail(item: LibraryItem): LibraryDetailView {
  * @returns 含页签、搜索、条数与详情的视图
  */
 function buildView(kind: LibraryKind): LibraryResult {
+  activeKind = kind;
   const items = visibleItems(kind);
   const selectedVisible = items.some((item) => item.id === selections[kind]);
   if (!selectedVisible) {
@@ -215,6 +220,11 @@ function publish(ctx: Ctx, kind: LibraryKind): LibraryResult {
   ctx.emit(EVENT_NAMES.libraryChanged, view);
   return view;
 }
+
+// 共享数据被其它窗口改动后，按当前页签重发一次内容库视图。
+registerRepublisher('library', () => {
+  publish(createCtx(), activeKind);
+});
 
 /**
  * 删除一条内容，并在删除默认锁屏视频时改绑剩余第一条视频。
@@ -310,7 +320,7 @@ export default {
     if (!item) {
       return buildView(kindArg(args));
     }
-    await callCommand('player-start', { preview: true, itemId: item.id });
+    await callCommand('session_open_preview', { request: { kind: 'lock', itemId: item.id } });
     return buildView(item.type);
   },
 

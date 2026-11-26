@@ -7,6 +7,7 @@
 import { computed, ref } from 'vue';
 
 import AppIcon from '../../components/AppIcon.vue';
+import TaskRow from '../../components/TaskRow.vue';
 import { useConfirm } from '../../composables/useConfirm';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useTodayStore } from '../../stores/useTodayStore';
@@ -52,11 +53,13 @@ function addTask(): void {
   inputEl.value?.focus();
 }
 
-/** 删除一条任务（连带子任务），先弹确认框。 */
-async function removeTask(id: string, title: string): Promise<void> {
+/** 删除一条任务（连带子任务），先弹确认框；标题从当前清单里取。 */
+async function removeTask(id: string): Promise<void> {
+  const item = (list.value?.items ?? []).find((row) => row.id === id);
+  if (!item) return;
   const ok = await confirm({
     title: '删除待办',
-    body: `删除「${title}」？它的子任务会一起删除。`,
+    body: `删除「${item.title}」？它的子任务会一起删除。`,
     okLabel: '删除',
     danger: true,
   });
@@ -82,33 +85,14 @@ async function removeTask(id: string, title: string): Promise<void> {
     </div>
     <div class="pl-tasks-body">
       <ul class="pl-tasks-list" id="p-tasks-list">
-        <li
+        <TaskRow
           v-for="item in list?.items ?? []"
           :key="item.id"
-          class="pl-task"
-          :data-level="item.level"
-        >
-          <button
-            class="check"
-            data-act="p-task-toggle"
-            :data-id="item.id"
-            :aria-pressed="item.done"
-            :aria-label="`${item.done ? '取消完成' : '标记完成'}：${item.title}`"
-            @click="toggleTask(item.id)"
-          >
-            <AppIcon name="check" :size="10" />
-          </button>
-          <span :class="{ 'is-done': item.done }">{{ item.title }}</span>
-          <button
-            class="pl-del"
-            data-act="p-task-del"
-            :data-id="item.id"
-            :aria-label="`移除${item.title}`"
-            @click="removeTask(item.id, item.title)"
-          >
-            <AppIcon name="close" :size="11" />
-          </button>
-        </li>
+          :task="item"
+          variant="rail"
+          @toggle="toggleTask"
+          @delete="removeTask"
+        />
         <li v-if="!(list?.items ?? []).length" class="pl-task-empty">还没有任务。加一件今天最想完成的事。</li>
       </ul>
       <div class="pl-task-add">

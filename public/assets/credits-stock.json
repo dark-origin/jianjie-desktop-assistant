@@ -1,0 +1,74 @@
+﻿[
+    {
+        "id":  "stretch",
+        "query":  "office stretching exercise woman",
+        "status":  "ok",
+        "provider":  "pixabay",
+        "path":  "assets/stock/stretch.jpg",
+        "alt":  "stretching, sports, woman, athlete, fitness, sport, healthy, exercise, workout, young, female, body, lifestyle, training, fit, health, stretch, people, active, girl, adult, person, sportswear, athletic, gym, exercising, physical, sporty, white, nature, pilates, leisure, tracksuit, track and field, shoes, headband, grass, field",
+        "author":  "RyanMcGuire",
+        "authorUrl":  "https://pixabay.com/users/RyanMcGuire-123690/",
+        "sourceUrl":  "https://pixabay.com/photos/stretching-sports-woman-athlete-498256/",
+        "license":  "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+        "id":  "posture",
+        "query":  "person sitting desk posture laptop",
+        "status":  "ok",
+        "provider":  "pixabay",
+        "path":  "assets/stock/posture.jpg",
+        "alt":  "laptop, woman, education, study, young, computer, beautiful, desk, girl, homework, college, school, internet, people, lifestyle, office, student, studying, learning, person, stressed, burn-out, spectacles, tense, pressure, laptop, education, education, education, study, study, study, study, study, computer, computer, computer, college, school, school, internet, people, office, student, student, student, studying, learning, learning, learning",
+        "author":  "JESHOOTS-com",
+        "authorUrl":  "https://pixabay.com/users/JESHOOTS-com-264599/",
+        "sourceUrl":  "https://pixabay.com/photos/laptop-woman-education-study-young-3087585/",
+        "license":  "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+        "id":  "water",
+        "query":  "glass of water on wooden table",
+        "status":  "ok",
+        "provider":  "pixabay",
+        "path":  "assets/stock/water.jpg",
+        "alt":  "alcohol, whiskey, scotch, glasses, beverage, drink, bottle, scotch whiskey, flat lay, wooden table, celebration, party, celebrate, bar, toast, alcohol, alcohol, alcohol, alcohol, whiskey, whiskey, whiskey, party, bar, bar, bar, bar, bar",
+        "author":  "Daria-Yakovleva",
+        "authorUrl":  "https://pixabay.com/users/Daria-Yakovleva-3938704/",
+        "sourceUrl":  "https://pixabay.com/photos/alcohol-whiskey-scotch-glasses-1961542/",
+        "license":  "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+        "id":  "tea",
+        "query":  "cup of tea warm desk",
+        "status":  "ok",
+        "provider":  "pixabay",
+        "path":  "assets/stock/tea.jpg",
+        "alt":  "tea, cup, aromatic, beverage, drink, glass, hot, tea cup, mug, teacup, warm, hot tea",
+        "author":  "Pexels",
+        "authorUrl":  "https://pixabay.com/users/Pexels-2286921/",
+        "sourceUrl":  "https://pixabay.com/photos/tea-cup-aromatic-beverage-drink-1869721/",
+        "license":  "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+        "id":  "plant",
+        "query":  "green plant indoor sunlight",
+        "status":  "ok",
+        "provider":  "pixabay",
+        "path":  "assets/stock/plant.jpg",
+        "alt":  "cactus, succulent, nature wallpaper, echinopsis chamaecereus, nature, thorny, nature background, cluster, laptop wallpaper, 4k wallpaper 1920x1080, desktop backgrounds, mac wallpaper, 4k wallpaper, greenery, windows wallpaper, detail, texture, backlight, wallpaper hd, hd wallpaper, beautiful nature, wallpaper, warm light, bokeh, free background, cool backgrounds, beautiful wallpaper, wallpaper 4k, sunlight, free wallpaper, indoor plant, houseplant, full hd wallpaper, home decor",
+        "author":  "MolnarSzabolcsErdely",
+        "authorUrl":  "https://pixabay.com/users/MolnarSzabolcsErdely-2742379/",
+        "sourceUrl":  "https://pixabay.com/photos/cactus-succulent-10512144/",
+        "license":  "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+        "id":  "water2",
+        "query":  "water glass fresh drink hydration",
+        "status":  "ok",
+        "provider":  "pixabay",
+        "path":  "assets/stock/water2.jpg",
+        "alt":  "glass, water, splash, ice cubes, ice, pour, drink, beverage, drinking water, nature, liquid, refreshment, dark",
+        "author":  "1465301",
+        "authorUrl":  "https://pixabay.com/users/1465301-1465301/",
+        "sourceUrl":  "https://pixabay.com/photos/glass-water-splash-ice-cubes-ice-2374311/",
+        "license":  "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    }
+]

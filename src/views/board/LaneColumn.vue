@@ -18,6 +18,12 @@ import type { LaneState } from './dialogTypes';
 const props = defineProps<{
   /** 分组视图，含已序列化的 Markdown 文本。 */
   lane: LaneState;
+  /** 本分组是否正被拖动。 */
+  dragging?: boolean;
+  /** 插入竖线贴在本分组的哪一侧；空字符串表示不显示。 */
+  dropSide?: 'before' | 'after' | '';
+  /** 落点是否在本行末尾的空白区域（竖线仍在右侧）。 */
+  dropTail?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -25,8 +31,12 @@ const emit = defineEmits<{
   edit: [taskId: string];
   /** 开始拖动本分组。 */
   dragstart: [laneId: string];
-  /** 拖到本分组上释放。 */
-  drop: [laneId: string];
+  /** 拖动经过本分组的左/右半区，给出插入方向。 */
+  dragover: [payload: { id: string; side: 'before' | 'after' }];
+  /** 在本分组上释放。 */
+  drop: [];
+  /** 拖动结束（含取消），用于清理落点提示。 */
+  dragend: [];
 }>();
 
 const board = useBoardStore();
@@ -96,6 +106,22 @@ async function deleteLane(): Promise<void> {
   if (ok) run('lane-del', { id: props.lane.id });
 }
 
+/** 开始拖动：把分组 id 写进拖拽数据，兼容 WebView2 的拖拽启动。 */
+function onDragStart(event: DragEvent): void {
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', props.lane.id);
+  }
+  emit('dragstart', props.lane.id);
+}
+
+/** 拖动经过本分组：按指针在左半区还是右半区给出插入方向。 */
+function onDragOver(event: DragEvent): void {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const side = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+  emit('dragover', { id: props.lane.id, side });
+}
+
 /** 点任务行空白处打开编辑弹窗；按钮与输入框不触发。 */
 function onBodyClick(event: MouseEvent): void {
   const target = event.target as HTMLElement;
@@ -143,12 +169,17 @@ onBeforeUnmount(stopResize);
 <template>
   <article
     class="lane"
+    :class="{ dragging }"
     :data-lane="lane.id"
     :data-folded="lane.folded ? 'true' : 'false'"
+    :data-drop="dropSide || undefined"
+    :data-drop-tail="dropTail ? 'true' : undefined"
     :style="{ '--lane-color': lane.color }"
-    @dragover.prevent
-    @drop.prevent="emit('drop', lane.id)"
+    @dragover.prevent="onDragOver"
+    @drop.prevent="emit('drop')"
+    @dragend="emit('dragend')"
   >
+    <span v-if="dropSide" class="lane-drop-mark" :data-drop-mark="dropSide" aria-hidden="true" />
     <header class="lane-head">
       <span class="lane-dot" aria-hidden="true" />
       <div>
@@ -195,7 +226,7 @@ onBeforeUnmount(stopResize);
         :data-lane-handle="lane.id"
         title="拖动调整分组位置"
         :aria-label="`拖动调整${lane.name}的位置`"
-        @dragstart="emit('dragstart', lane.id)"
+        @dragstart="onDragStart"
       >
         <AppIcon name="grip" :size="15" />
       </button>

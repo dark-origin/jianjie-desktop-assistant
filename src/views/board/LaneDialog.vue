@@ -7,6 +7,7 @@
 import { nextTick, ref, watch } from 'vue';
 
 import { LANE_COLORS } from '../../api/contract';
+import { useBackdropClose } from '../../composables/useBackdropClose';
 
 const props = defineProps<{
   /** 是否打开。 */
@@ -30,6 +31,9 @@ const nameRef = ref<HTMLInputElement | null>(null);
 const name = ref('');
 /** 选中的配色。 */
 const color = ref<string>(LANE_COLORS[0]);
+
+/** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
+useBackdropClose(dialogRef, () => emit('close'));
 
 watch(
   () => props.open,

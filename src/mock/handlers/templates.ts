@@ -31,7 +31,10 @@ import {
   toggle,
 } from '../ops/task-ops';
 import { buildTodayView } from '../ops/today-view';
+import { registerRepublisher } from '../republish';
 import type { MockState, MockTemplate } from '../seed';
+
+registerRepublisher('templates', () => notifyTemplates());
 
 /** 追加弹窗当前选中的模板 id；空串表示回落到当前模板。 */
 let appendTemplateId: Id | '' = '';

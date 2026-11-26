@@ -7,11 +7,12 @@
  */
 import { callCommand } from '../api/commands';
 import { EVENT_NAMES } from '../api/events';
-import type { PopupPosition, ToastKind } from '../api/types';
-import { createCtx } from './context';
+import type { PopupPosition, SessionView, ToastKind } from '../api/types';
 import { emit } from './emitter';
+import { debugSessionView, resetNative } from './native';
 import { resetModuleState } from './ops/reset';
 import { resetState, state, type MockState } from './state';
+import { localToastList, queueToast } from './sync';
 
 /** 调试提示条的入参，字段沿用原型 `toast()` 的调用形状。 */
 export interface DebugToastPayload {
@@ -39,8 +40,6 @@ export interface DebugApi {
   readonly state: MockState;
   /** 恢复基准数据。 */
   seed(): void;
-  /** 立即跑一次调度判定。 */
-  tick(): void;
   /** 打开指定提醒的角落卡。 */
   showCornerCard(id: string): void;
   /** 打开指定内容的视频弹窗。 */
@@ -64,9 +63,6 @@ declare global {
 
 /** 页面模块注册的调试动作表。 */
 const actions = new Map<DebugVisualAction, DebugAction>();
-
-/** 调度模块的类型，用动态导入取得，避免本文件在调度未实现时无法加载。 */
-type SchedulerModule = typeof import('./scheduler');
 
 /**
  * 注册一个页面级调试动作。
@@ -138,48 +134,35 @@ function refresh<T>(command: string, eventName: string): void {
     });
 }
 
-/** 立即跑一次调度判定，调度模块缺失时只告警。 */
-function runTick(): void {
-  void import('./scheduler')
-    .then((module: SchedulerModule) => module.tick())
-    .catch((error: unknown) => {
-      console.warn('[mock] 调度模块尚未就绪，tick 跳过', error);
-    });
-}
-
 /** 调试接口实现。 */
 const api: DebugApi = {
   state,
   seed(): void {
     resetState();
     resetModuleState();
-  },
-  tick(): void {
-    runTick();
+    resetNative();
   },
   showCornerCard(id: string): void {
-    void import('./scheduler')
-      .then((module: SchedulerModule) => {
-        const reminder = state.reminders.find((item) => item.id === id);
-        if (!reminder) {
-          throw new Error(`[mock] 找不到提醒：${id}`);
-        }
-        if (reminder.kind === 'popup') {
-          module.showPopupCard(reminder);
-        } else {
-          module.startPrelock(reminder);
-        }
-        module.notifyFire();
-      })
-      .catch((error: unknown) => {
-        console.warn(`[mock] 打开角落卡失败：${id}`, error);
-      });
+    const reminder = state.reminders.find((item) => item.id === id);
+    if (!reminder) {
+      console.warn(`[mock] 找不到提醒：${id}`);
+      return;
+    }
+    void callCommand<SessionView>('session_open_preview', {
+      request: {
+        kind: reminder.kind === 'popup' ? 'popup' : 'prelock',
+        form: 'corner',
+        reminderId: id,
+      },
+    }).catch((error: unknown) => {
+      console.warn(`[mock] 打开角落卡失败：${id}`, error);
+    });
   },
   openVideoModal(id: string): void {
     requireAction('openVideoModal')(id);
   },
   toast(payload: DebugToastPayload): void {
-    createCtx().toast({
+    queueToast({
       kind: payload.kind,
       title: payload.title,
       body: payload.body,
@@ -213,7 +196,55 @@ export function installDebug(): void {
   if (typeof window === 'undefined') {
     return;
   }
+  installCompatGetters();
   window.__jjMock = api;
+}
+
+/**
+ * 把旧用例读取的 `state.page`、`state.corner`、`state.player`、`state.toasts` 映射到会话。
+ *
+ * 会话与提示条已经搬进后端，`MockState` 上不再有这些字段；这里用取值器把它们
+ * 还原成旧形状，`tools/ui-check/cases` 里既有的断言因此不必逐条改写。
+ */
+function installCompatGetters(): void {
+  const target = state as unknown as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(target, 'page')) {
+    return;
+  }
+  Object.defineProperty(target, 'page', {
+    configurable: true,
+    get: () => {
+      const session = debugSessionView();
+      const open = session.kind === 'prelock' || session.kind === 'popup';
+      return {
+        open,
+        variant: session.kind === 'popup' ? 'popup' : 'prelock',
+        card: session.card,
+        video: state.videoModal,
+      };
+    },
+  });
+  Object.defineProperty(target, 'corner', {
+    configurable: true,
+    get: () => {
+      const session = debugSessionView();
+      const open = session.kind === 'prelock' || session.kind === 'popup';
+      return { open, ...(session.card ?? {}) };
+    },
+  });
+  Object.defineProperty(target, 'player', {
+    configurable: true,
+    get: () => {
+      const session = debugSessionView();
+      return session.lock
+        ? { open: true, ...session.lock }
+        : { open: false, preview: false };
+    },
+  });
+  Object.defineProperty(target, 'toasts', {
+    configurable: true,
+    get: () => localToastList(),
+  });
 }
 
 /** 撤下调试接口。 */

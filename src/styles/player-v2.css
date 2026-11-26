@@ -888,10 +888,6 @@ body.stage-fs-on {
   background: linear-gradient(180deg, transparent, rgba(8, 10, 8, .6))
 }
 
-.player .p-progress {
-  height: 4px
-}
-
 .player .p-complete {
   position: absolute;
   inset: 0;

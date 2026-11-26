@@ -92,20 +92,7 @@ export const COMMAND_TIMEOUT_MS = 10000;
  * `mock/handlers/index.ts` 用它做键覆盖校验，缺命令在类型检查阶段即报错。
  */
 export const COMMAND_GROUPS = {
-  shell: [
-    'shell.get',
-    'open-window',
-    'close-window',
-    'minimize',
-    'dock-preview',
-    'tray-click',
-    'tray-item',
-    'resume-reminders',
-    'quit',
-    'restart-app',
-    'clock-tick',
-    'settings-tab',
-  ],
+  shell: ['shell.get', 'open-window', 'close-window', 'minimize', 'settings-tab'],
   settings: [
     'settings.get',
     'flag',
@@ -181,7 +168,6 @@ export const COMMAND_GROUPS = {
   ],
   board: [
     'board.get',
-    'board-max',
     'board-lines',
     'board-add-lane',
     'lane-create',
@@ -225,15 +211,12 @@ export const COMMAND_GROUPS = {
   ],
   player: [
     'player.get',
-    'player-start',
-    'lock-preview',
     'p-tasks-toggle',
     'p-task-toggle',
     'p-task-add',
     'p-task-del',
     'carousel-go',
     'p-toggle',
-    'p-full',
     'video-list',
     'video-picker-close',
     'video-picker-random',
@@ -244,34 +227,60 @@ export const COMMAND_GROUPS = {
     'player-seek',
     'p-seek',
     'player-sound',
-    'player-exit',
-    'player-complete',
   ],
-  pages: [
-    'pages.get',
-    'page-popup',
-    'page-prelock',
-    'page-lock',
-    'page-back',
-    'pa-close',
-    'pa-cancel',
-    'pa-lock',
-    'pa-snooze',
-    'corner-close',
-    'video-open',
-    'vm-close',
-    'vm-toggle',
-    'vm-mute',
-    'vm-max',
-  ],
-  scheduler: ['scheduler.get', 'scheduler-tick'],
-  toast: ['toast.get', 'toast-dismiss'],
+  pages: ['pages.get', 'toast.get', 'video-open', 'vm-close', 'vm-toggle', 'vm-mute', 'vm-max'],
 } as const;
+
+/**
+ * 原生命令：直接打到 Rust，不经过 Mock。
+ *
+ * 这些命令的入参与返回值由 `src-tauri/src/app/commands/` 定义，浏览器环境由
+ * `src/mock/native.ts` 的替身实现，所以界面与 store 只认命令名，不关心跑在哪。
+ */
+export const NATIVE_COMMANDS = [
+  'data_pull',
+  'data_init',
+  'data_commit',
+  'scheduler_get',
+  'scheduler_pause',
+  'scheduler_resume',
+  'session_get',
+  'session_open_preview',
+  'session_dismiss',
+  'session_snooze',
+  'session_cancel_lock',
+  'session_lock_now',
+  'session_lock_toggle',
+  'session_lock_seek',
+  'session_lock_complete',
+  'session_lock_exit',
+  'session_stage_fullscreen',
+  'session_card_fit',
+  'window_open',
+  'window_close',
+  'window_toggle_maximize',
+  'window_get_state',
+  'toast_push',
+  'toast_dismiss',
+  'toast_list',
+  'toast_fit',
+  'tray_get_state',
+  'app_quit',
+  'debug_tray_item',
+  'debug_hotkey',
+  'debug_resume',
+] as const;
+
+/** 原生命令 id 的联合类型。 */
+export type NativeCommand = (typeof NATIVE_COMMANDS)[number];
+
+/** 原生命令的运行时集合，`callCommand` 用它决定投递到哪一侧。 */
+export const NATIVE_COMMAND_SET: ReadonlySet<string> = new Set(NATIVE_COMMANDS);
 
 /** 命令分组名，即 `COMMAND_GROUPS` 的键。 */
 export type CommandGroup = keyof typeof COMMAND_GROUPS;
 
-/** 按模块顺序展开的全部命令，同一个 id 只出现一次。 */
+/** 按模块顺序展开的 Mock 命令，同一个 id 只出现一次。 */
 const FLAT_COMMANDS = [
   ...COMMAND_GROUPS.shell,
   ...COMMAND_GROUPS.settings,
@@ -282,24 +291,34 @@ const FLAT_COMMANDS = [
   ...COMMAND_GROUPS.today,
   ...COMMAND_GROUPS.player,
   ...COMMAND_GROUPS.pages,
-  ...COMMAND_GROUPS.scheduler,
-  ...COMMAND_GROUPS.toast,
 ];
 
-/** 扁平命令表：分组顺序不变，重复 id 被去掉。 */
+/** 扁平命令表：Mock 命令在前、原生命令在后，重复 id 被去掉。 */
 export const ALL_COMMANDS: readonly (typeof FLAT_COMMANDS)[number][] = [...new Set(FLAT_COMMANDS)];
 
-/** 任一命令 id 的字面量联合。 */
+/** 全部可调用的命令 id：Mock 命令与原生命令的并集。 */
+export const EVERY_COMMAND: readonly string[] = [...ALL_COMMANDS, ...NATIVE_COMMANDS];
+
+/** 任一 Mock 命令 id 的字面量联合。 */
 export type CommandName = (typeof ALL_COMMANDS)[number];
 
 /**
  * 校验命令表：去重前后相等说明没有任何命令 id 在两个分组里重复。
  *
  * 不写死总条数——增量开发时每个模块都会加命令，硬编码数字只会反复失效；
- * 真正要守住的不变量是「同一个 id 只出现一次」（当前共 158 条）。
+ * 真正要守住的不变量是「同一个 id 只出现一次」。
  */
 if (ALL_COMMANDS.length !== FLAT_COMMANDS.length) {
   throw new Error(
     `命令表有重复 id：展开后 ${FLAT_COMMANDS.length} 条，去重后 ${ALL_COMMANDS.length} 条（检查 COMMAND_GROUPS）`,
   );
+}
+
+if (new Set(NATIVE_COMMANDS).size !== NATIVE_COMMANDS.length) {
+  throw new Error('原生命令表有重复 id（检查 NATIVE_COMMANDS）');
+}
+
+const overlap = ALL_COMMANDS.filter((name) => NATIVE_COMMAND_SET.has(name));
+if (overlap.length > 0) {
+  throw new Error(`同一个命令既在 Mock 分组又在原生命令表里：${overlap.join('、')}`);
 }

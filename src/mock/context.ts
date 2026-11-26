@@ -5,9 +5,9 @@
  * 唯一 id。`handlers/index.ts` 每次调用命令时用 `createCtx()` 组装一份，处理函数
  * 不直接 import 状态与分发器。
  */
-import { EVENT_NAMES } from '../api/events';
-import type { ToastItem, ToastKind } from '../api/types';
+import type { ToastKind } from '../api/types';
 import { emit } from './emitter';
+import { queueToast } from './sync';
 import { state, type MockState } from './state';
 
 /** 提示条配置，`ctx.toast()` 的入参形状。 */
@@ -64,18 +64,8 @@ export function createCtx(): Ctx {
     state,
     emit,
     toast(cfg: ToastConfig): void {
-      const item: ToastItem = {
-        id: nextId('toast'),
-        kind: cfg.kind ?? 'ok',
-        title: cfg.title,
-        body: cfg.body ?? '',
-        sticky: cfg.sticky ?? false,
-        actionLabel: cfg.actionLabel ?? null,
-        actionAct: cfg.actionAct ?? null,
-        actionArgs: cfg.actionArgs,
-      };
-      state.toasts.push(item);
-      emit(EVENT_NAMES.toastPush, item);
+      // 提示条交给同步层：Tauri 下等共享数据提交成功后再推，浏览器下直接入本地队列。
+      queueToast(cfg);
     },
     fail(message: string): never {
       throw new Error(message);

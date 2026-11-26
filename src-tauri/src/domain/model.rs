@@ -81,6 +81,25 @@ pub enum ExitMethod {
     Hotkey,
 }
 
+/// 用户退出锁屏的手势来源。
+///
+/// 视图只上报「用户做了什么手势」，是否允许退出由会话层按已生效的退出方式判定，
+/// 这样 Esc、点击、热键等路径不必各自复制一份规则。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExitReason {
+    /// 点了退出按钮。
+    Button,
+    /// 按了 Esc。
+    Esc,
+    /// 单击画面。
+    Click,
+    /// 双击画面。
+    DoubleClick,
+    /// 按了立即锁屏热键。
+    Hotkey,
+}
+
 /// 提醒类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -379,10 +398,11 @@ pub enum SessionKind {
 }
 
 /// 卡片类会话的显示形态。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SessionForm {
     /// 角落小卡。
+    #[default]
     Corner,
     /// 整屏页面。
     Fullscreen,
@@ -625,6 +645,8 @@ pub struct TrayState {
     pub pause_text: String,
     /// 图标风格。
     pub tray_style: TrayStyle,
+    /// 托盘图标是否已经建立；真机用例用它确认托盘存在。
+    pub present: bool,
 }
 
 /// 命令失败的统一形状，前端按 `ok === false` 识别。
@@ -639,5 +661,5 @@ pub struct CommandError {
     pub message: String,
     /// 版本冲突时的最新快照。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stale: Option<Snapshot>,
+    pub stale: Option<Box<Snapshot>>,
 }
