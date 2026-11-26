@@ -37,7 +37,7 @@ export type ExitReason = 'button' | 'esc' | 'click' | 'double-click' | 'hotkey';
 export type HotkeyKey = 'lockHotkey' | 'pauseHotkey' | 'boardHotkey' | 'taskHotkey';
 
 /** 布尔型设置项在设置对象中的键名，供 `flag` 命令定位。 */
-export type FlagKey = 'autoStart' | 'pauseWindow' | 'cueStart' | 'cueEnd';
+export type FlagKey = 'autoStart' | 'trayOnly' | 'pauseWindow' | 'cueStart' | 'cueEnd';
 
 /** 值型设置项在设置对象中的键名，供 `value` 系列命令定位。 */
 export type ValueKey =
@@ -96,6 +96,8 @@ export type IconName =
 export interface AppConfig {
   /** 开机自启开关。 */
   autoStart: boolean;
+  /** 启动后仅在托盘运行，依赖开机自启。 */
+  trayOnly: boolean;
   /** 是否启用暂停时段。 */
   pauseWindow: boolean;
   /** 休息开始提示音。 */

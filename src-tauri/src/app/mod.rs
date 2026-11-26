@@ -3,6 +3,7 @@
 //! 这里只做接线：注册插件与全部命令、托管运行时状态、建立托盘与全局热键、启动心跳。
 //! 业务规则一律留在 [`crate::domain`]，副作用统一由 [`engine`] 执行。
 
+pub mod autostart;
 pub mod commands;
 pub mod engine;
 pub mod events;
@@ -38,11 +39,6 @@ pub fn build() -> Builder<tauri::Wry> {
         )
         .manage(Mutex::new(AppState::default()))
         .invoke_handler(tauri::generate_handler![
-            commands::settings::ping_settings,
-            commands::reminder::ping_reminder,
-            commands::library::ping_library,
-            commands::task::ping_task,
-            commands::scheduler::ping_scheduler,
             commands::data_cmd::data_pull,
             commands::data_cmd::data_init,
             commands::data_cmd::data_commit,
@@ -74,6 +70,148 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::tray_cmd::debug_tray_item,
             commands::tray_cmd::debug_hotkey,
             commands::tray_cmd::debug_resume,
+            // settings 组（24）
+            commands::settings_cmd::settings_get,
+            commands::settings_cmd::settings_flag,
+            commands::settings_cmd::settings_value,
+            commands::settings_cmd::settings_value_live,
+            commands::settings_cmd::settings_value_press,
+            commands::settings_cmd::settings_value_flag,
+            commands::settings_cmd::settings_hotkey,
+            commands::settings_cmd::settings_hotkey_set,
+            commands::settings_cmd::settings_hotkey_cancel,
+            commands::settings_cmd::settings_check_update,
+            commands::settings_cmd::settings_cue_play,
+            commands::settings_cmd::settings_pause_toggle,
+            commands::settings_cmd::settings_snooze_add,
+            commands::settings_cmd::settings_snooze_del,
+            commands::settings_cmd::settings_snooze_set,
+            commands::settings_cmd::settings_snooze_reset,
+            commands::settings_cmd::settings_lib_path,
+            commands::settings_cmd::settings_cfg_export,
+            commands::settings_cmd::settings_cfg_import,
+            commands::settings_cmd::settings_cfg_reset,
+            commands::settings_cmd::settings_save,
+            commands::settings_cmd::settings_apply,
+            commands::settings_cmd::settings_cancel,
+            commands::settings_cmd::settings_export_copy,
+            // reminders 组（13）
+            commands::reminder_cmd::reminders_get,
+            commands::reminder_cmd::rem_select,
+            commands::reminder_cmd::rem_on,
+            commands::reminder_cmd::rem_add,
+            commands::reminder_cmd::rem_del,
+            commands::reminder_cmd::rem_seg,
+            commands::reminder_cmd::rem_time_add,
+            commands::reminder_cmd::rem_time_del,
+            commands::reminder_cmd::rem_time,
+            commands::reminder_cmd::rem_field,
+            commands::reminder_cmd::rem_var,
+            commands::reminder_cmd::rem_preview,
+            commands::reminder_cmd::rem_lock_preview,
+            // library 组（9）
+            commands::library_cmd::library_get,
+            commands::library_cmd::lib_search,
+            commands::library_cmd::lib_import,
+            commands::library_cmd::lib_import_done,
+            commands::library_cmd::lib_select,
+            commands::library_cmd::lib_preview,
+            commands::library_cmd::lib_bind,
+            commands::library_cmd::lib_delete,
+            commands::library_cmd::lib_field,
+            // templates 组（19）
+            commands::tpl_cmd::templates_get,
+            commands::tpl_cmd::tpl_select,
+            commands::tpl_cmd::tpl_add,
+            commands::tpl_cmd::tpl_capture,
+            commands::tpl_cmd::tpl_del,
+            commands::tpl_cmd::tpl_name,
+            commands::tpl_cmd::tpl_md,
+            commands::tpl_cmd::tpl_item_new,
+            commands::tpl_cmd::tpl_item_save,
+            commands::tpl_cmd::tpl_item_delete,
+            commands::tpl_cmd::tpl_item_toggle,
+            commands::tpl_cmd::tpl_item_level,
+            commands::tpl_cmd::tpl_item_child,
+            commands::tpl_cmd::tpl_append_open,
+            commands::tpl_cmd::tpl_append_tpl,
+            commands::tpl_cmd::tpl_append_toggle,
+            commands::tpl_cmd::tpl_append_all,
+            commands::tpl_cmd::tpl_append_none,
+            commands::tpl_cmd::tpl_append_ok,
+            // board 组（28）
+            commands::board_cmd::board_get,
+            commands::board_cmd::board_lines,
+            commands::board_cmd::board_add_lane,
+            commands::board_cmd::lane_create,
+            commands::board_cmd::lane_del,
+            commands::board_cmd::lane_fold,
+            commands::board_cmd::lane_mode,
+            commands::board_cmd::lane_resize,
+            commands::board_cmd::lane_move,
+            commands::board_cmd::lane_task_add,
+            commands::board_cmd::todo_toggle,
+            commands::board_cmd::todo_edit,
+            commands::board_cmd::todo_delete,
+            commands::board_cmd::todo_level,
+            commands::board_cmd::task_save,
+            commands::board_cmd::task_delete,
+            commands::board_cmd::group_open,
+            commands::board_cmd::group_add,
+            commands::board_cmd::group_up,
+            commands::board_cmd::group_down,
+            commands::board_cmd::group_color,
+            commands::board_cmd::group_name,
+            commands::board_cmd::group_del,
+            commands::board_cmd::group_save,
+            commands::board_cmd::board_import,
+            commands::board_cmd::md_mode,
+            commands::board_cmd::md_import_run,
+            commands::board_cmd::board_export,
+            // today 组（11）
+            commands::today_cmd::today_get,
+            commands::today_cmd::today_add,
+            commands::today_cmd::today_md,
+            commands::today_cmd::today_clear,
+            commands::today_cmd::today_toggle,
+            commands::today_cmd::today_edit,
+            commands::today_cmd::today_delete,
+            commands::today_cmd::today_level,
+            commands::today_cmd::today_task_save,
+            commands::today_cmd::today_child,
+            commands::today_cmd::today_task_delete,
+            // player 组（17）
+            commands::player_cmd::player_get,
+            commands::player_cmd::p_tasks_toggle,
+            commands::player_cmd::p_task_toggle,
+            commands::player_cmd::p_task_add,
+            commands::player_cmd::p_task_del,
+            commands::player_cmd::carousel_go,
+            commands::player_cmd::p_toggle,
+            commands::player_cmd::video_list,
+            commands::player_cmd::video_picker_close,
+            commands::player_cmd::video_picker_random,
+            commands::player_cmd::video_picker_pick,
+            commands::player_cmd::player_toggle,
+            commands::player_cmd::player_mute,
+            commands::player_cmd::player_volume,
+            commands::player_cmd::player_seek,
+            commands::player_cmd::p_seek,
+            commands::player_cmd::player_sound,
+            // pages 组（7）
+            commands::pages_cmd::pages_get,
+            commands::pages_cmd::toast_get,
+            commands::pages_cmd::video_open,
+            commands::pages_cmd::vm_close,
+            commands::pages_cmd::vm_toggle,
+            commands::pages_cmd::vm_mute,
+            commands::pages_cmd::vm_max,
+            // shell 组（5）
+            commands::shell_cmd::shell_get,
+            commands::shell_cmd::open_window,
+            commands::shell_cmd::close_window,
+            commands::shell_cmd::minimize,
+            commands::shell_cmd::settings_tab,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -90,7 +228,16 @@ pub fn build() -> Builder<tauri::Wry> {
                     .unwrap_or_default()
             };
             hotkeys::rebind(&handle, &config);
-            windows::show_main(&handle, "today");
+            // 需求 R02-07：「启动后仅在托盘运行」开着时启动不弹主窗口，
+            // 窗口等用户点托盘或按热键时再显示；开机自启登记的命令行永远带
+            // `--minimized`，这类启动同样只留在托盘。
+            if config.tray_only || autostart::launch_minimized() {
+                if let Some(window) = handle.get_webview_window(windows::MAIN_LABELS[0]) {
+                    let _ = window.hide();
+                }
+            } else {
+                windows::show_main(&handle, "today");
+            }
             engine::start(&handle);
             Ok(())
         })

@@ -6,6 +6,7 @@
  */
 import { ref } from 'vue';
 
+import { bootstrapSharedData } from '../api/bootstrap';
 import type { Unsubscribe } from '../api/events';
 import { useBoardStore } from './useBoardStore';
 import { useLibraryStore } from './useLibraryStore';
@@ -94,6 +95,11 @@ function storesFor(label: WindowLabel): StartableStore[] {
 export async function startStores(label: WindowLabel = 'dev'): Promise<void> {
   if (started) return;
   started = true;
+
+  // 桌面端先对齐共享数据，首次启动时把基准播种进 Rust，之后各域视图才有内容可读。
+  if (label !== 'dev') {
+    await bootstrapSharedData();
+  }
 
   const list = storesFor(label);
   for (const store of list) {

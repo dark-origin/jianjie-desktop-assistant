@@ -9,6 +9,13 @@ pub mod app;
 pub mod domain;
 pub mod repo;
 
+// lib 的单元测试产物要自己挂上 Tauri 的 Windows 资源：
+// `cargo:rustc-link-arg-tests` 只覆盖集成测试，单元测试程序没有 comctl32 v6
+// 清单，启动时会因找不到 `SetWindowSubclass` 等入口点直接退出（见 `build.rs`）。
+#[cfg(all(test, windows))]
+#[link(name = "resource", kind = "static")]
+unsafe extern "C" {}
+
 use tauri::RunEvent;
 
 /// 构建并启动桌面应用。

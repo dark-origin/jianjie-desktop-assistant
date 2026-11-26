@@ -7,9 +7,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import type { LockSessionView, PlayerView } from '../../api/types';
 import { ESCAPE_PRIORITIES, registerEscape } from '../../composables/useEscapeStack';
-import { playCue } from '../../mock/media';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useSchedulerStore } from '../../stores/useSchedulerStore';
 import { useSessionStore } from '../../stores/useSessionStore';
@@ -17,9 +15,6 @@ import CompleteLayer from './CompleteLayer.vue';
 import TaskRail from './TaskRail.vue';
 import VideoPicker from './VideoPicker.vue';
 import VideoStage from './VideoStage.vue';
-
-/** 会话带出的锁屏字段：播放器视图在运行时已合并这些值。 */
-type LockFields = Pick<LockSessionView, 'cueStart' | 'cueEnd'>;
 
 /** 命令失败对象的形状，与后端的 `CommandError` 一致。 */
 interface CommandFailure {
@@ -34,9 +29,6 @@ const session = useSessionStore();
 
 /** 播放器视图；首帧可能尚未加载。 */
 const view = computed(() => store.state);
-
-/** 播放器视图的锁屏字段视图。 */
-const lockView = computed(() => view.value as (PlayerView & LockFields) | null);
 
 /** 全部视频面板的开合，纯界面状态。 */
 const pickerOpen = ref(false);
@@ -127,20 +119,6 @@ watch(
     if (!open) {
       pickerOpen.value = false;
     }
-  },
-  { immediate: true },
-);
-
-/** 上一次的会话形态，用来只在跨入锁屏与完成层时各播一次提示音。 */
-const previous = ref({ open: false, complete: false });
-
-/** 进入锁屏与进入完成层时按设置播放提示音，同一状态只播一次。 */
-watch(
-  () => ({ open: view.value?.open ?? false, complete: view.value?.complete ?? false }),
-  (next) => {
-    if (next.open && !previous.value.open && lockView.value?.cueStart) playCue('start');
-    if (next.complete && !previous.value.complete && lockView.value?.cueEnd) playCue('end');
-    previous.value = next;
   },
   { immediate: true },
 );

@@ -274,7 +274,12 @@ export const NATIVE_COMMANDS = [
 /** 原生命令 id 的联合类型。 */
 export type NativeCommand = (typeof NATIVE_COMMANDS)[number];
 
-/** 原生命令的运行时集合，`callCommand` 用它决定投递到哪一侧。 */
+/**
+ * 原生命令的运行时集合。
+ *
+ * Tauri 环境里全部命令都直接走 Rust；这份表只剩一个用途：浏览器 Mock 据此
+ * 判断哪些命令交给 `src/mock/native.ts` 的替身、哪些交给 Mock handler。
+ */
 export const NATIVE_COMMAND_SET: ReadonlySet<string> = new Set(NATIVE_COMMANDS);
 
 /** 命令分组名，即 `COMMAND_GROUPS` 的键。 */
@@ -302,6 +307,42 @@ export const EVERY_COMMAND: readonly string[] = [...ALL_COMMANDS, ...NATIVE_COMM
 /** 任一 Mock 命令 id 的字面量联合。 */
 export type CommandName = (typeof ALL_COMMANDS)[number];
 
+/** 命令 id → 所属分组；同一个 id 只属于一个分组（见下方校验）。 */
+const GROUP_OF_COMMAND: ReadonlyMap<string, CommandGroup> = new Map(
+  (Object.keys(COMMAND_GROUPS) as CommandGroup[]).flatMap((group) =>
+    COMMAND_GROUPS[group].map((id) => [id, group] as const),
+  ),
+);
+
+/**
+ * 以原命令 id 注册到 Rust 的分组。
+ *
+ * 这三组的命令函数带 `#[tauri::command(rename = "...")]`，注册名与前端 id 逐字相同；
+ * 其余分组用函数名注册。
+ */
+const ORIGINAL_ID_GROUPS: Partial<Record<CommandGroup, true>> = {
+  shell: true,
+  player: true,
+  pages: true,
+};
+
+/**
+ * 把前端命令 id 映射成 Rust 侧注册名。
+ *
+ * 约定：`reminders`/`library`/`templates`/`board`/`today` 五组把 `.`/`-` 换成 `_`
+ * 即函数名；设置组除 `settings*` 以外的 id 函数名统一补 `settings_` 前缀；
+ * `shell`/`player`/`pages` 三组按原 id 注册；原生命令本来就是下划线命名，原样返回。
+ *
+ * @param id 前端命令 id，取值见 `COMMAND_GROUPS` 或 `NATIVE_COMMANDS`。
+ * @returns `invoke()` 使用的命令名。
+ */
+export function toRustCommandName(id: string): string {
+  const group = GROUP_OF_COMMAND.get(id);
+  if (group === undefined || ORIGINAL_ID_GROUPS[group] === true) return id;
+  const name = id.replace(/[.-]/g, '_');
+  return group === 'settings' && !name.startsWith('settings_') ? `settings_${name}` : name;
+}
+
 /**
  * 校验命令表：去重前后相等说明没有任何命令 id 在两个分组里重复。
  *
@@ -321,4 +362,17 @@ if (new Set(NATIVE_COMMANDS).size !== NATIVE_COMMANDS.length) {
 const overlap = ALL_COMMANDS.filter((name) => NATIVE_COMMAND_SET.has(name));
 if (overlap.length > 0) {
   throw new Error(`同一个命令既在 Mock 分组又在原生命令表里：${overlap.join('、')}`);
+}
+
+/**
+ * 校验 Rust 注册名：两条命令不能映射到同一个函数名，否则 `invoke()` 会投错命令。
+ */
+const RUST_NAME_OWNER = new Map<string, string>();
+for (const id of EVERY_COMMAND) {
+  const rust = toRustCommandName(id);
+  const owner = RUST_NAME_OWNER.get(rust);
+  if (owner !== undefined) {
+    throw new Error(`命令 ${owner} 与 ${id} 映射到同一个 Rust 命令名：${rust}`);
+  }
+  RUST_NAME_OWNER.set(rust, id);
 }

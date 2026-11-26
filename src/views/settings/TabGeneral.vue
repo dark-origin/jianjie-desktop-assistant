@@ -121,6 +121,18 @@ useHotkeyCapture({
           <el-switch :model-value="config.autoStart" data-act="flag" data-key="autoStart" @change="toggleFlag('autoStart')" />
         </div>
       </div>
+      <div class="set-row">
+        <div class="set-label"><span>启动后仅在托盘运行</span><p>关掉开机自启时不可用</p></div>
+        <div class="set-control">
+          <el-switch
+            :model-value="config.trayOnly"
+            data-act="flag"
+            data-key="trayOnly"
+            :disabled="!config.autoStart"
+            @change="toggleFlag('trayOnly')"
+          />
+        </div>
+      </div>
     </section>
 
     <section class="panel">
