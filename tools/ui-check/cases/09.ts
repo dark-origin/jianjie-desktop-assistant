@@ -1,8 +1,8 @@
 /**
  * 09 计划任务看板的界面用例。
  *
- * 覆盖八条验收：行数平均分配、折叠、Markdown 同步、删除最后一组的保护、
- * 调宽夹取、Tab 带子树调层级、导入覆盖/追加、导出文本首行。
+ * 覆盖：分组单行排列、折叠、Markdown 同步、调宽夹取、Tab 带子树调层级、
+ * 导入覆盖/追加、导出文本首行、分组拖动换序、任务跨分组拖动。
  * 每条用例使用独立页面，改动互不影响。
  */
 import type { CaseContext } from '../lib.ts';
@@ -26,15 +26,15 @@ async function openBoard(ctx: CaseContext): Promise<void> {
 }
 
 /**
- * 读取某个分组当前的网格行号（1 起）。
+ * 读取某个分组当前的网格列号（1 起）。
  *
  * @param ctx 用例上下文
  * @param laneId 分组 id
- * @returns `grid-row` 的数字文本，例如 `"1"`
+ * @returns `grid-column` 的数字文本，例如 `"1"`
  */
-async function laneRow(ctx: CaseContext, laneId: string): Promise<string> {
+async function laneColumn(ctx: CaseContext, laneId: string): Promise<string> {
   return ctx.page.eval<string>(
-    `document.querySelector('[data-lane="${laneId}"]').style.gridRow`,
+    `document.querySelector('[data-lane="${laneId}"]').style.gridColumn`,
   );
 }
 
@@ -101,23 +101,20 @@ async function deleteLane(ctx: CaseContext, laneId: string): Promise<void> {
 
 const board: Case[] = [
   {
-    name: '行数在 1/2/3 行之间按分组顺序平均分配',
+    name: '分组固定单行排列',
     async run(ctx) {
       await openBoard(ctx);
       await ctx.assert((await ctx.count('#lanes article.lane')) === 4, '初始应有 4 个分组');
-      await ctx.assert((await laneRow(ctx, 'l1')) === '1', '默认 2 行时 l1 在第 1 行');
-      await ctx.assert((await laneRow(ctx, 'l3')) === '2', '默认 2 行时 l3 在第 2 行');
-
-      await ctx.click('[data-act="board-lines"][data-n="1"]');
-      await ctx.wait(120);
-      await ctx.assert((await laneRow(ctx, 'l4')) === '1', '1 行时所有分组都在第 1 行');
-
-      await ctx.click('[data-act="board-lines"][data-n="3"]');
-      await ctx.wait(120);
-      await ctx.assert((await laneRow(ctx, 'l1')) === '1', '3 行时 l1 在第 1 行');
-      await ctx.assert((await laneRow(ctx, 'l2')) === '1', '3 行时 l2 也在第 1 行（4 个分组按 2/1/1 分配）');
-      await ctx.assert((await laneRow(ctx, 'l3')) === '2', '3 行时 l3 在第 2 行');
-      await ctx.assert((await laneRow(ctx, 'l4')) === '3', '3 行时 l4 在第 3 行');
+      await ctx.assert((await ctx.count('[data-act="board-lines"]')) === 0, '工具栏不再有行数切换');
+      await ctx.assert((await laneColumn(ctx, 'l1')) === '1', 'l1 在第 1 列');
+      await ctx.assert((await laneColumn(ctx, 'l2')) === '2', 'l2 在第 2 列');
+      await ctx.assert((await laneColumn(ctx, 'l3')) === '3', 'l3 在第 3 列');
+      await ctx.assert((await laneColumn(ctx, 'l4')) === '4', 'l4 在第 4 列');
+      const overflow = await ctx.page.eval<boolean>(`(() => {
+        const lanes = document.querySelector('#lanes');
+        return lanes.scrollWidth >= lanes.clientWidth;
+      })()`);
+      await ctx.assert(overflow, '单行放不下时分组网格可横向滚动');
     },
   },
   {
@@ -228,34 +225,69 @@ const board: Case[] = [
     },
   },
   {
-    name: '拖动分组支持行内换序、跨行插入且不替换',
+    name: '拖动分组在单行内换序且不替换',
     async run(ctx) {
       await openBoard(ctx);
       const order = () => ctx.page.eval<string>(
         "[...document.querySelectorAll('#lanes article.lane')].map((el) => el.dataset.lane).join(',')",
       );
-      const laneMove = (id: string, row: number, index: number) => ctx.page.eval(`(async () => {
+      const laneMove = (id: string, index: number) => ctx.page.eval(`(async () => {
         const entry = performance.getEntriesByType('resource')
           .map((item) => item.name)
           .find((name) => name.includes('/src/api/commands.ts'));
         const module = await import(entry ?? '/src/api/commands.ts');
-        await module.callCommand('lane-move', { id: ${JSON.stringify(id)}, row: ${row}, index: ${index} });
+        await module.callCommand('lane-move', { id: ${JSON.stringify(id)}, index: ${index} });
         return true;
       })()`);
       const before = await ctx.count('#lanes article.lane');
-      await laneMove('l1', 0, 1);
+      await laneMove('l1', 1);
       await ctx.wait(200);
-      ctx.assert((await order()).startsWith('l2,l1'), '同行右移后应为 l2,l1');
-      await laneMove('l1', 1, 0);
+      ctx.assert((await order()).startsWith('l2,l1'), '右移一格后应为 l2,l1');
+      await laneMove('l1', 9);
       await ctx.wait(200);
-      const after = await order();
-      ctx.assert(after.endsWith('l1') === false, '跨行移动后 l1 不应留在末尾');
+      ctx.assert((await order()).endsWith('l1'), '超出末尾下标时 l1 落到最后');
       ctx.assert((await ctx.attr('[data-lane="l1"]', 'data-lane')) === 'l1', '分组仍在看板上');
-      ctx.assert(
-        (await ctx.page.eval<string>("document.querySelector('[data-lane=\\\"l1\\\"]').style.gridRow")) === '2',
-        'l1 应落在第 2 行',
-      );
+      ctx.assert((await laneColumn(ctx, 'l1')) === '4', 'l1 应落在第 4 列（单行）');
       ctx.assert((await ctx.count('#lanes article.lane')) === before, '拖动不应替换或丢失任何分组');
+    },
+  },
+  {
+    name: '拖动任务到其他分组指定位置并带走子树',
+    async run(ctx) {
+      await openBoard(ctx);
+      const order = (lane: string) => ctx.page.eval<string>(
+        `[...document.querySelectorAll('[data-lane="${lane}"] .task')].map((el) => el.dataset.task).join(',')`,
+      );
+      const levels = (lane: string) => ctx.page.eval<string[]>(
+        `[...document.querySelectorAll('[data-lane="${lane}"] .task')].map((el) => el.dataset.level)`,
+      );
+      const taskMove = (fromLane: string, taskId: string, toLane: string, index: number) => ctx.page.eval(`(async () => {
+        const entry = performance.getEntriesByType('resource')
+          .map((item) => item.name)
+          .find((name) => name.includes('/src/api/commands.ts'));
+        const module = await import(entry ?? '/src/api/commands.ts');
+        await module.callCommand('todo-move', {
+          fromLane: ${JSON.stringify(fromLane)},
+          taskId: ${JSON.stringify(taskId)},
+          toLane: ${JSON.stringify(toLane)},
+          index: ${index},
+        });
+        return true;
+      })()`);
+
+      const beforeTotal = await ctx.count('#lanes .task');
+      await taskMove('l1', 't1', 'l3', 0);
+      await ctx.wait(250);
+
+      const l3 = await order('l3');
+      ctx.assert(l3.startsWith('t1,'), `t1 成为 l3 第一条一级任务，实际 ${l3}`);
+      ctx.assert(['t2', 't3', 't4'].every((id) => l3.includes(id)), `子树三条子任务全随迁，实际 ${l3}`);
+      ctx.assert((await levels('l3')).join(',') === '1,2,2,2,1', '被移任务变一级、子任务随之平移');
+      ctx.assert(l3.endsWith('t9'), `原一级任务 t9 仍在末尾，实际 ${l3}`);
+      ctx.assert((await order('l1')) === 't5', 'l1 只剩 t5');
+      ctx.assert((await ctx.text('.lane[data-lane="l1"] .lane-count')) === '完成 0 / 1', 'l1 完成数按剩余任务重算');
+      ctx.assert((await ctx.text('.lane[data-lane="l3"] .lane-count')) === '完成 3 / 5', 'l3 完成数为 3 / 5（随迁的 t2、t3 与原有 t9 均已完成）');
+      ctx.assert((await ctx.count('#lanes .task')) === beforeTotal, '移动前后任务总数不变');
     },
   },
 ];

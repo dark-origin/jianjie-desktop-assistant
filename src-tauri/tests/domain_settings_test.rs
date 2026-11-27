@@ -11,7 +11,7 @@ use jianjie_desktop_assistant_lib::domain::settings::{
     apply, cancel, default_snooze, export_text, is_dirty, is_hhmm, normalize_config, parse_import,
     reset, save, set_flag, set_hotkey, snooze_add, snooze_remove, snooze_reset, snooze_set,
     snap_volume, sync_video_id, toggle_flag, validate_config, write_value, FlagKey, HotkeyKey,
-    SettingValue, SettingsExport, DEFAULT_DURATION_MINUTES, MAX_BOARD_LINES, MAX_DURATION_MINUTES,
+    SettingValue, SettingsExport, DEFAULT_DURATION_MINUTES, MAX_DURATION_MINUTES,
     MAX_SNOOZE_OPTIONS, MIN_DURATION_MINUTES,
 };
 use serde_json::Value;
@@ -264,10 +264,9 @@ fn apply_keeps_saved_and_dirty_flag() {
 }
 
 #[test]
-fn cancel_restores_saved_config_reminders_and_board_lines() {
+fn cancel_restores_saved_config_and_reminders() {
     let saved = AppConfig {
         duration: 25,
-        board_lines: 3,
         ..sample_config()
     };
     let mut draft = sample_config();
@@ -277,11 +276,10 @@ fn cancel_restores_saved_config_reminders_and_board_lines() {
     let reminders_saved = vec![sample_reminder("r1")];
     let mut reminders = Vec::new();
 
-    let outcome = cancel(&saved, &mut draft, &mut applied, &reminders_saved, &mut reminders);
+    cancel(&saved, &mut draft, &mut applied, &reminders_saved, &mut reminders);
     assert_eq!(draft, saved);
     assert_eq!(applied, saved);
     assert_eq!(reminders, reminders_saved);
-    assert_eq!(outcome.board_lines, 3);
     assert!(!is_dirty(&draft, &saved, &reminders, &reminders_saved));
 }
 
@@ -289,7 +287,6 @@ fn cancel_restores_saved_config_reminders_and_board_lines() {
 fn reset_restores_defaults_without_touching_board_or_library() {
     let defaults = AppConfig {
         duration: 20,
-        board_lines: 2,
         ..sample_config()
     };
     let baseline = vec![sample_reminder("r1")];
@@ -379,10 +376,6 @@ fn validate_config_catches_each_boundary() {
     let mut config = sample_config();
     validate_config(&config).unwrap();
 
-    config.board_lines = 4;
-    assert_eq!(validate_config(&config).unwrap_err().code, "board-lines");
-    config.board_lines = 2;
-
     config.snooze = vec![5, 1];
     assert_eq!(validate_config(&config).unwrap_err().code, "snooze-invalid");
     config.snooze = default_snooze();
@@ -401,7 +394,6 @@ fn normalize_config_clamps_numeric_fields() {
         duration: 999,
         volume: 53,
         cue_volume: 102,
-        board_lines: 9,
         snooze: vec![130, 0, 5, 5, 7, 9, 11, 13],
         ..sample_config()
     };
@@ -409,7 +401,6 @@ fn normalize_config_clamps_numeric_fields() {
     assert_eq!(config.duration, MAX_DURATION_MINUTES);
     assert_eq!(config.volume, 55);
     assert_eq!(config.cue_volume, 100);
-    assert_eq!(config.board_lines, MAX_BOARD_LINES);
     assert_eq!(config.snooze, vec![1, 5, 7, 9, 11, 13]);
 }
 

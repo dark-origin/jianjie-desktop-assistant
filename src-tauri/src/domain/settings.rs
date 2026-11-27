@@ -44,10 +44,6 @@ pub const DEFAULT_SNOOZE: [u32; 5] = [1, 3, 5, 10, 15];
 pub const SNOOZE_POOL: [u32; 12] = [1, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120];
 /// 候选池用尽时，在末项基础上递增的分钟数。
 const SNOOZE_FALLBACK_STEP: u32 = 5;
-/// 看板分组行数下限，需求 R02-06。
-pub const MIN_BOARD_LINES: u8 = 1;
-/// 看板分组行数上限。
-pub const MAX_BOARD_LINES: u8 = 3;
 /// 热键合法组合必须包含的修饰键，需求 R02-09。
 pub const HOTKEY_MODIFIERS: [&str; 3] = ["Ctrl", "Alt", "Shift"];
 
@@ -365,14 +361,7 @@ pub fn apply(draft: &AppConfig, applied: &mut AppConfig) {
     *applied = draft.clone();
 }
 
-/// 取消后需要额外写回界面状态的东西。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CancelOutcome {
-    /// 需要写回看板的分组行数，需求 R02-06。
-    pub board_lines: u8,
-}
-
-/// 取消：读回上次保存的那份，范围含设置取值、开关、分组行数与提醒列表。
+/// 取消：读回上次保存的那份，范围含设置取值、开关与提醒列表。
 ///
 /// 模板、内容库标题与看板任务不在 `AppConfig` 与提醒列表里，按需求 5.4 的说明
 /// 不纳入还原（交付说明里会注明这条待确认项）。
@@ -382,13 +371,10 @@ pub fn cancel(
     applied: &mut AppConfig,
     reminders_saved: &[Reminder],
     reminders: &mut Vec<Reminder>,
-) -> CancelOutcome {
+) {
     *draft = saved.clone();
     *applied = saved.clone();
     *reminders = reminders_saved.to_vec();
-    CancelOutcome {
-        board_lines: saved.board_lines,
-    }
 }
 
 /// 重置全部配置：设置、提醒列表恢复出厂默认，需求 R02-17。
@@ -478,7 +464,6 @@ pub fn normalize_config(config: &mut AppConfig) {
         .clamp(MIN_DURATION_MINUTES, MAX_DURATION_MINUTES);
     config.volume = snap_volume(i64::from(config.volume));
     config.cue_volume = snap_volume(i64::from(config.cue_volume));
-    config.board_lines = config.board_lines.clamp(MIN_BOARD_LINES, MAX_BOARD_LINES);
     config.snooze = normalized_snooze(&config.snooze);
 }
 
@@ -541,12 +526,6 @@ pub fn validate_config(config: &AppConfig) -> DomainResult<()> {
         return Err(DomainError::new(
             "snooze-invalid",
             "稍后选项需为 1 到 120 分钟的升序不重复数值",
-        ));
-    }
-    if !(MIN_BOARD_LINES..=MAX_BOARD_LINES).contains(&config.board_lines) {
-        return Err(DomainError::new(
-            "board-lines",
-            "看板分组行数需为 1 到 3",
         ));
     }
     if config.tray_only && !config.auto_start {

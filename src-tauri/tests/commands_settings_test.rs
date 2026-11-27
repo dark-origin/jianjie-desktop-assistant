@@ -11,7 +11,7 @@ use commands_support as support;
 use jianjie_desktop_assistant_lib::app::commands::settings_cmd::rules;
 use jianjie_desktop_assistant_lib::app::media::{CueKind, CueSink};
 use jianjie_desktop_assistant_lib::domain::model::{Lang, ThemeMode};
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// 记录播放调用的假播放器，验证试听真的走到播放路径且不真的出声。
 #[derive(Default)]
@@ -322,31 +322,6 @@ fn settings_cue_play_respects_switch_and_mute() {
     rules::value(&mut state, &mut ui, "cueVolume", &json!(0)).unwrap();
     rules::cue_play(&mut state, &mut ui, CueKind::Start, &sink);
     assert!(sink.calls().is_empty(), "音量 0 是静音，不出声");
-}
-
-#[test]
-fn settings_cancel_rewrites_board_lines() {
-    let mut state = support::state();
-    let mut ui = support::ui();
-    // 先播种草稿，再把草稿改成 3 行；保存基线仍是 2 行。
-    rules::view(&state, &mut ui);
-    ui.config_draft.as_mut().unwrap().board_lines = 3;
-    // 看板域已经被改成分组 3 行。
-    {
-        let revision = state.store.snapshot().revision;
-        let mut data = state.store.data().unwrap().clone();
-        data.board["lines"] = json!(3);
-        state.store.commit(revision, data).unwrap();
-    }
-
-    let (view, changed) = rules::cancel(&mut state, &mut ui).unwrap();
-    assert_eq!(view.config.board_lines, 2);
-    assert!(changed.contains(&"board".to_string()), "取消要写回看板域");
-    assert_eq!(
-        state.store.data().unwrap().board["lines"],
-        Value::from(2),
-        "取消后看板回到上次保存的分组行数"
-    );
 }
 
 #[test]

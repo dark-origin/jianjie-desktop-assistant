@@ -28,12 +28,6 @@ pub const CODE_INVALID_PAYLOAD: &str = "task-invalid-payload";
 /// 共享数据尚未初始化时的业务码。
 pub const CODE_NOT_INITIALIZED: &str = "data-not-initialized";
 
-/// 看板默认行数（需求 09 的 R09-03）。
-pub const DEFAULT_BOARD_LINES: u8 = 2;
-
-/// 看板行数上限。
-pub const MAX_BOARD_LINES: u8 = 3;
-
 /// 看板分组默认宽度（像素）。
 pub const DEFAULT_LANE_WIDTH: u32 = 360;
 
@@ -114,11 +108,6 @@ fn default_lane_mode() -> String {
     "card".to_string()
 }
 
-/// 默认分组行数。
-const fn default_board_lines() -> u8 {
-    DEFAULT_BOARD_LINES
-}
-
 /// 默认分组宽度。
 const fn default_lane_width() -> u32 {
     DEFAULT_LANE_WIDTH
@@ -149,9 +138,6 @@ pub struct LaneData {
     /// 是否折叠。
     #[serde(default)]
     pub folded: bool,
-    /// 所在行号，从 0 开始。
-    #[serde(default)]
-    pub row: u32,
     /// 展示模式：`card` 或 `md`。
     #[serde(default = "default_lane_mode")]
     pub mode: String,
@@ -162,13 +148,12 @@ pub struct LaneData {
 
 impl LaneData {
     /// 新建空分组。
-    pub fn empty(id: Id, name: impl Into<String>, color: impl Into<String>, row: u32) -> Self {
+    pub fn empty(id: Id, name: impl Into<String>, color: impl Into<String>) -> Self {
         Self {
             id,
             name: name.into(),
             color: color.into(),
             folded: false,
-            row,
             mode: default_lane_mode(),
             tasks: Vec::new(),
         }
@@ -193,9 +178,6 @@ pub struct BoardData {
     /// 全部分组。
     #[serde(default)]
     pub lanes: Vec<LaneData>,
-    /// 分组行数。
-    #[serde(default = "default_board_lines")]
-    pub lines: u8,
     /// 分组宽度。
     #[serde(default = "default_lane_width")]
     pub lane_width: u32,
@@ -205,16 +187,8 @@ impl Default for BoardData {
     fn default() -> Self {
         Self {
             lanes: Vec::new(),
-            lines: DEFAULT_BOARD_LINES,
             lane_width: DEFAULT_LANE_WIDTH,
         }
-    }
-}
-
-impl BoardData {
-    /// 分组行数夹到 1–3。
-    pub fn row_count(&self) -> u32 {
-        u32::from(self.lines.clamp(1, MAX_BOARD_LINES))
     }
 }
 
@@ -318,13 +292,15 @@ pub struct LaneView {
     pub name: String,
     /// 分组配色。
     pub color: String,
-    /// 所在行号。
-    pub row: u32,
     /// 是否折叠。
     pub folded: bool,
     /// 展示模式。
     pub mode: String,
     /// 分组内任务。
+    ///
+    /// 契约：按显示顺序的**归一化前序**扁平表——层级从 1 开始逐层加一，`level == 1`
+    /// 即一棵任务树的根，子树的所有行紧跟在根之后。看板的任务拖动靠这条不变量把
+    /// 任意一行映射回它所属的一级任务，改动 `task_views` 的输出顺序会静默破坏落点计算。
     pub tasks: Vec<TaskViewItem>,
     /// 分组任务的 Markdown 文本。
     pub md_text: String,
@@ -340,8 +316,6 @@ pub struct LaneView {
 pub struct BoardView {
     /// 全部分组。
     pub lanes: Vec<LaneView>,
-    /// 分组行数。
-    pub lines: u8,
     /// 分组宽度。
     pub lane_width: u32,
     /// 全部已完成数。
@@ -598,7 +572,6 @@ pub fn board_view(board: &BoardData) -> BoardView {
             id: lane.id.clone(),
             name: lane.name.clone(),
             color: lane.color.clone(),
-            row: lane.row,
             folded: lane.folded,
             mode: lane.mode.clone(),
             tasks: task_views(&lane.tasks),
@@ -611,7 +584,6 @@ pub fn board_view(board: &BoardData) -> BoardView {
     let done = board.lanes.iter().map(|lane| done_count(&lane.tasks)).sum();
     BoardView {
         lanes,
-        lines: board.lines.clamp(1, MAX_BOARD_LINES),
         lane_width: board.lane_width,
         done,
         total,

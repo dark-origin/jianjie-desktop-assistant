@@ -55,6 +55,17 @@ export const DEFAULT_LANE_WIDTH = 360;
 /** 普通提示条的驻留时长（毫秒）。 */
 export const TOAST_MS = 5200;
 
+/**
+ * 任务拖动的自定义拖拽数据类型。
+ *
+ * `dragover` 阶段浏览器只暴露 `dataTransfer.types`，读不到数据内容；
+ * 用独立类型区分「拖的是任务」还是「拖的是分组」，避免依赖尚未刷新的组件状态。
+ */
+export const TASK_DRAG_TYPE = 'application/x-jianjie-task';
+
+/** 分组拖动的自定义拖拽数据类型，配对 {@link TASK_DRAG_TYPE} 使用。 */
+export const LANE_DRAG_TYPE = 'application/x-jianjie-lane';
+
 /** 重要提示条的驻留时长（毫秒）。 */
 export const TOAST_STICKY_MS = 9000;
 
@@ -168,7 +179,6 @@ export const COMMAND_GROUPS = {
   ],
   board: [
     'board.get',
-    'board-lines',
     'board-add-lane',
     'lane-create',
     'lane-del',
@@ -181,6 +191,7 @@ export const COMMAND_GROUPS = {
     'todo-edit',
     'todo-delete',
     'todo-level',
+    'todo-move',
     'task-save',
     'task-delete',
     'group-open',

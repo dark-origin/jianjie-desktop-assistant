@@ -1,7 +1,7 @@
 //! 任务模板文件：`templates.yml`。
 //!
 //! 模板结构由前端负责，Rust 原样透传（YAML ⇄ `serde_json::Value`）。
-//! 看板与今日清单已改存 SQLite，见 [`super::db_repo`]。
+//! 看板与今日清单另存 `todo.yml`，见 [`super::todo_repo`]。
 
 use std::path::Path;
 

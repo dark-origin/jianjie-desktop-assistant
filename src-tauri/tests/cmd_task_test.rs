@@ -197,7 +197,6 @@ fn board_toggle_cascades_and_serializes_back() {
             "id": "l1",
             "name": "今日重点",
             "color": "#07C160",
-            "row": 0,
             "folded": false,
             "mode": "card",
             "tasks": [
@@ -206,7 +205,6 @@ fn board_toggle_cascades_and_serializes_back() {
                 { "id": "b", "title": "整理桌面", "level": 1, "done": false }
             ]
         }],
-        "lines": 2,
         "laneWidth": 360
     }));
 
@@ -233,7 +231,6 @@ fn board_task_depth_stops_at_third_level_and_import_roundtrips() {
             "id": "l1",
             "name": "深度",
             "color": "#576B95",
-            "row": 0,
             "folded": false,
             "mode": "md",
             "tasks": [
@@ -242,7 +239,6 @@ fn board_task_depth_stops_at_third_level_and_import_roundtrips() {
                 { "id": "a2", "title": "三级", "level": 3, "done": false }
             ]
         }],
-        "lines": 2,
         "laneWidth": 360
     }));
     let err = board_cmd::add_lane_task_child(&mut board.lanes[0], &"a2".to_string())
@@ -270,38 +266,31 @@ fn board_task_depth_stops_at_third_level_and_import_roundtrips() {
 }
 
 #[test]
-fn board_rows_distribute_and_move_between_rows() {
+fn board_move_lane_reorders_in_single_row() {
     let mut board = board_of(&json!({
         "lanes": [
-            { "id": "l1", "name": "一", "color": "#07C160", "row": 0, "tasks": [] },
-            { "id": "l2", "name": "二", "color": "#576B95", "row": 0, "tasks": [] },
-            { "id": "l3", "name": "三", "color": "#A56A00", "row": 0, "tasks": [] },
-            { "id": "l4", "name": "四", "color": "#6B6B6B", "row": 0, "tasks": [] }
+            { "id": "l1", "name": "一", "color": "#07C160", "tasks": [] },
+            { "id": "l2", "name": "二", "color": "#576B95", "tasks": [] },
+            { "id": "l3", "name": "三", "color": "#A56A00", "tasks": [] },
+            { "id": "l4", "name": "四", "color": "#6B6B6B", "tasks": [] }
         ],
-        "lines": 3,
         "laneWidth": 360
     }));
 
-    board_cmd::even_distribute(&mut board);
-    assert_eq!(board.lanes.iter().map(|lane| lane.row).collect::<Vec<_>>(), vec![0, 0, 1, 2]);
-
-    assert!(board_cmd::move_lane(&mut board, &"l1".to_string(), 2.0, 0.0));
+    assert!(board_cmd::move_lane(&mut board, &"l1".to_string(), 2.0));
     assert_eq!(ids_lanes(&board), vec!["l2", "l3", "l1", "l4"]);
-    assert_eq!(board.lanes[2].row, 2);
 
-    board.lines = 2;
-    board_cmd::even_distribute(&mut board);
-    assert_eq!(board.lanes.iter().map(|lane| lane.row).collect::<Vec<_>>(), vec![0, 0, 1, 1]);
+    assert!(board_cmd::move_lane(&mut board, &"l1".to_string(), 9.0));
+    assert_eq!(ids_lanes(&board), vec!["l2", "l3", "l4", "l1"], "越界位置落到末尾");
 }
 
 #[test]
 fn board_group_draft_applies_names_colors_and_order() {
     let mut board = board_of(&json!({
         "lanes": [
-            { "id": "l1", "name": "旧名", "color": "#07C160", "row": 0, "tasks": [] },
-            { "id": "l2", "name": "保留", "color": "#576B95", "row": 0, "tasks": [] }
+            { "id": "l1", "name": "旧名", "color": "#07C160", "tasks": [] },
+            { "id": "l2", "name": "保留", "color": "#576B95", "tasks": [] }
         ],
-        "lines": 2,
         "laneWidth": 360
     }));
     let draft = vec![
@@ -316,7 +305,367 @@ fn board_group_draft_applies_names_colors_and_order() {
     assert_eq!(board.lanes[1].name, "未命名分组", "空名称保存后变成未命名分组");
 }
 
+/// 跨分组移动：子树整体迁移，层级整体平移，附加字段随每个节点一起搬到目标分组。
+#[test]
+fn board_move_task_moves_subtree_with_extras() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            {
+                "id": "l1", "name": "今日重点", "color": "#07C160",
+                "tasks": [
+                    { "id": "a", "title": "写周报", "level": 1, "done": false },
+                    { "id": "a1", "title": "收集数据", "level": 2, "done": false, "priority": "high", "due": "2026-11-20", "tags": ["数据"] },
+                    { "id": "a1x", "title": "导出报表", "level": 3, "done": false, "priority": "low" },
+                    { "id": "a2", "title": "写结论", "level": 2, "done": false },
+                    { "id": "b", "title": "整理桌面", "level": 1, "done": false }
+                ]
+            },
+            {
+                "id": "l2", "name": "本周交付", "color": "#576B95",
+                "tasks": [
+                    { "id": "c", "title": "锁屏白噪音", "level": 1, "done": false },
+                    { "id": "d", "title": "音量联动", "level": 1, "done": false }
+                ]
+            }
+        ],
+        "laneWidth": 360
+    }));
+    let before_total: usize = board.lanes.iter().map(|lane| lane.tasks.len()).sum();
+
+    let outcome = board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"a1".to_string(),
+        &"l2".to_string(),
+        1,
+    )
+    .expect("移动应成功");
+    assert_eq!(
+        outcome,
+        board_cmd::MovedTask::Moved {
+            title: "收集数据".to_string(),
+            target: "本周交付".to_string()
+        }
+    );
+
+    let reparsed = board_of(&serde_json::to_value(&board).expect("看板应能序列化"));
+    assert_eq!(ids(&reparsed.lanes[0].tasks), vec!["a", "a2", "b"], "源分组不再含被移子树");
+    assert_eq!(
+        ids(&reparsed.lanes[1].tasks),
+        vec!["c", "a1", "a1x", "d"],
+        "整棵子树按目标下标插入，子任务紧跟父任务"
+    );
+    assert_eq!(
+        reparsed.lanes[1].tasks.iter().map(|item| item.level).collect::<Vec<_>>(),
+        vec![1, 1, 2, 1],
+        "被移任务变一级、其子任务随之平移为二级"
+    );
+
+    let moved = &reparsed.lanes[1].tasks[1];
+    assert_eq!(moved.extra.get("priority"), Some(&json!("high")), "优先级随任务迁移");
+    assert_eq!(moved.extra.get("due"), Some(&json!("2026-11-20")), "截止日期随任务迁移");
+    assert_eq!(moved.extra.get("tags"), Some(&json!(["数据"])), "标签随任务迁移");
+    let child = &reparsed.lanes[1].tasks[2];
+    assert_eq!(child.extra.get("priority"), Some(&json!("low")), "子任务字段同样迁移");
+
+    let after_total: usize = reparsed.lanes.iter().map(|lane| lane.tasks.len()).sum();
+    assert_eq!(after_total, before_total, "移动前后任务总数不变");
+}
+
+/// 同组、目标分组不存在、任务不在源分组：都是空操作。
+#[test]
+fn board_move_task_same_lane_or_missing_is_noop() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            {
+                "id": "l1", "name": "一", "color": "#07C160",
+                "tasks": [
+                    { "id": "a", "title": "甲", "level": 1, "done": false },
+                    { "id": "b", "title": "乙", "level": 1, "done": false }
+                ]
+            },
+            { "id": "l2", "name": "二", "color": "#576B95", "tasks": [] }
+        ],
+        "laneWidth": 360
+    }));
+    let snapshot = serde_json::to_value(&board).expect("看板应能序列化");
+
+    let same = board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"a".to_string(),
+        &"l1".to_string(),
+        0,
+    )
+    .expect("同组不算错误");
+    assert_eq!(same, board_cmd::MovedTask::SameLane);
+
+    let no_lane = board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"a".to_string(),
+        &"lx".to_string(),
+        0,
+    )
+    .expect("分组缺失不算错误");
+    assert_eq!(no_lane, board_cmd::MovedTask::Missing);
+
+    let no_task = board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"zz".to_string(),
+        &"l2".to_string(),
+        0,
+    )
+    .expect("任务缺失不算错误");
+    assert_eq!(no_task, board_cmd::MovedTask::Missing);
+
+    assert_eq!(
+        serde_json::to_value(&board).expect("看板应能序列化"),
+        snapshot,
+        "三种空操作都不改动数据"
+    );
+}
+
+/// 移动后目标分组按「未完成在前、已完成在后」稳定重排。
+#[test]
+fn board_move_task_applies_completed_sort() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            {
+                "id": "l1", "name": "一", "color": "#07C160",
+                "tasks": [{ "id": "done-task", "title": "已完成", "level": 1, "done": true }]
+            },
+            {
+                "id": "l2", "name": "二", "color": "#576B95",
+                "tasks": [
+                    { "id": "u1", "title": "未完成一", "level": 1, "done": false },
+                    { "id": "u2", "title": "未完成二", "level": 1, "done": false }
+                ]
+            }
+        ],
+        "laneWidth": 360
+    }));
+
+    board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"done-task".to_string(),
+        &"l2".to_string(),
+        0,
+    )
+    .expect("移动应成功");
+
+    assert_eq!(
+        ids(&board.lanes[1].tasks),
+        vec!["u1", "u2", "done-task"],
+        "已完成任务被完成排序推到末尾，未完成任务保持原顺序"
+    );
+}
+
+/// 源分组父任务在子任务被移走后按剩余子任务重算完成态。
+#[test]
+fn board_move_task_recomputes_source_parent() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            {
+                "id": "l1", "name": "一", "color": "#07C160",
+                "tasks": [
+                    { "id": "p", "title": "父", "level": 1, "done": true },
+                    { "id": "p1", "title": "已完成子", "level": 2, "done": true },
+                    { "id": "p2", "title": "未完成子", "level": 2, "done": false }
+                ]
+            },
+            { "id": "l2", "name": "二", "color": "#576B95", "tasks": [] }
+        ],
+        "laneWidth": 360
+    }));
+
+    board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"p1".to_string(),
+        &"l2".to_string(),
+        0,
+    )
+    .expect("移动应成功");
+
+    let parent = board.lanes[0].tasks.iter().find(|item| item.id == "p").expect("父任务还在");
+    assert!(!parent.done, "剩余子任务未完成时父任务变回未完成");
+    assert_eq!(ids(&board.lanes[0].tasks), vec!["p", "p2"], "父任务仍排在最前");
+
+    // 反过来：把剩下的 p2 也移走，父任务失去全部子任务后保留自身状态（仍为未完成），
+    // 目标分组按完成排序把已完成的 p1 排到后面。
+    board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"p2".to_string(),
+        &"l2".to_string(),
+        1,
+    )
+    .expect("移动应成功");
+    let parent = board.lanes[0].tasks.iter().find(|item| item.id == "p").expect("父任务还在");
+    assert_eq!(
+        ids(&board.lanes[0].tasks),
+        vec!["p"],
+        "父任务失去全部子任务后单独留在源分组"
+    );
+    assert!(!parent.done, "失去全部子任务后保留自身未完成状态");
+    assert_eq!(ids(&board.lanes[1].tasks), vec!["p2", "p1"], "完成排序把已完成的 p1 排到后面");
+}
+
+/// 目标组含二三级任务时，下标按一级任务序号解释：插到该一级任务整棵树之后。
+#[test]
+fn board_move_task_index_counts_root_tasks_not_flat_rows() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            {
+                "id": "l1", "name": "一", "color": "#07C160",
+                "tasks": [{ "id": "a", "title": "待移动", "level": 1, "done": false }]
+            },
+            {
+                "id": "l2", "name": "二", "color": "#576B95",
+                "tasks": [
+                    { "id": "c", "title": "甲", "level": 1, "done": false },
+                    { "id": "c1", "title": "甲的子", "level": 2, "done": false },
+                    { "id": "d", "title": "乙", "level": 1, "done": false }
+                ]
+            }
+        ],
+        "laneWidth": 360
+    }));
+
+    board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"a".to_string(),
+        &"l2".to_string(),
+        1,
+    )
+    .expect("移动应成功");
+
+    assert_eq!(
+        ids(&board.lanes[1].tasks),
+        vec!["c", "c1", "a", "d"],
+        "index=1 表示插到第 2 条一级任务之前，不是插到扁平列表第 2 行之前"
+    );
+}
+
+/// 目标下标超出范围时追加到末尾，不会越界或丢弃任务。
+#[test]
+fn board_move_task_index_beyond_end_appends() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            { "id": "l1", "name": "一", "color": "#07C160",
+              "tasks": [{ "id": "a", "title": "待移动", "level": 1, "done": false }] },
+            { "id": "l2", "name": "二", "color": "#576B95",
+              "tasks": [
+                  { "id": "c", "title": "甲", "level": 1, "done": false },
+                  { "id": "d", "title": "乙", "level": 1, "done": false }
+              ] }
+        ],
+        "laneWidth": 360
+    }));
+
+    board_cmd::move_task_between_lanes(
+        &mut board,
+        &"l1".to_string(),
+        &"a".to_string(),
+        &"l2".to_string(),
+        99,
+    )
+    .expect("移动应成功");
+
+    assert_eq!(ids(&board.lanes[1].tasks), vec!["c", "d", "a"], "超界下标追加到末尾");
+    assert!(board.lanes[0].tasks.is_empty(), "源分组清空");
+}
+
 /// 看板分组 id 顺序。
 fn ids_lanes(board: &BoardData) -> Vec<String> {
     board.lanes.iter().map(|lane| lane.id.clone()).collect()
+}
+
+/// 用单分组看板跑「删到最后一个分组」的领域层等价操作：直接移除后视图仍可序列化。
+///
+/// `lane_del`/`group_del` 命令层已无「至少保留一个」守卫，这里的断言对象是
+/// 空看板经 `board_view` 拼装与 JSON 往返后仍是合法视图，界面拿到空分组列表。
+#[test]
+fn board_allows_deleting_the_last_lane_and_empty_board_roundtrips() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            { "id": "l1", "name": "唯一分组", "color": "#07C160", "tasks": [
+                { "id": "a", "title": "写周报", "level": 1, "done": false }
+            ] }
+        ],
+        "laneWidth": 360
+    }));
+
+    // 走命令层同款 helper（lane_del/group_del 内部就是它）：证明无「至少保留一个」守卫。
+    let name = board_cmd::remove_lane_by_id(&mut board, &"l1".to_string());
+    assert_eq!(name.as_deref(), Some("唯一分组"));
+    assert!(board.lanes.is_empty(), "删掉唯一分组后看板为空");
+
+    // 空看板仍能拼出合法视图并完成 JSON 往返（落盘/重读不丢结构）。
+    let view = task_shared::board_view(&board);
+    assert!(view.lanes.is_empty());
+    assert_eq!((view.done, view.total), (0, 0));
+
+    let value = serde_json::to_value(&board).expect("空看板应能序列化");
+    let mut reparsed = board_of(&value);
+    assert!(reparsed.lanes.is_empty());
+
+    // 空看板上仍可重建分组（lane_create 路径的领域等价操作）。
+    reparsed
+        .lanes
+        .push(task_shared::LaneData::empty("l9".into(), "新分组", "#07C160"));
+    assert_eq!(ids_lanes(&reparsed), vec!["l9"]);
+}
+
+/// 快速输入回车添加任务后，切到 Markdown 视图时序列化文本必须包含新任务。
+///
+/// 对应前端「输入任务回车添加 → 转换成 Markdown 格式不丢内容」的修复：
+/// `board_view` 每次都从任务树重新序列化 `md_text`，不依赖旧缓存。
+#[test]
+fn board_md_text_reflects_quickly_added_task() {
+    let mut board = board_of(&json!({
+        "lanes": [{
+            "id": "l1",
+            "name": "本周交付",
+            "color": "#576B95",
+            "mode": "card",
+            "tasks": [
+                { "id": "b", "title": "锁屏播放器白噪音", "level": 1, "done": false }
+            ]
+        }],
+        "laneWidth": 360
+    }));
+
+    // lane_task_add 的领域等价操作：非空标题插到本组最前。
+    board.lanes[0].tasks.insert(0, TaskItem::new("t-new".to_string(), "探针新增任务甲", 1, false));
+
+    let view = task_shared::board_view(&board);
+    assert!(view.lanes[0].md_text.contains("探针新增任务甲"), "新任务必须在 md_text 里");
+    assert!(view.lanes[0].md_text.contains("锁屏播放器白噪音"), "原有任务不丢");
+
+    // 再写回 Markdown（切视图后用户编辑文本）：往返后任务仍在。
+    board_cmd::apply_lane_markdown(&mut board.lanes[0], &view.lanes[0].md_text);
+    let titles_after = board.lanes[0].tasks.iter().map(|item| item.title.clone()).collect::<Vec<_>>();
+    assert!(titles_after.contains(&"探针新增任务甲".to_string()));
+}
+
+/// 空草稿保存应用空看板（分组管理删空后点「保存」的链路）。
+#[test]
+fn board_empty_group_draft_applies_empty_board() {
+    let mut board = board_of(&json!({
+        "lanes": [
+            { "id": "l1", "name": "唯一分组", "color": "#07C160", "tasks": [] }
+        ],
+        "laneWidth": 360
+    }));
+
+    board_cmd::apply_group_draft(&mut board, &[]);
+    assert!(board.lanes.is_empty(), "空草稿应清空看板");
+    let view = task_shared::board_view(&board);
+    assert!(view.lanes.is_empty());
+    assert_eq!((view.done, view.total), (0, 0));
 }

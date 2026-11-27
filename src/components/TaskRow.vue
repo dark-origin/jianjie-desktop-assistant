@@ -18,6 +18,12 @@ const props = defineProps<{
   variant?: 'board' | 'rail';
   /** 是否隐藏编辑铅笔（模板等不提供逐条编辑的清单使用）。 */
   hideEdit?: boolean;
+  /** 是否允许拖动本行（只有看板卡片视图开启，今日与模板不传）。 */
+  draggable?: boolean;
+  /** 本行是否正被拖动；为真时卡片显示拖动中态。 */
+  dragSource?: boolean;
+  /** 任务拖动落点相对本行的位置：`before` 贴上沿、`after` 贴下沿。 */
+  dropSide?: 'before' | 'after' | '';
 }>();
 
 const emit = defineEmits<{
@@ -29,10 +35,33 @@ const emit = defineEmits<{
   delete: [id: string];
   /** 请求调整层级，参数为 ±1（1 降级、-1 升级）与任务 id。 */
   level: [delta: number, id: string];
+  /** 开始拖动本行；参数为任务 id 与原生拖拽事件，供上层写拖拽数据。 */
+  dragstart: [id: string, event: DragEvent];
+  /** 拖动结束（含取消）。 */
+  dragend: [id: string];
 }>();
 
 /** 是否渲染为锁屏任务面板的行。 */
 const isRail = computed(() => props.variant === 'rail');
+
+/** 当前行是否可拖动：只有看板卡片视图开启。 */
+const canDrag = computed(() => !isRail.value && props.draggable === true);
+
+/**
+ * 开始拖动：把任务 id 与原生事件交给上层写拖拽数据。
+ *
+ * 拖拽数据由看板窗口统一写入，任务行只负责把事件转出。
+ */
+function onDragStart(event: DragEvent): void {
+  if (!canDrag.value) return;
+  emit('dragstart', props.task.id, event);
+}
+
+/** 拖动结束（含取消），让上层清掉落点提示。 */
+function onDragEnd(): void {
+  if (!canDrag.value) return;
+  emit('dragend', props.task.id);
+}
 
 /** 子任务完成百分比，没有子任务时为 0；rail 形态不展示进度。 */
 const percent = computed(() => {
@@ -71,12 +100,16 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <component
     :is="isRail ? 'li' : 'div'"
-    :class="isRail ? 'pl-task' : ['task', { 'is-done': task.done }]"
+    :class="isRail ? 'pl-task' : ['task', { 'is-done': task.done, 'is-drag-source': dragSource }]"
     :data-task="isRail ? undefined : task.id"
     :data-level="task.level"
+    :data-drop-side="isRail ? undefined : dropSide || undefined"
+    :draggable="canDrag ? 'true' : undefined"
     :tabindex="isRail ? undefined : '0'"
     :aria-label="isRail ? undefined : rowLabel"
     @keydown="onKeydown"
+    @dragstart="onDragStart"
+    @dragend="onDragEnd"
   >
     <button
       class="check"

@@ -147,8 +147,6 @@ export interface AppConfig {
   cueVolume: number;
   /** 稍后选项，分钟，1–120，最多 6 个。 */
   snooze: number[];
-  /** 看板分组行数，取消时还原。 */
-  boardLines: 1 | 2 | 3;
 }
 
 /** 提醒类型：锁屏型或弹窗型，新增时定死。 */
@@ -391,8 +389,6 @@ export interface LaneView {
   name: string;
   /** 分组主题色。 */
   color: string;
-  /** 所在行号，从 0 开始。 */
-  row: number;
   /** 是否折叠。 */
   folded: boolean;
   /** 展示模式。 */
@@ -409,8 +405,6 @@ export interface LaneView {
 export interface BoardView {
   /** 全部分组，按展示顺序排列。 */
   lanes: LaneView[];
-  /** 当前分组行数。 */
-  lines: 1 | 2 | 3;
   /** 分组宽度，全组共用，240–600。 */
   laneWidth: number;
   /** 全部已完成任务数。 */
@@ -691,8 +685,8 @@ export interface SharedData {
   library: { items: LibraryItem[]; defaultVideoId: Id | null };
   /** 模板列表，后端原样透传。 */
   templates: unknown;
-  /** 看板，只含 `lanes`、`lines`、`laneWidth`。 */
-  board: { lanes: unknown[]; lines: 1 | 2 | 3; laneWidth: number };
+  /** 看板，只含 `lanes`、`laneWidth`。 */
+  board: { lanes: unknown[]; laneWidth: number };
   /** 今日清单，只含 `items`。 */
   today: { items: unknown[] };
 }

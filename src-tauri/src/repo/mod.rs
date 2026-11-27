@@ -1,7 +1,7 @@
-//! 落盘层：设置、提醒、模板与内容库写成 YAML 文件，看板与今日清单写入 SQLite。
+//! 落盘层：设置、提醒、模板、看板与今日清单全部写成 `<root>/config/*.yml`。
 //!
-//! 配置类文件统一放在 `<root>/config/`（见 [`paths`]），文件名见各子模块常量；
-//! 高频改动的看板与今日清单在 `<root>/data/jianjie.db`（见 [`db_repo`]）。
+//! 配置文件统一放在 `<root>/config/`（见 [`paths`]），文件名见各子模块常量；
+//! 内容库不落盘，由内容目录扫描填充内存。
 //!
 //! 写入采用「旧文件留备份 → 临时文件 → 同目录改名」的方式：
 //! 1. 正式文件已存在时先复制成同名 `.bak`；
@@ -20,9 +20,10 @@ use serde::Serialize;
 use crate::domain::error::DomainError;
 
 pub mod config_repo;
-pub mod db_repo;
 pub mod paths;
+pub mod reminder_repo;
 pub mod task_repo;
+pub mod todo_repo;
 
 /// 读取并反序列化 YAML 文件。
 ///

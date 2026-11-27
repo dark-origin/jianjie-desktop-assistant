@@ -20,6 +20,9 @@ src-tauri/gen
 logs
 *.log
 
+# 打包产物：build-package.bat 生成
+/release/
+
 # 界面校验产物：截图可重建，基线留档用于比较
 tools/ui-check/out
 .screenshots/**/*.png

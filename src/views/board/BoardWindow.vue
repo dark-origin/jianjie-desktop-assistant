@@ -2,13 +2,14 @@
 /**
  * 计划任务看板窗口：工具栏、分组网格与四个弹窗。
  *
- * 视图与完成数全部来自 `useBoardStore`；行数、宽度、分组名与任务树的规则都在 Mock。
+ * 分组固定单行排列，宽度、分组名与任务树的规则都在后端。
  * 本组件只保存纯界面状态：哪个弹窗开着、编辑中的任务标题、导入方式与拖动中的分组。
- * DOM 结构与原型一致：`#lanes`、`article.lane[data-lane]`、`[data-act="board-lines"]` 等
+ * DOM 结构与原型一致：`#lanes`、`article.lane[data-lane]`、`[data-act="board-add-lane"]` 等
  * 钩子供截图回归与界面用例使用。
  */
 import { computed, onBeforeUnmount, ref } from 'vue';
 
+import { TASK_DRAG_TYPE } from '../../api/contract';
 import AppIcon from '../../components/AppIcon.vue';
 import WinFrame from '../../components/WinFrame.vue';
 import { confirm } from '../../composables/useConfirm';
@@ -21,28 +22,20 @@ import MdExportDialog from './MdExportDialog.vue';
 import MdImportDialog from './MdImportDialog.vue';
 import TaskEditDialog from './TaskEditDialog.vue';
 
-/** 分组行数的三个可选值。 */
-const LINE_OPTIONS = [1, 2, 3] as const;
-
 const board = useBoardStore();
 
 /** 看板视图；`null` 表示尚未加载。 */
 const view = computed<BoardLaneState | null>(() => board.state as BoardLaneState | null);
 /** 分组列表。 */
 const lanes = computed<LaneState[]>(() => view.value?.lanes ?? []);
-/** 每个分组所在列的序号（从 1 开始），用于网格定位。 */
+/** 每个分组所在列的序号（从 1 开始），等于它在 `lanes` 里的下标 + 1。 */
 const columns = computed<Map<string, number>>(() => {
-  const counters = new Map<number, number>();
   const result = new Map<string, number>();
-  for (const lane of lanes.value) {
-    const next = (counters.get(lane.row) ?? 0) + 1;
-    counters.set(lane.row, next);
-    result.set(lane.id, next);
-  }
+  lanes.value.forEach((lane, index) => result.set(lane.id, index + 1));
   return result;
 });
-/** 最多一行的分组数，决定网格列数。 */
-const columnCount = computed(() => Math.max(1, ...columns.value.values()));
+/** 网格列数：分组固定单行，列数即分组数。 */
+const columnCount = computed(() => Math.max(1, lanes.value.length));
 /** 分组管理草稿。 */
 const groupRows = computed<GroupRow[]>(() => view.value?.groupDraft ?? []);
 
@@ -67,15 +60,13 @@ const dragging = ref('');
 /**
  * 当前落点提示。
  *
- * `row` 是目标行号，`index` 是该行「去掉被拖分组之后」的插入下标，
- * `laneId` 负责高亮插入位置，`side` 为竖线贴在目标分组的哪一侧。
+ * `index` 是「去掉被拖分组之后」的插入下标，`laneId` 负责高亮插入位置，
+ * `side` 为竖线贴在目标分组的哪一侧，`tail` 表示落在最右侧空白区。
  */
 interface DropHint {
-  /** 目标行号，0 到 `lines - 1`。 */
-  row: number;
-  /** 目标行去掉自身后的插入下标。 */
+  /** 目标位置去掉自身后的插入下标。 */
   index: number;
-  /** 高亮哪个分组；行尾落点取该行最后一个分组。 */
+  /** 高亮哪个分组；行尾落点取最后一个分组。 */
   laneId: string;
   /** 竖线贴在该分组的左侧还是右侧。 */
   side: 'before' | 'after';
@@ -84,11 +75,6 @@ interface DropHint {
 }
 
 const dropHint = ref<DropHint | null>(null);
-
-/** 目标行里除被拖分组以外的分组，顺序即行内顺序。 */
-function rowPeers(row: number): LaneState[] {
-  return lanes.value.filter((lane) => lane.row === row && lane.id !== dragging.value);
-}
 
 /** 清掉拖动与落点提示，并解绑取消拖动的键盘监听。 */
 function cancelDrag(): void {
@@ -109,6 +95,11 @@ function startDrag(id: string): void {
   window.addEventListener('keydown', onDragKey);
 }
 
+/** 目标分组列表里去掉被拖分组后的序列；插入下标以它为准，与 Rust 移除后再插入的语义对齐。 */
+function lanePeers(): LaneState[] {
+  return lanes.value.filter((lane) => lane.id !== dragging.value);
+}
+
 /** 指针落在某个分组的左/右半区：插到它之前/之后。 */
 function hoverLane(payload: { id: string; side: 'before' | 'after' }): void {
   if (!dragging.value) return;
@@ -117,51 +108,26 @@ function hoverLane(payload: { id: string; side: 'before' | 'after' }): void {
     dropHint.value = null;
     return;
   }
-  const target = lanes.value.find((lane) => lane.id === payload.id);
-  if (!target) return;
-  const peers = rowPeers(target.row);
-  const base = peers.findIndex((lane) => lane.id === target.id);
+  const peers = lanePeers();
+  const base = peers.findIndex((lane) => lane.id === payload.id);
   if (base < 0) return;
   dropHint.value = {
-    row: target.row,
     index: payload.side === 'before' ? base : base + 1,
-    laneId: target.id,
+    laneId: payload.id,
     side: payload.side,
-    tail: false,
+    tail: payload.side === 'after' && base === peers.length - 1,
   };
 }
 
-/** 按落点纵坐标找最近的已存在分组行；没有分组时返回 `null`。 */
-function nearestRow(clientY: number): number | null {
-  const nodes = Array.from(document.querySelectorAll<HTMLElement>('#lanes .lane'));
-  let row: number | null = null;
-  let best = Number.POSITIVE_INFINITY;
-  for (const node of nodes) {
-    const lane = lanes.value.find((item) => item.id === node.dataset.lane);
-    if (!lane) continue;
-    const rect = node.getBoundingClientRect();
-    const distance = Math.abs(clientY - (rect.top + rect.height / 2));
-    if (distance < best) {
-      best = distance;
-      row = lane.row;
-    }
-  }
-  return row;
-}
-
-/** 指针在分组网格空白处：落到最近分组的左/右半区；超出最右分组时即行尾追加。 */
-function hoverBlank(clientX: number, clientY: number): void {
+/** 指针在分组网格空白处：落到最近分组的左/右半区；落在自己身上时按末尾追加。 */
+function hoverBlank(clientX: number): void {
   if (!dragging.value) return;
-  const row = nearestRow(clientY);
-  if (row === null) return;
-  const ids = new Set(lanes.value.filter((lane) => lane.row === row).map((lane) => lane.id));
   const nodes = Array.from(document.querySelectorAll<HTMLElement>('#lanes .lane'));
   let bestId = '';
   let best = Number.POSITIVE_INFINITY;
   let bestSide: 'before' | 'after' = 'before';
   for (const node of nodes) {
     const id = node.dataset.lane ?? '';
-    if (!ids.has(id)) continue;
     const rect = node.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
     const distance = Math.abs(clientX - center);
@@ -171,19 +137,17 @@ function hoverBlank(clientX: number, clientY: number): void {
       bestSide = clientX < center ? 'before' : 'after';
     }
   }
+  const peers = lanePeers();
   if (!bestId || bestId === dragging.value) {
-    // 落点只碰到自己：按行尾处理，避免提示停在自己身上。
-    const peers = rowPeers(row);
+    // 落点只碰到自己：按末尾处理，避免提示停在自己身上。
     const last = peers[peers.length - 1];
     if (!last) return;
-    dropHint.value = { row, index: peers.length, laneId: last.id, side: 'after', tail: true };
+    dropHint.value = { index: peers.length, laneId: last.id, side: 'after', tail: true };
     return;
   }
-  const peers = rowPeers(row);
   const base = peers.findIndex((lane) => lane.id === bestId);
   if (base < 0) return;
   dropHint.value = {
-    row,
     index: bestSide === 'before' ? base : base + 1,
     laneId: bestId,
     side: bestSide,
@@ -195,7 +159,7 @@ function hoverBlank(clientX: number, clientY: number): void {
 function onLanesDragOver(event: DragEvent): void {
   if ((event.target as HTMLElement | null)?.closest('.lane')) return;
   event.preventDefault();
-  hoverBlank(event.clientX, event.clientY);
+  hoverBlank(event.clientX);
 }
 
 /** 指针离开分组网格：清掉落点提示，拖动本身继续。 */
@@ -209,23 +173,19 @@ function onLanesDragLeave(event: DragEvent): void {
 function onLanesDrop(event: DragEvent): void {
   if ((event.target as HTMLElement | null)?.closest('.lane')) return;
   event.preventDefault();
-  hoverBlank(event.clientX, event.clientY);
+  hoverBlank(event.clientX);
   void commitDrop();
 }
 
-/** 提交一次移动：同位置落点直接跳过，其余交给 `lane-move`。 */
+/** 提交一次移动：落在原位时直接跳过，其余交给 `lane-move`。 */
 async function commitDrop(): Promise<void> {
   const id = dragging.value;
   const hint = dropHint.value;
   cancelDrag();
   if (!id || !hint) return;
-  const lane = lanes.value.find((item) => item.id === id);
-  if (!lane) return;
-  if (lane.row === hint.row) {
-    const current = lanes.value.filter((item) => item.row === hint.row).findIndex((item) => item.id === id);
-    if (current === hint.index) return;
-  }
-  await run('lane-move', { id, row: hint.row, index: hint.index });
+  const current = lanePeers().findIndex((item) => item.id === id);
+  if (current === hint.index) return;
+  await run('lane-move', { id, index: hint.index });
 }
 
 /** 某分组当前的插入指示方向；没有提示时为空字符串。 */
@@ -245,13 +205,173 @@ async function run<T = BoardState>(name: string, args?: Record<string, unknown>)
   return board.dispatch<T>(name, args);
 }
 
+/** 正在拖动的任务；`null` 表示当前没有任务拖动。 */
+const taskDrag = ref<{ id: string; laneId: string } | null>(null);
+
+/**
+ * 任务拖动落点。
+ *
+ * `index` 是目标分组一级任务里的插入下标，`anchorId` 是横线贴在哪条任务树上
+ * （空串表示落在分组空白区、追加到末尾），`side` 决定横线贴上沿还是下沿。
+ */
+interface TaskDropHint {
+  /** 目标分组 id。 */
+  laneId: string;
+  /** 目标分组一级任务里的插入下标。 */
+  index: number;
+  /** 落点贴在哪条一级任务上；空白区落点为空串。 */
+  anchorId: string;
+  /** 横线贴在目标任务的上沿还是下沿。 */
+  side: 'before' | 'after';
+}
+
+const taskHint = ref<TaskDropHint | null>(null);
+
+/** 任务拖动中按 Esc 取消。 */
+function onTaskDragKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') cancelTaskDrag();
+}
+
+/** 清掉任务拖动与落点提示，并解绑取消拖动的键盘监听。 */
+function cancelTaskDrag(): void {
+  taskDrag.value = null;
+  taskHint.value = null;
+  window.removeEventListener('keydown', onTaskDragKey);
+}
+
+/**
+ * 记录被拖动的任务及其所属分组。
+ *
+ * 分组拖动进行中时忽略任务拖动，避免两套拖拽状态同时生效。拖拽数据同时写入
+ * 自定义类型，供分组列在 `dragover` 里同步判断这是任务拖动还是分组拖动。
+ */
+function startTaskDrag(laneId: string, taskId: string, event: DragEvent): void {
+  if (dragging.value || !taskId) return;
+  taskDrag.value = { id: taskId, laneId };
+  taskHint.value = null;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(TASK_DRAG_TYPE, taskId);
+    event.dataTransfer.setData('text/plain', taskId);
+  }
+  window.addEventListener('keydown', onTaskDragKey);
+}
+
+/**
+ * 找目标分组里某个任务所属一级任务的位置、根任务 id 与整棵树最后一行的 id。
+ *
+ * 扁平任务列表按显示顺序排列，从该任务向上扫到第一个一级任务就是它的根；
+ * `ordinal` 是该根在一级任务里的序号，用于插入下标；`lastId` 是这棵树最后一个
+ * 后代行，`after` 落点的横线要贴在它下面，否则横线会画到树内部。
+ */
+function rootOfTask(
+  lane: LaneState,
+  taskId: string,
+): { ordinal: number; rootId: string; lastId: string } | null {
+  const at = lane.tasks.findIndex((task) => task.id === taskId);
+  if (at < 0) return null;
+  for (let index = at; index >= 0; index -= 1) {
+    if (lane.tasks[index].level === 1) {
+      const ordinal = lane.tasks.slice(0, index).filter((task) => task.level === 1).length;
+      let end = index;
+      while (end + 1 < lane.tasks.length && lane.tasks[end + 1].level > 1) end += 1;
+      return { ordinal, rootId: lane.tasks[index].id, lastId: lane.tasks[end].id };
+    }
+  }
+  return null;
+}
+
+/** 任务能否投进这个分组：必须跨组、目标分组存在且为卡片视图。 */
+function canDropTaskIn(laneId: string): boolean {
+  const drag = taskDrag.value;
+  if (!drag || drag.laneId === laneId) return false;
+  const lane = lanes.value.find((item) => item.id === laneId);
+  return Boolean(lane) && lane?.mode === 'card';
+}
+
+/** 写入落点；与当前落点完全相同时直接跳过，避免每次 dragover 都重渲染整个看板。 */
+function setTaskHint(next: TaskDropHint): void {
+  const current = taskHint.value;
+  if (
+    current &&
+    current.laneId === next.laneId &&
+    current.index === next.index &&
+    current.anchorId === next.anchorId &&
+    current.side === next.side
+  ) {
+    return;
+  }
+  taskHint.value = next;
+}
+
+/** 拒绝投放：清掉落点并把光标改成「不可放置」，避免用户以为已经放下。 */
+function rejectTaskDrop(event: DragEvent): void {
+  taskHint.value = null;
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+}
+
+/** 指针落在目标分组某条任务行上：按该行上/下半区决定插到所属一级任务树之前还是之后。 */
+function hoverTaskRow(laneId: string, taskId: string, event: DragEvent): void {
+  if (!canDropTaskIn(laneId)) {
+    rejectTaskDrop(event);
+    return;
+  }
+  const lane = lanes.value.find((item) => item.id === laneId);
+  if (!lane) return;
+  const root = rootOfTask(lane, taskId);
+  if (!root) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
+  const rect = row?.getBoundingClientRect();
+  const side: 'before' | 'after' = rect && event.clientY >= rect.top + rect.height / 2 ? 'after' : 'before';
+  setTaskHint({
+    laneId,
+    index: root.ordinal + (side === 'after' ? 1 : 0),
+    anchorId: side === 'after' ? root.lastId : root.rootId,
+    side,
+  });
+}
+
+/** 指针落在目标分组空白区：追加到该分组一级任务末尾。 */
+function hoverTaskBlank(laneId: string, event: DragEvent): void {
+  if (!canDropTaskIn(laneId)) {
+    rejectTaskDrop(event);
+    return;
+  }
+  const lane = lanes.value.find((item) => item.id === laneId);
+  if (!lane) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  setTaskHint({
+    laneId,
+    index: lane.tasks.filter((task) => task.level === 1).length,
+    anchorId: '',
+    side: 'after',
+  });
+}
+
+/** 在目标分组上释放任务：按当前落点发跨组移动命令。 */
+async function commitTaskDrop(laneId: string): Promise<void> {
+  const drag = taskDrag.value;
+  const hint = taskHint.value;
+  cancelTaskDrag();
+  if (!drag || !hint || drag.laneId === hint.laneId || hint.laneId !== laneId) return;
+  await run('todo-move', {
+    fromLane: drag.laneId,
+    taskId: drag.id,
+    toLane: hint.laneId,
+    index: hint.index,
+  });
+}
+
 onBeforeUnmount(cancelDrag);
+onBeforeUnmount(cancelTaskDrag);
 
 /** 分组在网格里的位置与主题色。 */
 function laneStyle(lane: LaneState): Record<string, string> {
   return {
     '--lane-color': lane.color,
-    gridRow: String(lane.row + 1),
     gridColumn: String(columns.value.get(lane.id) ?? 1),
   };
 }
@@ -259,11 +379,6 @@ function laneStyle(lane: LaneState): Record<string, string> {
 /** 切换最大化：原生命令直接改当前窗口，状态由 `window://maximized` 事件回填。 */
 function toggleMax(): void {
   void board.dispatch('window_toggle_maximize');
-}
-
-/** 切换分组行数。 */
-function setLines(n: number): void {
-  void run('board-lines', { n });
 }
 
 /** 打开新增分组弹窗，配色由命令给出。 */
@@ -411,20 +526,6 @@ async function copyExport(text: string): Promise<void> {
         <span class="progress-badge" id="board-progress"><i />完成 {{ view?.done ?? 0 }} / {{ view?.total ?? 0 }}</span>
         <div class="grow" />
         <span class="hint">看板宽度 <b id="lane-w-label">{{ view?.laneWidth ?? 360 }}</b> px · 拖动分组右边缘调整</span>
-        <span class="hint">分组行数</span>
-        <div class="seg" role="group" aria-label="分组排列行数">
-          <button
-            v-for="n in LINE_OPTIONS"
-            :key="n"
-            type="button"
-            data-act="board-lines"
-            :data-n="n"
-            :aria-pressed="(view?.lines ?? 2) === n ? 'true' : 'false'"
-            @click="setLines(n)"
-          >
-            {{ n }} 行
-          </button>
-        </div>
         <button type="button" class="icon-btn" data-act="group-open" aria-label="分组管理" title="分组管理" @click="openGroupDialog">
           <AppIcon name="sliders" :size="15" />
         </button>
@@ -436,8 +537,6 @@ async function copyExport(text: string): Promise<void> {
         class="lanes"
         id="lanes"
         aria-label="任务分组泳道"
-        :data-lines="view?.lines ?? 2"
-        :data-drop-row="dropHint ? String(dropHint.row) : undefined"
         :data-drop-index="dropHint ? String(dropHint.index) : undefined"
         :style="{ '--lane-cols': String(columnCount), '--lane-w': `${view?.laneWidth ?? 360}px` }"
         @dragover="onLanesDragOver"
@@ -452,11 +551,18 @@ async function copyExport(text: string): Promise<void> {
           :dragging="dragging === lane.id"
           :drop-side="dropSideOf(lane.id)"
           :drop-tail="isDropTail(lane.id)"
+          :task-dragging-id="taskDrag?.id ?? ''"
+          :task-hint="taskHint"
           @edit="openTaskEditor"
           @dragstart="startDrag"
           @dragover="hoverLane"
           @drop="commitDrop"
           @dragend="cancelDrag"
+          @task-dragstart="startTaskDrag"
+          @task-dragend="cancelTaskDrag"
+          @task-dragover="hoverTaskRow"
+          @task-blank-over="hoverTaskBlank"
+          @task-drop="commitTaskDrop"
         />
       </div>
     </div>

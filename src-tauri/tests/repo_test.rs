@@ -1,4 +1,4 @@
-//! repo 层的落盘行为：备份、损坏恢复、缺文件、原子写，YAML 文件名、SQLite 落点，以及共享域的完整往返。
+//! repo 层的落盘行为：备份、损坏恢复、缺文件、原子写，YAML 文件名，以及共享域的完整往返。
 //!
 //! 内容库来自内容目录扫描、不落盘，因此往返用例只覆盖设置、提醒、模板、看板与今日。
 //!
@@ -7,13 +7,16 @@
 //! 把根目录重定向到临时目录，并用一把锁串行（环境变量进程级共享）。跑完不残留。
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use jianjie_desktop_assistant_lib::app::store::{DOMAINS, SharedStore};
 use jianjie_desktop_assistant_lib::domain::error::CODE_STORAGE;
 use jianjie_desktop_assistant_lib::domain::model::{AppConfig, Library, SharedData};
-use jianjie_desktop_assistant_lib::repo::{self, config_repo, db_repo, paths, task_repo};
+use jianjie_desktop_assistant_lib::domain::seed;
+use jianjie_desktop_assistant_lib::repo::{
+    self, config_repo, paths, reminder_repo, task_repo, todo_repo,
+};
 use serde_json::{json, Value};
 
 /// 串行访问 `JIANJIE_HOME` 的锁；环境变量进程级共享，并行会互相覆盖。
@@ -50,6 +53,19 @@ fn with_home<T>(name: &str, run: impl FnOnce(PathBuf) -> T) -> T {
     unsafe { std::env::set_var(paths::ROOT_ENV, &home) };
     let _guard = HomeEnvGuard;
     run(home)
+}
+
+/// 旧版 SQLite 存档已废弃：`data/` 下不应再出现任何 `.db` 文件。
+fn has_legacy_db_file(home: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(home.join("data")) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry
+            .path()
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("db"))
+    })
 }
 
 /// 一份六个域都非空的样例数据。
@@ -172,9 +188,14 @@ fn save_domains_writes_yaml_files_and_reloads() {
         assert!(written, "首次初始化应写入");
 
         let domains: Vec<String> = DOMAINS.iter().map(|name| (*name).to_string()).collect();
-        store.save_domains(&domains).expect("五域落盘");
+        store.save_domains(&domains).expect("六域落盘");
 
-        for file_name in [config_repo::FILE_NAME, task_repo::TEMPLATES_FILE] {
+        for file_name in [
+            config_repo::FILE_NAME,
+            reminder_repo::FILE_NAME,
+            todo_repo::FILE_NAME,
+            task_repo::TEMPLATES_FILE,
+        ] {
             assert!(
                 config_dir.join(file_name).is_file(),
                 "{file_name} 应出现在配置目录"
@@ -182,8 +203,10 @@ fn save_domains_writes_yaml_files_and_reloads() {
             assert!(file_name.ends_with(".yml"), "{file_name} 应是 YAML 文件名");
         }
 
-        let db = home.join("data/jianjie.db");
-        assert!(db.is_file(), "看板与今日清单应落进 data/jianjie.db");
+        assert!(
+            !has_legacy_db_file(&home),
+            "看板与今日清单不再落 SQLite"
+        );
         assert!(
             !config_dir.join("library.yml").exists(),
             "内容库来自目录扫描，不应产生 library.yml"
@@ -199,7 +222,10 @@ fn save_domains_writes_yaml_files_and_reloads() {
         let loaded = SharedStore::load_from()
             .expect("应能读回")
             .expect("存档齐全时应返回数据");
-        assert_eq!(loaded.library.items.is_empty(), true, "内容库不落盘，读回的应是空库");
+        assert!(
+            loaded.library.items.is_empty(),
+            "内容库不落盘，读回的应是空库"
+        );
         // 内容库是内存态，落盘往返只比对设置、提醒、模板、看板与今日。
         let mut expected = data.clone();
         expected.library.items.clear();
@@ -212,24 +238,58 @@ fn save_domains_writes_yaml_files_and_reloads() {
 fn save_domains_skips_unchanged_domains() {
     with_home("partial", |home| {
         let config_dir = home.join("config");
-        let db = home.join("data/jianjie.db");
         let mut store = SharedStore::default();
-        store.init(sample_data());
+        let data = sample_data();
+        store.init(data.clone());
         store
             .save_domains(&["board".to_string()])
             .expect("只写看板");
 
-        assert!(db.is_file(), "只写看板也应建出数据库文件");
         assert!(
-            db_repo::load_board(&db).expect("读看板").is_some(),
-            "看板应写进数据库"
+            config_dir.join(todo_repo::FILE_NAME).is_file(),
+            "只写看板也应写出 todo.yml"
         );
         assert!(
-            db_repo::load_today(&db).expect("读今日清单").is_none(),
-            "未变化的今日清单不应写入"
+            !config_dir.join(config_repo::FILE_NAME).exists(),
+            "设置未变化不应写出 settings.yml"
         );
-        assert!(!config_dir.join(config_repo::FILE_NAME).exists());
-        assert!(!config_dir.join("today.yml").exists());
+        assert!(
+            !config_dir.join(reminder_repo::FILE_NAME).exists(),
+            "提醒未变化不应写出 reminders.yml"
+        );
+        assert!(
+            !config_dir.join(task_repo::TEMPLATES_FILE).exists(),
+            "模板未变化不应写出 templates.yml"
+        );
+        assert!(
+            !has_legacy_db_file(&home),
+            "不应留下旧版 SQLite 存档"
+        );
+
+        let todo = todo_repo::load(&config_dir)
+            .expect("应能读回 todo.yml")
+            .expect("文件应存在");
+        assert_eq!(todo.board, data.board, "todo.yml 应含当前看板");
+        assert_eq!(todo.today, data.today, "todo.yml 应整份写出今日清单");
+    });
+}
+
+#[test]
+fn save_domains_today_only_keeps_board() {
+    with_home("today-only", |home| {
+        let mut store = SharedStore::default();
+        let data = sample_data();
+        store.init(data.clone());
+        store
+            .save_domains(&["today".to_string()])
+            .expect("只写今日清单");
+
+        let todo = todo_repo::load(&home.join("config"))
+            .expect("应能读回 todo.yml")
+            .expect("文件应存在");
+        let memory = store.data().expect("已初始化");
+        assert_eq!(todo.board, memory.board, "只写今日不应丢掉看板");
+        assert_eq!(todo.today, memory.today, "今日清单应与内存一致");
     });
 }
 
@@ -238,7 +298,7 @@ fn config_file_round_trips_as_settings_yml() {
     let dir = temp_dir("config-roundtrip");
     let config = AppConfig::default();
 
-    config_repo::save(&dir, &config, &config, &[]).expect("写 settings.yml");
+    config_repo::save(&dir, &config, &config).expect("写 settings.yml");
 
     let path = dir.join("settings.yml");
     assert!(path.is_file(), "应写成 settings.yml");
@@ -247,13 +307,75 @@ fn config_file_round_trips_as_settings_yml() {
         text.contains("configSaved:"),
         "YAML 键应保持 camelCase，实际为：{text}"
     );
+    assert!(
+        !text.contains("remindersSaved:"),
+        "提醒已移到 reminders.yml，settings.yml 不应再含提醒，实际为：{text}"
+    );
 
     let loaded = config_repo::load(&dir)
         .expect("应能读回")
         .expect("文件应存在");
     assert_eq!(loaded.config_saved, config);
     assert_eq!(loaded.config_applied, config);
-    assert!(loaded.reminders_saved.is_empty());
+}
+
+#[test]
+fn reminders_file_round_trips_as_reminders_yml() {
+    let dir = temp_dir("reminders-roundtrip");
+    let reminders = seed::shared().reminders_saved;
+    assert!(!reminders.is_empty(), "种子应提供 r1–r5 提醒");
+
+    reminder_repo::save(&dir, &reminders).expect("写 reminders.yml");
+    assert!(
+        dir.join("reminders.yml").is_file(),
+        "应写成 reminders.yml"
+    );
+
+    let loaded = reminder_repo::load(&dir)
+        .expect("应能读回")
+        .expect("文件应存在");
+    assert_eq!(loaded.reminders_saved, reminders, "提醒落盘再读回应一致");
+}
+
+#[test]
+fn todo_file_round_trips_as_todo_yml() {
+    let dir = temp_dir("todo-roundtrip");
+    let mut sample = sample_data();
+    // 字符串里装数字与布尔值时，落盘再读回必须仍是字符串，不能被 YAML 解析改写。
+    sample.board = json!({
+        "lanes": [{
+            "id": "lane-1",
+            "tasks": [{ "title": "100", "due": "2026-11-20", "flag": "true" }],
+        }],
+        "lines": 2,
+        "laneWidth": 320,
+    });
+
+    todo_repo::save(&dir, &sample.board, &sample.today).expect("写 todo.yml");
+    assert!(dir.join("todo.yml").is_file(), "应写成 todo.yml");
+
+    let loaded = todo_repo::load(&dir)
+        .expect("应能读回")
+        .expect("文件应存在");
+    assert_eq!(loaded.board, sample.board, "看板落盘再读回应一致");
+    assert_eq!(loaded.today, sample.today, "今日清单落盘再读回应一致");
+
+    let task = &loaded.board["lanes"][0]["tasks"][0];
+    assert_eq!(task["title"], "100", "数字样字符串应原样保留");
+    assert_eq!(task["due"], "2026-11-20", "日期字符串应原样保留");
+    assert_eq!(task["flag"], "true", "布尔样字符串应原样保留");
+    assert!(task["title"].is_string(), "title 应仍是字符串");
+    assert!(task["flag"].is_string(), "flag 应仍是字符串");
+}
+
+#[test]
+fn todo_file_without_today_is_corrupt() {
+    // 独立目录、不写 `.bak`：缺键必须报错，而不是回退到备份。
+    let dir = temp_dir("todo-missing-today");
+    fs::write(dir.join("todo.yml"), "board:\n  lanes: []\n").expect("写缺少 today 的 todo.yml");
+
+    let err = todo_repo::load(&dir).expect_err("缺 today 键应视为损坏");
+    assert_eq!(err.code, CODE_STORAGE);
 }
 
 #[test]

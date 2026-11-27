@@ -35,7 +35,6 @@ function buildSharedData() {
     templates: state.templates,
     board: {
       lanes: state.board.lanes,
-      lines: state.board.lines,
       laneWidth: state.board.laneWidth,
     },
     today: { items: state.today.items },

@@ -13,6 +13,7 @@ use crate::app::commands::task_shared::{
 };
 use crate::app::{engine, events};
 use crate::domain::markdown;
+use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, Id, ToastKind};
 use crate::domain::task_tree::{self, LANE_COLORS};
 
@@ -73,12 +74,10 @@ fn edit_board<T>(
     })
 }
 
-/// 删除分组的三种结局：分组不在、只剩一个分组、已删除。
+/// 删除分组的两种结局：分组不在、已删除。
 enum LaneDelete {
     /// 分组不存在，界面保持原样。
     Missing,
-    /// 只剩一个分组，拒绝删除并提示。
-    Last,
     /// 已删除，带上分组名称用于提示。
     Deleted(String),
 }
@@ -121,24 +120,6 @@ fn mode_text(append: bool) -> &'static str {
     if append { "append" } else { "replace" }
 }
 
-/// 按行数把分组平均分配，多余的从前面的行开始多一个。
-pub fn even_distribute(board: &mut BoardData) {
-    let rows = board.row_count();
-    let count = u32::try_from(board.lanes.len()).unwrap_or(0);
-    let base = count / rows;
-    let remainder = count % rows;
-    let mut cursor = 0_u32;
-    for row in 0..rows {
-        let take = base + u32::from(row < remainder);
-        for _ in 0..take {
-            if let Some(lane) = board.lanes.get_mut(usize::try_from(cursor).unwrap_or(0)) {
-                lane.row = row;
-            }
-            cursor += 1;
-        }
-    }
-}
-
 /// 找任务所在的分组下标：优先用调用方给的分组，否则全盘搜索。
 fn lane_of_task(board: &BoardData, lane_id: Option<&Id>, task_id: &Id) -> Option<usize> {
     if let Some(lane_id) = lane_id
@@ -161,6 +142,18 @@ fn rewrite_tasks<T>(
     apply: impl FnOnce(&mut Vec<task_tree::TaskNode>) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
     let extras = task_shared::extras_of(&lane.tasks);
+    rewrite_tasks_with(lane, extras, apply)
+}
+
+/// 用调用方给定的附加字段表改写分组任务。
+///
+/// 跨分组移动时目标组的字段表要含搬过来的子树字段，所以把字段来源从
+/// 「本组现有任务」提升成参数；本组内部改写仍走 [`rewrite_tasks`]。
+fn rewrite_tasks_with<T>(
+    lane: &mut LaneData,
+    extras: std::collections::HashMap<Id, serde_json::Map<String, Value>>,
+    apply: impl FnOnce(&mut Vec<task_tree::TaskNode>) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
     let mut forest = task_shared::forest_of(&lane.tasks);
     let out = apply(&mut forest)?;
     lane.tasks = task_shared::flatten_with_extras(&forest, &extras);
@@ -204,7 +197,6 @@ pub fn import_board(board: &mut BoardData, text: &str, append: bool) -> Option<(
     if parsed.is_empty() {
         return None;
     }
-    let row = board.row_count().saturating_sub(1);
     let made: Vec<LaneData> = parsed
         .into_iter()
         .enumerate()
@@ -213,7 +205,6 @@ pub fn import_board(board: &mut BoardData, text: &str, append: bool) -> Option<(
             name: lane.name,
             color: LANE_COLORS[index % LANE_COLORS.len()].to_string(),
             folded: false,
-            row,
             mode: "card".into(),
             tasks: task_shared::flatten_forest(&lane.tasks),
         })
@@ -224,7 +215,6 @@ pub fn import_board(board: &mut BoardData, text: &str, append: bool) -> Option<(
         board.lanes.extend(made);
     } else {
         board.lanes = made;
-        even_distribute(board);
     }
     Some((lanes, tasks))
 }
@@ -240,85 +230,128 @@ fn normalized_group_name(raw: &str) -> String {
     }
 }
 
-/// 保存分组管理：应用名称、配色与顺序，新分组落到最后一行。
+/// 保存分组管理：应用名称、配色与顺序，新分组落到末尾。
 pub fn apply_group_draft(board: &mut BoardData, draft: &[GroupRow]) {
     let mut rebuilt = Vec::with_capacity(draft.len());
-    for row in draft {
-        let name = normalized_group_name(&row.name);
-        let position = board.lanes.iter().position(|lane| lane.id == row.id);
+    for draft_row in draft {
+        let name = normalized_group_name(&draft_row.name);
+        let position = board.lanes.iter().position(|lane| lane.id == draft_row.id);
         match position {
             Some(index) => {
                 let mut lane = board.lanes[index].clone();
                 lane.name = name;
-                lane.color = row.color.clone();
+                lane.color = draft_row.color.clone();
                 rebuilt.push(lane);
             }
             None => rebuilt.push(LaneData::empty(
-                row.id.clone(),
+                draft_row.id.clone(),
                 name,
-                row.color.clone(),
-                board.row_count().saturating_sub(1),
+                draft_row.color.clone(),
             )),
         }
     }
     board.lanes = rebuilt;
 }
 
-/// 把一个分组移到目标行与列，返回是否移动成功。
-pub fn move_lane(board: &mut BoardData, id: &Id, row: f64, index: f64) -> bool {
+/// 把一个分组移到单行里的指定位置，返回是否移动成功。
+pub fn move_lane(board: &mut BoardData, id: &Id, index: f64) -> bool {
     let Some(position) = board.lanes.iter().position(|lane| lane.id == *id) else {
         return false;
     };
-    let max_row = f64::from(board.row_count().saturating_sub(1));
-    let target_row = row.round().clamp(0.0, max_row) as u32;
-    let mut lane = board.lanes.remove(position);
-    let peers: Vec<usize> = board
-        .lanes
-        .iter()
-        .enumerate()
-        .filter(|(_, peer)| peer.row == target_row)
-        .map(|(index, _)| index)
-        .collect();
-    let insert_at = (index.round().max(0.0) as usize).min(peers.len());
-    let anchor = peers.get(insert_at).copied();
-    let last = peers.last().copied();
-    lane.row = target_row;
-    match (anchor, last) {
-        (Some(at), _) => board.lanes.insert(at, lane),
-        (None, Some(at)) => board.lanes.insert(at + 1, lane),
-        (None, None) => board.lanes.push(lane),
-    }
+    let lane = board.lanes.remove(position);
+    let insert_at = (index.round().max(0.0) as usize).min(board.lanes.len());
+    board.lanes.insert(insert_at, lane);
     true
+}
+
+/// 跨分组移动任务的三种结局。
+#[derive(Debug, PartialEq)]
+pub enum MovedTask {
+    /// 已移动；带任务标题与目标分组名，供提示条使用。
+    Moved { title: String, target: String },
+    /// 源分组与目标分组相同，不改动任何数据。
+    SameLane,
+    /// 分组或任务不存在，不改动任何数据。
+    Missing,
+}
+
+/// 把一条任务连同它的整棵子树移到另一个分组的指定位置。
+///
+/// 被拖任务成为目标分组的一级任务，子树层级整体平移，完成状态与相对顺序保持不变；
+/// 附加字段按任务 id 随子树迁移，不依赖目标分组原有的字段表。
+///
+/// 子树高度在改写任何数据之前先校验，函数自身不会留下半成品状态。
+///
+/// # Errors
+/// 子树层数超过三级上限时返回 `task-depth-limit`。
+pub fn move_task_between_lanes(
+    board: &mut BoardData,
+    from_lane: &Id,
+    task_id: &Id,
+    to_lane: &Id,
+    index: usize,
+) -> Result<MovedTask, CommandError> {
+    if from_lane == to_lane {
+        return Ok(MovedTask::SameLane);
+    }
+    let Some(from_index) = board.lanes.iter().position(|lane| lane.id == *from_lane) else {
+        return Ok(MovedTask::Missing);
+    };
+    let Some(to_index) = board.lanes.iter().position(|lane| lane.id == *to_lane) else {
+        return Ok(MovedTask::Missing);
+    };
+    if task_shared::index_of(&board.lanes[from_index].tasks, task_id).is_none() {
+        return Ok(MovedTask::Missing);
+    }
+    // 防御性校验：`forest_of` 已把层级夹到三级，正常数据走不到这里；
+    // 保留是为了在任何改写之前失败，函数自身不依赖调用方回滚。
+    let probe = task_shared::forest_of(&board.lanes[from_index].tasks);
+    let Some(node) = task_tree::find_task(&probe, task_id) else {
+        return Ok(MovedTask::Missing);
+    };
+    if node.subtree_depth() > task_tree::MAX_TASK_DEPTH {
+        return Err(CommandError::from(DomainError::new(
+            task_tree::ERR_TASK_DEPTH_LIMIT,
+            format!("任务最多 {} 级", task_tree::MAX_TASK_DEPTH),
+        )));
+    }
+    let source_extras = task_shared::extras_of(&board.lanes[from_index].tasks);
+
+    // 摘出子树，同时把子树各节点的附加字段按 id 收出来，随后带到目标分组。
+    let (subtree, carried) = rewrite_tasks(&mut board.lanes[from_index], |forest| {
+        let subtree = task_tree::take_subtree(forest, task_id)
+            .ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
+        let carried: std::collections::HashMap<Id, serde_json::Map<String, Value>> =
+            task_shared::flatten_forest(std::slice::from_ref(&subtree))
+                .into_iter()
+                .filter_map(|item| {
+                    source_extras
+                        .get(&item.id)
+                        .map(|extra| (item.id, extra.clone()))
+                })
+                .collect();
+        Ok((subtree, carried))
+    })?;
+    let title = subtree.title.clone();
+
+    let mut target_extras = task_shared::extras_of(&board.lanes[to_index].tasks);
+    target_extras.extend(carried);
+    let target_name = board.lanes[to_index].name.clone();
+    rewrite_tasks_with(&mut board.lanes[to_index], target_extras, |forest| {
+        task_tree::place_as_root(forest, subtree, index)?;
+        Ok(())
+    })?;
+
+    Ok(MovedTask::Moved {
+        title,
+        target: target_name,
+    })
 }
 
 /// 读取整个看板。
 #[tauri::command]
 pub fn board_get(app: AppHandle) -> Result<Value, CommandError> {
     snapshot(&app, json!({}))
-}
-
-/// 切换分组行数并按分组顺序平均分配。
-#[tauri::command]
-pub fn board_lines(app: AppHandle, n: f64) -> Result<Value, CommandError> {
-    let lines = n.round().clamp(1.0, f64::from(task_shared::MAX_BOARD_LINES)) as u8;
-    // 分组行数也是设置项（需求 R02-06）：草稿在界面态里，先更新再提交共享域，
-    // 三份副本按保存语义一起对上，取消设置时才不会把刚改的行数又还原回去。
-    {
-        let mut settings_ui = crate::app::commands::ui::lock_ui();
-        if let Some(draft) = settings_ui.config_draft.as_mut() {
-            draft.board_lines = lines;
-        }
-    }
-    task_shared::update_shared(&app, |data| {
-        let mut board = task_shared::parse_board(&data.board)?;
-        board.lines = lines;
-        even_distribute(&mut board);
-        data.board = board_payload(&board)?;
-        data.config_saved.board_lines = lines;
-        data.config_applied.board_lines = lines;
-        Ok(())
-    })?;
-    publish(&app, json!({}))
 }
 
 /// 点「新增分组」：只返回默认配色，弹窗由界面打开。
@@ -351,40 +384,33 @@ pub fn lane_create(app: AppHandle, name: String, color: String) -> Result<Value,
             color
         };
         task_tree::validate_lane_color(&color)?;
-        let row = board.row_count().saturating_sub(1);
         board
             .lanes
-            .push(LaneData::empty(task_shared::new_id("l"), &name, color, row));
+            .push(LaneData::empty(task_shared::new_id("l"), &name, color));
         Ok(board.lanes.len())
     })?;
     task_shared::toast(&app, None, "分组已创建", format!("{name} · 共 {total} 个分组"));
     publish(&app, json!({}))
 }
 
-/// 删除分组；只剩一个时拒绝。
+/// 按分组 id 移除分组及其全部任务；允许删掉最后一个分组，看板可为空。
+///
+/// 命令层（`lane_del`、`group_del`）与本测试共用的删除入口，便于断言守卫已移除。
+pub fn remove_lane_by_id(board: &mut BoardData, id: &Id) -> Option<String> {
+    let position = board.lanes.iter().position(|lane| lane.id == *id)?;
+    Some(board.lanes.remove(position).name)
+}
+
+/// 删除分组；删掉最后一个分组同样放行，看板可为空。
 #[tauri::command]
 pub fn lane_del(app: AppHandle, id: String) -> Result<Value, CommandError> {
     let outcome = edit_board(&app, |board| {
-        let Some(position) = board.lanes.iter().position(|lane| lane.id == id) else {
-            return Ok(LaneDelete::Missing);
-        };
-        if board.lanes.len() <= 1 {
-            return Ok(LaneDelete::Last);
-        }
-        let lane = board.lanes.remove(position);
-        Ok(LaneDelete::Deleted(lane.name))
+        Ok(remove_lane_by_id(board, &id)
+            .map(LaneDelete::Deleted)
+            .unwrap_or(LaneDelete::Missing))
     })?;
     match outcome {
         LaneDelete::Missing => snapshot(&app, json!({})),
-        LaneDelete::Last => {
-            task_shared::toast(
-                &app,
-                Some(ToastKind::Warn),
-                "至少保留一个分组",
-                "可以改名或清空任务，但不能删掉最后一个。",
-            );
-            snapshot(&app, json!({}))
-        }
         LaneDelete::Deleted(name) => {
             task_shared::toast(&app, None, "分组已删除", name);
             publish(&app, json!({}))
@@ -432,35 +458,14 @@ pub fn lane_resize(app: AppHandle, width: f64) -> Result<Value, CommandError> {
     publish(&app, json!({}))
 }
 
-/// 拖动换位：把分组放到目标行的指定列。
+/// 拖动换位：把分组放到单行里的指定位置。
 #[tauri::command]
-pub fn lane_move(app: AppHandle, id: String, row: f64, index: f64) -> Result<Value, CommandError> {
-    let moved = edit_board(&app, |board| {
-        let from_row = board
-            .lanes
-            .iter()
-            .find(|lane| lane.id == id)
-            .map(|lane| lane.row);
-        if !move_lane(board, &id, row, index) {
-            return Ok(None);
-        }
-        let target_row = board
-            .lanes
-            .iter()
-            .find(|lane| lane.id == id)
-            .map(|lane| lane.row)
-            .unwrap_or(0);
-        Ok(Some((from_row, target_row)))
-    })?;
-    let Some((from_row, target_row)) = moved else {
+pub fn lane_move(app: AppHandle, id: String, index: f64) -> Result<Value, CommandError> {
+    let moved = edit_board(&app, |board| Ok(move_lane(board, &id, index)))?;
+    if !moved {
         return snapshot(&app, json!({}));
-    };
-    let title = if from_row == Some(target_row) {
-        "分组已排序".to_string()
-    } else {
-        format!("分组已移动到第 {} 行", target_row + 1)
-    };
-    task_shared::toast(&app, None, title, "看板会按新的行与顺序排列。");
+    }
+    task_shared::toast(&app, None, "分组已排序", "看板会按新的顺序排列。");
     publish(&app, json!({}))
 }
 
@@ -549,6 +554,42 @@ pub fn todo_level(
     };
     task_shared::toast(&app, None, "层级已调整", format!("第 {level} 级"));
     publish(&app, json!({}))
+}
+
+/// 把任务连同整棵子树移到另一个分组的指定位置；同组或找不到时静默返回。
+#[tauri::command]
+pub fn todo_move(
+    app: AppHandle,
+    from_lane: String,
+    task_id: String,
+    to_lane: String,
+    index: f64,
+) -> Result<Value, CommandError> {
+    // 先只读判定：同组、分组缺失、任务不在源组都是常见空操作（同组拖动每次都会发生），
+    // 不该为此走一次提交——`commit` 会无条件自增版本号。
+    let board = load_board(&app)?;
+    let movable = from_lane != to_lane
+        && board.lanes.iter().any(|lane| lane.id == to_lane)
+        && board
+            .lanes
+            .iter()
+            .find(|lane| lane.id == from_lane)
+            .is_some_and(|lane| task_shared::index_of(&lane.tasks, &task_id).is_some());
+    if !movable {
+        return snapshot(&app, json!({}));
+    }
+
+    let index = index.round().max(0.0) as usize;
+    let outcome = edit_board(&app, |board| {
+        move_task_between_lanes(board, &from_lane, &task_id, &to_lane, index)
+    })?;
+    match outcome {
+        MovedTask::Moved { title, target } => {
+            task_shared::toast(&app, None, "任务已移动", format!("{title} → {target}"));
+            publish(&app, json!({}))
+        }
+        MovedTask::SameLane | MovedTask::Missing => snapshot(&app, json!({})),
+    }
 }
 
 /// 保存任务标题；标题为空时返回失败，界面保持弹窗打开。
@@ -695,7 +736,7 @@ pub fn group_name(app: AppHandle, index: f64, name: String) -> Result<Value, Com
     snapshot(&app, draft_extras())
 }
 
-/// 删除草稿行；对应分组随之删除。
+/// 删除草稿行；对应分组随之删除。允许删掉最后一个分组，看板可为空。
 #[tauri::command]
 pub fn group_del(app: AppHandle, index: f64) -> Result<Value, CommandError> {
     let index = index.round().max(0.0) as usize;
@@ -703,36 +744,25 @@ pub fn group_del(app: AppHandle, index: f64) -> Result<Value, CommandError> {
     if index >= len {
         return snapshot(&app, draft_extras());
     }
-    if len <= 1 {
-        task_shared::toast(
-            &app,
-            Some(ToastKind::Warn),
-            "至少保留一个分组",
-            "不能删掉最后一个分组。",
-        );
-        return snapshot(&app, draft_extras());
-    }
     let row = ui().group_draft.remove(index);
     edit_board(&app, |board| {
-        board.lanes.retain(|lane| lane.id != row.id);
+        remove_lane_by_id(board, &row.id);
         Ok(())
     })?;
     task_shared::toast(&app, None, "已删除分组", row.name);
     publish(&app, draft_extras())
 }
 
-/// 保存分组管理：应用名称、配色与顺序。
+/// 保存分组管理：应用名称、配色与顺序。草稿为空同样应用，看板可为空。
 #[tauri::command]
 pub fn group_save(app: AppHandle) -> Result<Value, CommandError> {
     let draft = ui().group_draft.clone();
-    if draft.is_empty() {
-        return snapshot(&app, json!({}));
-    }
     let total = edit_board(&app, |board| {
         apply_group_draft(board, &draft);
         Ok(board.lanes.len())
     })?;
-    task_shared::toast(&app, None, "分组已保存", format!("{total} 个分组"));
+    let word = if total == 0 { "看板已清空".to_string() } else { format!("{total} 个分组") };
+    task_shared::toast(&app, None, "分组已保存", word);
     publish(&app, draft_extras())
 }
 

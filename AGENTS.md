@@ -24,7 +24,7 @@
 2. **`domain/` 不 import tauri**。它是纯 Rust 库，所有规则必须能脱离窗口写单元测试。
 3. **前端代码里不出现 `invoke`/`listen` 字面量**。所有通道调用集中在 `src/api/commands.ts` 和 `src/api/events.ts`。
 4. **常驻逻辑必须活过窗口关闭**：提醒到点、稍后重弹、暂停窗口轮询（每 20 秒）在 Rust 侧跑，前端只听事件弹页面。
-5. **数据落盘只经 `src-tauri/src/repo/`**，写入便携式存储根（开发态=项目根，打包态=程序目录，可用环境变量 `JIANJIE_HOME` 重定向）：配置在 `config/`（YAML），数据在 `data/`（SQLite 库、媒体），运行时缓存在 `cache/`；前端不直接碰文件。
+5. **数据落盘只经 `src-tauri/src/repo/`**，写入便携式存储根（开发态=项目根，打包态=程序目录，可用环境变量 `JIANJIE_HOME` 重定向）：配置在 `config/`（YAML），媒体与音频在 `data/`，运行时缓存在 `cache/`；前端不直接碰文件。
 6. **前端禁止业务性定时器**：`setInterval`/`setTimeout` 只许用于 UI 动画和倒计时显示（时长由事件载荷给出），轮询业务状态一律在 Rust。
 
 ---
@@ -94,14 +94,15 @@ views → stores → api → (Tauri IPC) → app/commands → domain → repo
 | repo 文件 | 管的存储 |
 |---|---|
 | `paths.rs` | 存储根解析与 `config/`、`data/`、`cache/` 目录布局 |
-| `config_repo.rs` | `config/settings.yml`（设置 + 提醒列表 + 内容目录 `contentDir`） |
-| `task_repo.rs` | `config/templates.yml`（模板；看板与今日已移 SQLite） |
-| `db_repo.rs` | `data/jianjie.db`（SQLite：看板 board、今日清单 today 两域文档表） |
+| `config_repo.rs` | `config/settings.yml`（上次保存的设置 + 已生效的设置） |
+| `reminder_repo.rs` | `config/reminders.yml`（锁屏与弹窗提醒共用的列表） |
+| `task_repo.rs` | `config/templates.yml`（模板） |
+| `todo_repo.rs` | `config/todo.yml`（计划看板 board + 今日清单 today） |
 | `noise_store.rs`（app 层） | `config/noise.yml`（声源索引）+ `data/noise/`（音频本体） |
 
 内容库不落盘：由内容目录扫描（`app/library_scan.rs`）填充内存 `Library`，条目 id 与标题取自文件名，时长解析自 MP4/WebM 元数据，封面用同目录同名 sidecar 图片或 Windows Shell 缩略图（缓存于 `cache/covers/`）；内容目录默认 `<root>/data/content`，可由设置里的 `contentDir` 覆盖。
 
-落盘规则：配置类写入必须「写临时文件 + 原子改名」，写前留一份 `.bak`；单文件损坏时从 `.bak` 恢复并告警。SQLite 自带事务与 WAL，不额外做 `.bak`。默认种子数据由 `domain/seed.rs` 权威提供，首次启动 Rust 自行播种。
+落盘规则：配置类写入必须「写临时文件 + 原子改名」，写前留一份 `.bak`；单文件损坏时从 `.bak` 恢复并告警。默认种子数据由 `domain/seed.rs` 权威提供，首次启动 Rust 自行播种。
 
 ## 3. 命名规范
 
@@ -210,6 +211,6 @@ views → stores → api → (Tauri IPC) → app/commands → domain → repo
 ## 禁止
 
 - 禁止改 `docs/模块需求/`（需求文档是定稿产物；确需修订先提出来）。
-- 禁止引入数据库、状态管理之外的重依赖（存储用 `config/*.yml` + `data/jianjie.db` SQLite；新增依赖须用户确认）。
+- 禁止引入数据库（存储统一用 `config/*.yml`）；新增依赖须用户确认。
 - 禁止执行 `git add`/`git commit`，提交由用户完成。
 - 临时文件写 `C:\Users\n0tf0\.omp\tmp\` 下的独立子目录，任务结束删除。

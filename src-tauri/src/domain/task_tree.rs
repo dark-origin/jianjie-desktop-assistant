@@ -521,6 +521,55 @@ fn normalize_after_move(tasks: &mut [TaskNode]) {
     sort_completed(tasks);
 }
 
+/// 把一条任务连同它的整棵子树从清单里摘出来，返回摘到的子树。
+///
+/// 摘走后源清单按既有规则重算父任务完成态并重排同级顺序；`id` 不存在时返回
+/// `None`，清单保持原样。调用方拿到子树后再用 [`place_as_root`] 放到别处。
+pub fn take_subtree(tasks: &mut Vec<TaskNode>, id: &Id) -> Option<TaskNode> {
+    let taken = take_in(tasks, id);
+    if taken.is_some() {
+        normalize_after_move(tasks);
+    }
+    taken
+}
+
+/// 递归实现 [`take_subtree`]：命中返回摘下的子树，未命中返回 `None`。
+fn take_in(nodes: &mut Vec<TaskNode>, id: &Id) -> Option<TaskNode> {
+    if let Some(index) = nodes.iter().position(|task| task.id == *id) {
+        return Some(nodes.remove(index));
+    }
+    for task in nodes.iter_mut() {
+        if let Some(taken) = take_in(&mut task.children, id) {
+            return Some(taken);
+        }
+    }
+    None
+}
+
+/// 把一棵子树作为一级任务插到清单的指定下标处，整棵子树的层级跟着平移。
+///
+/// 子树高度超过三级上限时报 [`ERR_TASK_DEPTH_LIMIT`]，清单保持原样；
+/// 下标超出末尾时追加到末尾。插入后按既有规则重算父任务完成态并重排同级顺序。
+///
+/// # Errors
+/// 子树层数超过 [`MAX_TASK_DEPTH`] 时返回 [`ERR_TASK_DEPTH_LIMIT`]。
+pub fn place_as_root(
+    tasks: &mut Vec<TaskNode>,
+    mut subtree: TaskNode,
+    index: usize,
+) -> Result<(), DomainError> {
+    if subtree.subtree_depth() > MAX_TASK_DEPTH {
+        return Err(DomainError::new(
+            ERR_TASK_DEPTH_LIMIT,
+            format!("任务最多 {MAX_TASK_DEPTH} 级"),
+        ));
+    }
+    set_subtree_depth(&mut subtree, TaskLevel::First.depth());
+    tasks.insert(index.min(tasks.len()), subtree);
+    normalize_after_move(tasks);
+    Ok(())
+}
+
 /// 把整棵子树的层级改成从 `depth` 开始的连续值。
 fn set_subtree_depth(node: &mut TaskNode, depth: u8) {
     node.level = TaskLevel::from_depth(depth);

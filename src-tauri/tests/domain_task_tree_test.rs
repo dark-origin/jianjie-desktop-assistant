@@ -5,11 +5,11 @@
 
 use jianjie_desktop_assistant_lib::domain::task_tree::{
     add_child, add_task, descendant_count, done_count, find_task, indent_task, normalize_lane_name,
-    normalize_quick_title, outdent_task, remove_task, rename_task, set_done, set_level, stats_for,
-    sync_levels, toggle_task, total_count, validate_lane_color, Lane, TaskLevel, TaskNode,
-    ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY, ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN,
-    ERR_TASK_NO_PREVIOUS, ERR_TASK_TITLE_EMPTY, LANE_COLORS, MAX_LANE_NAME_CHARS,
-    MAX_QUICK_TITLE_CHARS,
+    normalize_quick_title, outdent_task, place_as_root, remove_task, rename_task, set_done,
+    set_level, stats_for, sync_levels, take_subtree, toggle_task, total_count,
+    validate_lane_color, Lane, TaskLevel, TaskNode, ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY,
+    ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN, ERR_TASK_NO_PREVIOUS, ERR_TASK_TITLE_EMPTY,
+    LANE_COLORS, MAX_LANE_NAME_CHARS, MAX_QUICK_TITLE_CHARS,
 };
 
 /// 造一条任务，测试里不关心 id 规律。
@@ -308,6 +308,80 @@ fn indent_into_done_parent_reopens_it() {
         "b 应成为 a 的子任务"
     );
     assert!(!parent.done, "移入未完成子任务后父级要变回未完成");
+}
+
+#[test]
+fn take_subtree_removes_whole_subtree_and_normalizes() {
+    let mut tree = sample();
+    // a 已完成、子任务全完成，摘走其中一个已完成子任务后 a 仍应保持完成。
+    tree[0].done = true;
+    for child in &mut tree[0].children {
+        child.done = true;
+    }
+
+    let taken = take_subtree(&mut tree, &"a1".to_string()).expect("a1 应被摘出");
+    assert_eq!(taken.id, "a1");
+    assert_eq!(taken.level, TaskLevel::Second);
+    assert!(taken.done);
+
+    assert!(find_task(&tree, &"a1".to_string()).is_none(), "源清单里不应再有 a1");
+    let parent = node(&tree, "a");
+    assert_eq!(parent.children.len(), 1, "父任务只剩 a2");
+    assert!(parent.done, "剩余子任务全完成时父任务保持完成");
+
+    assert!(take_subtree(&mut tree, &"missing".to_string()).is_none());
+    assert_eq!(total_count(&tree), 3, "摘不到的 id 不改变清单");
+}
+
+#[test]
+fn take_subtree_reopens_parent_when_remaining_child_unfinished() {
+    let mut tree = sample();
+    tree[0].done = true;
+    tree[0].children[0].done = true;
+    // a2 保持未完成：摘走 a1 之后 a 只剩未完成的 a2，应回到未完成。
+    let taken = take_subtree(&mut tree, &"a1".to_string()).expect("a1 应被摘出");
+    assert!(taken.done);
+    assert!(!node(&tree, "a").done, "剩余子任务未完成时父任务要变回未完成");
+}
+
+#[test]
+fn place_as_root_rebases_levels_and_inserts_at_index() {
+    let mut target = vec![
+        task("x", "甲", TaskLevel::First, false),
+        task("y", "乙", TaskLevel::First, false),
+    ];
+    let mut moved = task("m", "移动", TaskLevel::Second, false);
+    moved
+        .children
+        .push(task("m1", "子", TaskLevel::Third, false));
+
+    place_as_root(&mut target, moved, 1).expect("层级在范围内应成功");
+
+    assert_eq!(target.len(), 3);
+    assert_eq!(target[1].id, "m", "按下标插入");
+    assert_eq!(target[1].level, TaskLevel::First, "子树根变成一级");
+    assert_eq!(target[1].children[0].level, TaskLevel::Second, "子任务层级跟着平移");
+
+    let mut appended = task("z", "末尾", TaskLevel::First, false);
+    appended.children.push(task("z1", "子", TaskLevel::Second, false));
+    place_as_root(&mut target, appended, 99).expect("超界下标应追加到末尾");
+    assert_eq!(target.last().unwrap().id, "z");
+}
+
+#[test]
+fn place_as_root_rejects_too_deep_subtree() {
+    let mut target = sample();
+    let mut deep = task("d", "一层", TaskLevel::Second, false);
+    let mut second = task("d1", "二层", TaskLevel::Third, false);
+    let mut third = task("d2", "三层", TaskLevel::Third, false);
+    third.children.push(task("d3", "四层", TaskLevel::Third, false));
+    second.children.push(third);
+    deep.children.push(second);
+
+    let before = total_count(&target);
+    let err = place_as_root(&mut target, deep, 0).expect_err("四层子树应被拒绝");
+    assert_eq!(err.code, ERR_TASK_DEPTH_LIMIT);
+    assert_eq!(total_count(&target), before, "拒绝时清单不变");
 }
 
 #[test]

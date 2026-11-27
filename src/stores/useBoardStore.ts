@@ -1,5 +1,5 @@
 /**
- * 计划任务看板状态镜像：分组、行数、宽度与任务完成数都读这里。
+ * 计划任务看板状态镜像：分组、分组宽度与任务完成数都读这里。
  */
 import { defineStore } from 'pinia';
 import { ref } from 'vue';

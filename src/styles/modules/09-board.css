@@ -9,3 +9,51 @@
 .board-toolbar .hint b {
   color: var(--fg);
 }
+
+/* ============ 任务卡片跨分组拖动 ============ */
+/* 可拖卡片用抓手光标；拖动期间源卡片变淡，避免和分组拖动 `.lane.dragging` 混用状态。 */
+.task[draggable="true"] {
+  cursor: grab;
+}
+
+.task[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.task.is-drag-source {
+  opacity: .55;
+  border-style: dashed;
+  background: var(--accent-soft);
+}
+
+/* 落点横线：贴目标任务的上沿或下沿，宽度跟随卡片（含二三级缩进）。 */
+.task[data-drop-side="before"]::after,
+.task[data-drop-side="after"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent-deep);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.task[data-drop-side="before"]::after {
+  top: -5px;
+}
+
+.task[data-drop-side="after"]::after {
+  bottom: -5px;
+}
+
+/* 落在分组空白区：横线画在任务列表末尾。 */
+.lane-body[data-task-drop="tail"]::after {
+  content: "";
+  display: block;
+  height: 2px;
+  margin-top: 6px;
+  border-radius: 1px;
+  background: var(--accent-deep);
+}

@@ -21,9 +21,6 @@ const RANDOM_CONTENT: &str = "random";
 const NO_VIDEO: &str = "none";
 
 
-/// 看板默认分组行数。
-const DEFAULT_BOARD_LINES: u8 = 2;
-
 /// 看板分组默认宽度，与前端 `DEFAULT_LANE_WIDTH` 一致。
 const DEFAULT_LANE_WIDTH: u32 = 360;
 
@@ -149,7 +146,7 @@ fn library() -> Library {
 fn board() -> Value {
     json!({
         "lanes": [
-            lane("l1", "今日重点", LANE_COLORS[0], 0, false, vec![
+            lane("l1", "今日重点", LANE_COLORS[0], false, vec![
                 task("t1", "完成看板拖拽交互", 1, false, "high", "2026-11-20", &["交互"]),
                 task("t2", "跨组移动与落点提示", 2, true, "mid", "2026-11-20", &[]),
                 task("t3", "组内排序", 2, true, "mid", "2026-11-20", &[]),
@@ -160,30 +157,28 @@ fn board() -> Value {
                 ),
                 task("t5", "整理 M3 需求清单", 1, false, "mid", "2026-11-22", &["需求"]),
             ]),
-            lane("l2", "本周交付", LANE_COLORS[1], 0, false, vec![
+            lane("l2", "本周交付", LANE_COLORS[1], false, vec![
                 task("t6", "锁屏播放器白噪音", 1, false, "high", "2026-11-23", &["播放器"]),
                 task("t7", "音量与静音联动", 2, true, "mid", "2026-11-23", &[]),
                 task("t8", "休息完成三种策略", 2, false, "low", "2026-11-24", &[]),
             ]),
-            lane("l3", "例行维护", LANE_COLORS[2], 1, false, vec![
+            lane("l3", "例行维护", LANE_COLORS[2], false, vec![
                 task("t9", "清理旧配置迁移脚本", 1, true, "low", "2026-11-25", &["技术债"]),
             ]),
-            lane("l4", "想法收集", LANE_COLORS[3], 1, true, vec![
+            lane("l4", "想法收集", LANE_COLORS[3], true, vec![
                 task("t10", "语音提醒文案库", 1, false, "low", "", &["灵感"]),
             ]),
         ],
-        "lines": DEFAULT_BOARD_LINES,
         "laneWidth": DEFAULT_LANE_WIDTH,
     })
 }
 
 /// 组装一个看板分组。
-fn lane(id: &str, name: &str, color: &str, row: u8, folded: bool, tasks: Vec<Value>) -> Value {
+fn lane(id: &str, name: &str, color: &str, folded: bool, tasks: Vec<Value>) -> Value {
     json!({
         "id": id,
         "name": name,
         "color": color,
-        "row": row,
         "folded": folded,
         "mode": "card",
         "tasks": tasks,

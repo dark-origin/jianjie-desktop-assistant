@@ -296,7 +296,7 @@ pub mod rules {
         let mut draft = saved.clone();
         let mut applied = saved.clone();
         let mut reminders = reminders_saved.clone();
-        let outcome = settings::cancel(
+        settings::cancel(
             &saved,
             &mut draft,
             &mut applied,
@@ -306,10 +306,8 @@ pub mod rules {
         *ui::config_draft(ui) = draft;
         *ui::reminders_draft(ui) = reminders;
         ui.selected_reminder = None;
-        // 需求 R02-06：分组行数属于取消范围，看板域要跟着回到上次保存的值。
         let changed = ui::update_store(state, |data| {
             data.config_applied = applied;
-            write_board_lines(&mut data.board, outcome.board_lines);
         })?;
         Ok((ui::settings_view(state, ui), changed))
     }
@@ -481,7 +479,6 @@ pub mod rules {
             pause_from: "23:00".into(),
             pause_to: "07:00".into(),
             snooze: vec![5, 10, 20],
-            board_lines: 3,
             lock_hotkey: vec!["Ctrl".into(), "Shift".into(), "L".into()],
             pause_hotkey: vec!["Ctrl".into(), "Shift".into(), "P".into()],
             board_hotkey: vec!["Ctrl".into(), "Shift".into(), "B".into()],
@@ -496,13 +493,6 @@ pub mod rules {
             crate::domain::reminder::create("r1".into(), ReminderKind::Lock),
             crate::domain::reminder::create("r2".into(), ReminderKind::Popup),
         ]
-    }
-
-    /// 把分组行数写回看板域；看板还没播种时不凭空造结构。
-    fn write_board_lines(board: &mut Value, lines: u8) {
-        if let Some(object) = board.as_object_mut() {
-            object.insert("lines".to_string(), Value::from(lines));
-        }
     }
 
     /// 把设置键收窄成布尔开关。

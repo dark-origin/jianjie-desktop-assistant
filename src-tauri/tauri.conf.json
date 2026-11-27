@@ -51,7 +51,8 @@
         "decorations": false,
         "resizable": true,
         "visible": false,
-        "focus": false
+        "focus": false,
+        "dragDropEnabled": false
       },
       {
         "label": "prelock",

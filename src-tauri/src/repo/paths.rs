@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! <root>/config   配置与索引文件
-//! <root>/data     业务数据（数据库、白噪音音频、内容库媒体）
+//! <root>/data     业务数据（白噪音音频、内容库媒体）
 //! <root>/cache    可重建的缓存
 //! ```
 
@@ -56,11 +56,6 @@ pub fn noise_audio_dir() -> PathBuf {
 /// 内容库媒体目录 `<root>/data/library`，不存在时创建。
 pub fn library_media_dir() -> PathBuf {
     ensure(data_dir().join("library"))
-}
-
-/// 业务数据库文件 `<root>/data/jianjie.db`；目录会创建，文件由数据库连接创建。
-pub fn db_path() -> PathBuf {
-    data_dir().join("jianjie.db")
 }
 
 /// 启动期一次性建立 config/data/cache 三个基础目录。

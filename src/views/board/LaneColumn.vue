@@ -6,9 +6,9 @@
  * `.lane-composer`、`.lane-resize`），任务行复用 `TaskTree`。所有操作都发看板命令，
  * 折叠、切换视图、调宽、勾选与层级调整的规则都留在 Mock 里。
  */
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-import { MAX_QUICK_TASK_LEN } from '../../api/contract';
+import { LANE_DRAG_TYPE, MAX_QUICK_TASK_LEN, TASK_DRAG_TYPE } from '../../api/contract';
 import AppIcon from '../../components/AppIcon.vue';
 import TaskTree from '../../components/TaskTree.vue';
 import { confirm } from '../../composables/useConfirm';
@@ -24,6 +24,15 @@ const props = defineProps<{
   dropSide?: 'before' | 'after' | '';
   /** 落点是否在本行末尾的空白区域（竖线仍在右侧）。 */
   dropTail?: boolean;
+  /** 正在拖动的任务 id；空串表示当前没有任务拖动。 */
+  taskDraggingId?: string;
+  /** 任务拖动落点：目标分组、一级任务插入下标与横线方向。 */
+  taskHint?: {
+    laneId: string;
+    index: number;
+    anchorId: string;
+    side: 'before' | 'after';
+  } | null;
 }>();
 
 const emit = defineEmits<{
@@ -37,6 +46,16 @@ const emit = defineEmits<{
   drop: [];
   /** 拖动结束（含取消），用于清理落点提示。 */
   dragend: [];
+  /** 开始拖动本分组的某条任务；带原任务 id 与原生事件。 */
+  taskDragstart: [laneId: string, taskId: string, event: DragEvent];
+  /** 任务拖动经过某条任务行。 */
+  taskDragover: [laneId: string, taskId: string, event: DragEvent];
+  /** 任务拖动经过本分组空白区。 */
+  taskBlankOver: [laneId: string, event: DragEvent];
+  /** 在本分组上释放任务。 */
+  taskDrop: [laneId: string];
+  /** 任务拖动结束。 */
+  taskDragend: [laneId: string];
 }>();
 
 const board = useBoardStore();
@@ -46,9 +65,15 @@ const quickTitle = ref('');
 /** Markdown 编辑区的本地文本；不与视图回写，避免打断输入光标。 */
 const mdText = ref(props.lane.mdText);
 
-/** 切到另一个分组时重新取该分组的 Markdown 文本；同组输入不再回写，避免打断光标。 */
+/**
+ * 切到另一个分组或刚切进 Markdown 视图时，取该分组当前序列化的文本。
+ *
+ * 触发点是 id 或视图模式变化的那一刻：同组持续输入时不回写，避免命令往返
+ * 把光标打回文本开头；快速输入新增的任务由 Rust 视图的 `mdText` 携带，
+ * 切入 md 读取的就是含新任务的最新文本。
+ */
 watch(
-  () => props.lane.id,
+  () => [props.lane.id, props.lane.mode] as const,
   () => {
     mdText.value = props.lane.mdText;
   },
@@ -106,17 +131,73 @@ async function deleteLane(): Promise<void> {
   if (ok) run('lane-del', { id: props.lane.id });
 }
 
-/** 开始拖动：把分组 id 写进拖拽数据，兼容 WebView2 的拖拽启动。 */
+/** 是否正处于任务拖动（由拖拽数据类型判断，`dragover` 时可同步读取）。 */
+function isTaskDrag(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes(TASK_DRAG_TYPE) ?? false;
+}
+
+/** 本分组的任务拖动落点；空串表示空落点。 */
+const taskHintForLane = computed(() => {
+  const hint = props.taskHint;
+  return hint && hint.laneId === props.lane.id ? hint : null;
+});
+
+/** 拖动经过本分组某条任务行：交给看板窗口算方向与插入下标。 */
+function onTaskAreaDragOver(event: DragEvent): void {
+  if (!isTaskDrag(event)) return;
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
+  if (row?.dataset.task) {
+    emit('taskDragover', props.lane.id, row.dataset.task, event);
+  } else {
+    emit('taskBlankOver', props.lane.id, event);
+  }
+}
+
+/** 在本分组上释放任务：阻止冒泡，避免触发分组拖动的落点处理。 */
+function onTaskAreaDrop(event: DragEvent): void {
+  if (!isTaskDrag(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('taskDrop', props.lane.id);
+}
+
+/** 在本分组上释放：任务拖动期间不提交分组移动。 */
+function onLaneDrop(event: DragEvent): void {
+  if (isTaskDrag(event)) return;
+  event.stopPropagation();
+  emit('drop');
+}
+
+/** 本分组某条任务行是否显示落点横线及方向。 */
+function taskDropSide(taskId: string): 'before' | 'after' | '' {
+  const hint = taskHintForLane.value;
+  if (!hint || hint.anchorId !== taskId) return '';
+  return hint.side;
+}
+
+/** 本分组是否处于空白区落点（横线画在任务列表末尾）。 */
+const isTaskDragTail = computed(() => Boolean(taskHintForLane.value) && taskHintForLane.value?.anchorId === '');
+
+/** 分组拖动结束（含取消）；任务拖动的 dragend 冒泡不走分组通道。 */
+function onLaneDragEnd(event: DragEvent): void {
+  if (isTaskDrag(event)) return;
+  emit('dragend');
+}
+
+/** 开始拖动：只认拖动手柄；任务卡片拖动不进入分组拖动。 */
 function onDragStart(event: DragEvent): void {
+  if (!(event.target as HTMLElement | null)?.closest('.lane-grip')) return;
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(LANE_DRAG_TYPE, props.lane.id);
     event.dataTransfer.setData('text/plain', props.lane.id);
   }
   emit('dragstart', props.lane.id);
 }
 
-/** 拖动经过本分组：按指针在左半区还是右半区给出插入方向。 */
+/** 拖动经过本分组：按指针在左半区还是右半区给出插入方向。任务拖动期间不产生分组落点。 */
 function onDragOver(event: DragEvent): void {
+  if (isTaskDrag(event)) return;
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const side = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
   emit('dragover', { id: props.lane.id, side });
@@ -176,8 +257,8 @@ onBeforeUnmount(stopResize);
     :data-drop-tail="dropTail ? 'true' : undefined"
     :style="{ '--lane-color': lane.color }"
     @dragover.prevent="onDragOver"
-    @drop.prevent="emit('drop')"
-    @dragend="emit('dragend')"
+    @drop.prevent="onLaneDrop"
+    @dragend="onLaneDragEnd"
   >
     <span v-if="dropSide" class="lane-drop-mark" :data-drop-mark="dropSide" aria-hidden="true" />
     <header class="lane-head">
@@ -231,8 +312,16 @@ onBeforeUnmount(stopResize);
         <AppIcon name="grip" :size="15" />
       </button>
     </header>
-    <div class="lane-body" :data-md="lane.mode === 'md' ? '1' : '0'" @click="onBodyClick">
-      <form class="lane-composer" :data-lane-form="lane.id" @submit.prevent="submitQuick">
+    <div
+      class="lane-body"
+      :data-md="lane.mode === 'md' ? '1' : '0'"
+      :data-task-drop="isTaskDragTail ? 'tail' : undefined"
+      @click="onBodyClick"
+      @dragover="onTaskAreaDragOver"
+      @drop="onTaskAreaDrop"
+    >
+      <!-- Markdown 视图自带清单文本框，快速输入框只属于卡片视图 -->
+      <form v-if="lane.mode !== 'md'" class="lane-composer" :data-lane-form="lane.id" @submit.prevent="submitQuick">
         <input
           class="input lane-input"
           type="text"
@@ -259,10 +348,15 @@ onBeforeUnmount(stopResize);
           v-for="task in lane.tasks"
           :key="task.id"
           :task="task"
+          :draggable="true"
+          :drag-source="taskDraggingId === task.id"
+          :drop-side="taskDropSide(task.id)"
           @toggle="toggleTask"
           @edit="emit('edit', $event)"
           @delete="deleteTask"
           @level="levelTask(task.id, $event)"
+          @dragstart="(id, event) => emit('taskDragstart', props.lane.id, id, event)"
+          @dragend="emit('taskDragend', props.lane.id)"
         />
         <p v-if="lane.tasks.length === 0" class="lane-empty">这个分组还没有任务。切换到 Markdown 视图可以直接写清单。</p>
       </template>

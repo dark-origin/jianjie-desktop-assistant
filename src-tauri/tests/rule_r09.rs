@@ -1,12 +1,11 @@
-//! 需求 09 中尚未被现有测试覆盖的看板规则：行数与宽度上限、快速输入插到最前、
-//! Markdown 追加导入、第三级再按 Tab 的反例与父任务进度只算直接子任务。
+//! 需求 09 中尚未被现有测试覆盖的看板规则：旧行数字段兼容、宽度上限、快速输入
+//! 插到最前、Markdown 追加导入、第三级再按 Tab 的反例与父任务进度只算直接子任务。
 
 use serde_json::json;
 
 use jianjie_desktop_assistant_lib::app::commands::board_cmd;
 use jianjie_desktop_assistant_lib::app::commands::task_shared::{
-    self, BoardData, TaskItem, DEFAULT_BOARD_LINES, DEFAULT_LANE_WIDTH, MAX_BOARD_LINES,
-    MAX_LANE_WIDTH, MIN_LANE_WIDTH,
+    self, BoardData, TaskItem, DEFAULT_LANE_WIDTH, MAX_LANE_WIDTH, MIN_LANE_WIDTH,
 };
 use jianjie_desktop_assistant_lib::domain::task_tree::{
     self, find_task, add_child, indent_task, TaskLevel, TaskNode, ERR_TASK_DEPTH_LIMIT,
@@ -27,31 +26,43 @@ fn task(id: &str, title: &str, level: TaskLevel) -> TaskNode {
 fn board() -> BoardData {
     task_shared::parse_board(&json!({
         "lanes": [
-            { "id": "l1", "name": "今日重点", "color": "#07C160", "row": 0, "tasks": [] },
-            { "id": "l2", "name": "稍后", "color": "#576B95", "row": 0, "tasks": [] }
+            { "id": "l1", "name": "今日重点", "color": "#07C160", "tasks": [] },
+            { "id": "l2", "name": "稍后", "color": "#576B95", "tasks": [] }
         ],
-        "lines": 2,
         "laneWidth": 360
     }))
     .expect("看板 JSON 应能解析")
 }
 
-/// R09-03：分组行数默认 2、上限 3，越界值被夹住。
+/// R09-03：分组固定单行，旧存档里的 `lines` 与分组 `row` 读取时被忽略。
 #[test]
-fn rule_r09_03_rows_limit() {
-    assert_eq!(DEFAULT_BOARD_LINES, 2, "看板分组行数默认 2");
-    assert_eq!(MAX_BOARD_LINES, 3, "看板分组行数上限 3");
+fn rule_r09_03_legacy_lines_and_row_are_ignored() {
+    let mut board = task_shared::parse_board(&json!({
+        "lanes": [
+            { "id": "l1", "name": "今日重点", "color": "#07C160", "row": 2, "tasks": [] },
+            { "id": "l2", "name": "稍后", "color": "#576B95", "tasks": [] }
+        ],
+        "lines": 3,
+        "laneWidth": 360
+    }))
+    .expect("旧存档多出的行数字段应被忽略");
 
-    let mut board = board();
-    board.lines = 3;
-    assert_eq!(board.row_count(), 3, "3 行是合法值");
-    board.lines = 9;
-    assert_eq!(board.row_count(), 3, "超过上限应夹到 3");
-    board.lines = 0;
-    assert_eq!(board.row_count(), 1, "低于下限应夹到 1");
+    assert_eq!(board.lanes.len(), 2, "旧字段不改变分组数量");
+    assert!(
+        board_cmd::move_lane(&mut board, &"l1".to_string(), 1.0),
+        "单行里仍能按位置换序"
+    );
+    assert_eq!(
+        board.lanes.iter().map(|lane| lane.id.clone()).collect::<Vec<_>>(),
+        vec!["l2", "l1"]
+    );
 
-    let view = task_shared::board_view(&board);
-    assert_eq!(view.lines, 1, "视图里的行数同样夹在 1–3");
+    let value = serde_json::to_value(&board).expect("看板应能序列化");
+    assert!(value.get("lines").is_none(), "写回时不再输出 lines");
+    assert!(
+        value["lanes"][0].get("row").is_none(),
+        "写回时不再输出分组行号"
+    );
 }
 
 /// R09-05：所有分组共用宽度，范围 240–600，默认 360。

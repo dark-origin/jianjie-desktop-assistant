@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
-use crate::repo::{config_repo, db_repo, paths, task_repo};
+use crate::repo::{config_repo, paths, reminder_repo, task_repo, todo_repo};
 
 /// 提交前最多记住多少个域的变化。
 pub const DOMAINS: [&str; 6] = ["settings", "reminders", "library", "templates", "board", "today"];
@@ -89,79 +89,88 @@ impl SharedStore {
         self.revision = revision;
     }
 
-    /// 从落盘位置加载共享域：设置与提醒在 `<root>/config/settings.yml`，
-    /// 模板在 `templates.yml`，看板与今日清单在 `<root>/data/jianjie.db`。
+    /// 从落盘位置加载共享域：设置与提醒分别在 `<root>/config/settings.yml`、
+    /// `reminders.yml`，模板在 `templates.yml`，看板与今日清单在 `todo.yml`。
     ///
     /// 内容库不落盘，读回的是空库，随后由内容目录扫描填充。
     /// 任一数据缺失都返回 `Ok(None)`，表示「还没有完整存档」，由启动链路用默认种子播种。
     ///
     /// # Errors
-    /// 文件或数据库损坏时返回 [`DomainError`]，调用方保持未初始化。
+    /// 任一文件损坏时返回 [`DomainError`]，调用方保持未初始化。
     pub fn load_from() -> Result<Option<SharedData>, DomainError> {
         let dir = paths::config_dir();
         let Some(config) = config_repo::load(&dir)? else {
+            warn_missing(config_repo::FILE_NAME);
+            return Ok(None);
+        };
+        let Some(reminders) = reminder_repo::load(&dir)? else {
+            warn_missing(reminder_repo::FILE_NAME);
             return Ok(None);
         };
         let Some(templates) = task_repo::load_templates(&dir)? else {
+            warn_missing(task_repo::TEMPLATES_FILE);
             return Ok(None);
         };
-        let db = paths::db_path();
-        let Some(board) = db_repo::load_board(&db)? else {
-            return Ok(None);
-        };
-        let Some(today) = db_repo::load_today(&db)? else {
+        let Some(todo) = todo_repo::load(&dir)? else {
+            warn_missing(todo_repo::FILE_NAME);
             return Ok(None);
         };
 
         Ok(Some(SharedData {
             config_saved: config.config_saved,
             config_applied: config.config_applied,
-            reminders_saved: config.reminders_saved,
+            reminders_saved: reminders.reminders_saved,
             // 内容库不再落盘：启动后由内容目录扫描填充，存档里读回空库即可。
             library: crate::domain::model::Library {
                 items: Vec::new(),
                 default_video_id: None,
             },
             templates,
-            board,
-            today,
+            board: todo.board,
+            today: todo.today,
         }))
     }
 
     /// 把发生变化的域写回落盘位置；还没初始化时什么也不做。
     ///
-    /// 设置与提醒同属 `settings.yml`，任一变化都整体重写；模板写 `templates.yml`，
-    /// 看板与今日清单写 `<root>/data/jianjie.db`。内容库是内容目录扫描结果，
+    /// 设置写 `settings.yml`、提醒写 `reminders.yml`、模板写 `templates.yml`；
+    /// 看板与今日清单同属 `todo.yml`，任一变化都整份重写。内容库是内容目录扫描结果，
     /// 只存在于内存，不会写盘。
     ///
+    /// 四个文件依次写入，不具跨文件原子性；中途失败时先写成功的文件已落盘，
+    /// 内存会回滚到提交前，因此磁盘可能比内存新。
+    ///
     /// # Errors
-    /// 任一文件或数据库写入失败时返回 [`DomainError`]，后续域不再写入。
+    /// 任一文件写入失败时返回 [`DomainError`]，后续域不再写入。
     pub fn save_domains(&self, domains: &[String]) -> Result<(), DomainError> {
         let Some(data) = self.data.as_ref() else {
             return Ok(());
         };
         let dir = paths::config_dir();
         let changed = |name: &str| domains.iter().any(|domain| domain == name);
-        if changed("settings") || changed("reminders") {
-            config_repo::save(
-                &dir,
-                &data.config_saved,
-                &data.config_applied,
-                &data.reminders_saved,
-            )?;
+        if changed("settings") {
+            config_repo::save(&dir, &data.config_saved, &data.config_applied)?;
         }
 
+        if changed("reminders") {
+            reminder_repo::save(&dir, &data.reminders_saved)?;
+        }
         if changed("templates") {
             task_repo::save_templates(&dir, &data.templates)?;
         }
-        if changed("board") {
-            db_repo::save_board(&paths::db_path(), &data.board)?;
-        }
-        if changed("today") {
-            db_repo::save_today(&paths::db_path(), &data.today)?;
+        if changed("board") || changed("today") {
+            todo_repo::save(&dir, &data.board, &data.today)?;
         }
         Ok(())
     }
+}
+
+/// 存档缺文件时打出告警：启动链路拿不到完整存档，会用默认种子重新播种。
+///
+/// 缺文件不是错误（首次启动就是这种状态），但「曾经有存档、后来少了一份」
+/// 会让用户数据看起来凭空消失，所以用 stderr 留一行可检索的痕迹。
+fn warn_missing(file_name: &str) {
+    eprintln!("配置存档缺失：{file_name}；将用默认种子重新播种");
 }
 
 /// 比较两个快照里哪些域发生了变化。

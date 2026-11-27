@@ -150,7 +150,6 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::tpl_cmd::tpl_append_ok,
             // board 组（28）
             commands::board_cmd::board_get,
-            commands::board_cmd::board_lines,
             commands::board_cmd::board_add_lane,
             commands::board_cmd::lane_create,
             commands::board_cmd::lane_del,
@@ -163,6 +162,7 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::board_cmd::todo_edit,
             commands::board_cmd::todo_delete,
             commands::board_cmd::todo_level,
+            commands::board_cmd::todo_move,
             commands::board_cmd::task_save,
             commands::board_cmd::task_delete,
             commands::board_cmd::group_open,

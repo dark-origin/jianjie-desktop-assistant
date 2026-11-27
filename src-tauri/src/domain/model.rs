@@ -233,8 +233,6 @@ pub struct AppConfig {
     pub cue_volume: u8,
     /// 稍后选项，分钟。
     pub snooze: Vec<u32>,
-    /// 看板分组行数，1–3。
-    pub board_lines: u8,
 }
 
 /// `tray_only` 的缺省值：启动后只在托盘。
@@ -272,7 +270,6 @@ impl Default for AppConfig {
             volume: 60,
             cue_volume: 60,
             snooze: vec![1, 3, 5, 10, 15],
-            board_lines: 2,
         }
     }
 }

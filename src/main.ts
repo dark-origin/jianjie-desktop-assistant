@@ -64,6 +64,10 @@ function readWindowLabel(): WindowLabel | null {
  * 桌面端命令与事件走 Tauri，浏览器联调台只渲染界面骨架，不替代后端。
  */
 async function bootstrap(): Promise<void> {
+  // 关掉 WebView 自带的右键菜单：应用没有需要右键的界面功能，
+  // 弹出的「刷新/检查元素」只会暴露调试入口，属于要关闭的前端工具。
+  window.addEventListener('contextmenu', (event) => event.preventDefault(), { capture: true });
+
   const label = readWindowLabel();
   if (label) {
     document.body.dataset.win = label;

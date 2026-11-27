@@ -23,7 +23,6 @@ fn default_config_matches_documented_values() {
         vec!["Ctrl".to_string(), "Alt".to_string(), "L".to_string()]
     );
     assert_eq!(config.snooze, vec![1, 3, 5, 10, 15]);
-    assert_eq!(config.board_lines, 2);
 }
 
 #[test]

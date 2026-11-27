@@ -71,16 +71,13 @@ fn child_dirs_are_created_and_nested_under_data() {
     with_home("children", |home| {
         let noise = paths::noise_audio_dir();
         let library = paths::library_media_dir();
-        let db = paths::db_path();
         let data = home.join("data");
 
         assert_eq!(noise, data.join("noise"));
         assert_eq!(library, data.join("library"));
-        assert_eq!(db, data.join("jianjie.db"));
         assert!(noise.is_dir(), "音频目录应由调用创建");
         assert!(library.is_dir(), "媒体目录应由调用创建");
         assert!(paths::config_dir().is_dir(), "配置目录应由调用创建");
-        assert!(!db.exists(), "db_path 只给路径，不创建数据库文件");
     });
 }
 
