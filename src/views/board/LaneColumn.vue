@@ -3,7 +3,7 @@
  * 看板单个分组：分组头、快速输入、任务卡或 Markdown 编辑区、右边缘调宽手柄。
  *
  * 结构与原型 `laneHtml()` 逐字对齐（`.lane`、`.lane-head`、`.lane-body`、
- * `.lane-composer`、`.lane-resize`），任务行复用 `TaskTree`。所有操作都发看板命令，
+ * `.lane-composer`、`.lane-resize`），任务清单与 Markdown 编辑区复用 `TaskTree` 容器。所有操作都发看板命令，
  * 折叠、切换视图、调宽、勾选与层级调整的规则都留在 Mock 里。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -26,12 +26,14 @@ const props = defineProps<{
   dropTail?: boolean;
   /** 正在拖动的任务 id；空串表示当前没有任务拖动。 */
   taskDraggingId?: string;
-  /** 任务拖动落点：目标分组、一级任务插入下标与横线方向。 */
+  /** 任务拖动落点：落点种类、目标分组、插入下标与横线方向。 */
   taskHint?: {
+    mode: 'inlane' | 'cross';
     laneId: string;
     index: number;
     anchorId: string;
     side: 'before' | 'after';
+    level: number;
   } | null;
 }>();
 
@@ -211,9 +213,8 @@ function onBodyClick(event: MouseEvent): void {
   if (row?.dataset.task) emit('edit', row.dataset.task);
 }
 
-/** Markdown 输入：把整段文本交给 Mock 解析成任务。 */
-function onMdInput(event: Event): void {
-  const text = (event.target as HTMLTextAreaElement).value;
+/** Markdown 输入：把整段文本交给看板命令解析成任务。 */
+function onMdInput(text: string): void {
   mdText.value = text;
   run('md-mode', { laneId: props.lane.id, text });
 }
@@ -332,34 +333,25 @@ onBeforeUnmount(stopResize);
           v-model="quickTitle"
         />
       </form>
-      <div v-if="lane.mode === 'md'" class="md-wrap">
-        <p class="md-hint">- 内容 或 - [ ] 内容 都算未完成，- [x] 表示已完成；缩进两格为下一级</p>
-        <textarea
-          class="md-editor"
-          :data-lane-md="lane.id"
-          :aria-label="`${lane.name}的 Markdown 清单`"
-          spellcheck="false"
-          :value="mdText"
-          @input="onMdInput"
-        />
-      </div>
-      <template v-else>
-        <TaskTree
-          v-for="task in lane.tasks"
-          :key="task.id"
-          :task="task"
-          :draggable="true"
-          :drag-source="taskDraggingId === task.id"
-          :drop-side="taskDropSide(task.id)"
-          @toggle="toggleTask"
-          @edit="emit('edit', $event)"
-          @delete="deleteTask"
-          @level="levelTask(task.id, $event)"
-          @dragstart="(id, event) => emit('taskDragstart', props.lane.id, id, event)"
-          @dragend="emit('taskDragend', props.lane.id)"
-        />
-        <p v-if="lane.tasks.length === 0" class="lane-empty">这个分组还没有任务。切换到 Markdown 视图可以直接写清单。</p>
-      </template>
+      <TaskTree
+        :tasks="lane.tasks"
+        :markdown="lane.mode === 'md'"
+        :md-text="mdText"
+        :md-attrs="{ 'data-lane-md': lane.id }"
+        :md-label="`${lane.name}的 Markdown 清单`"
+        draggable
+        :dragging-id="taskDraggingId ?? ''"
+        :drop-side-of="taskDropSide"
+        empty-text="这个分组还没有任务。切换到 Markdown 视图可以直接写清单。"
+        empty-class="lane-empty"
+        @md-input="onMdInput"
+        @toggle="toggleTask"
+        @edit="(id) => emit('edit', id)"
+        @delete="deleteTask"
+        @level="(delta, id) => levelTask(id, delta)"
+        @dragstart="(id, event) => emit('taskDragstart', props.lane.id, id, event)"
+        @dragend="emit('taskDragend', props.lane.id)"
+      />
     </div>
     <span class="lane-resize" :data-lane-resize="lane.id" role="separator" :aria-label="`拖动调整${lane.name}的宽度`" @pointerdown="startResize" />
   </article>

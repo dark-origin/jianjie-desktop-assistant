@@ -9,7 +9,8 @@
  */
 import { computed, onBeforeUnmount, ref } from 'vue';
 
-import { TASK_DRAG_TYPE } from '../../api/contract';
+import { MAX_TASK_DEPTH, TASK_DRAG_TYPE } from '../../api/contract';
+import type { TaskLevel } from '../../api/types';
 import AppIcon from '../../components/AppIcon.vue';
 import WinFrame from '../../components/WinFrame.vue';
 import { confirm } from '../../composables/useConfirm';
@@ -211,18 +212,23 @@ const taskDrag = ref<{ id: string; laneId: string } | null>(null);
 /**
  * 任务拖动落点。
  *
- * `index` 是目标分组一级任务里的插入下标，`anchorId` 是横线贴在哪条任务树上
- * （空串表示落在分组空白区、追加到末尾），`side` 决定横线贴上沿还是下沿。
+ * `mode: 'cross'` 是跨组移动（被拖任务成为目标组一级任务，`index` 是一级任务插入
+ * 下标）；`mode: 'inlane'` 是组内重排（层级跟随锚点行，`level` 即落点层级）。
+ * `anchorId` 是横线贴在哪一行：组内贴悬停行，跨组贴锚点树的根/最后一行，空白区为空串。
  */
 interface TaskDropHint {
+  /** 落点种类：组内重排或跨组移动。 */
+  mode: 'inlane' | 'cross';
   /** 目标分组 id。 */
   laneId: string;
-  /** 目标分组一级任务里的插入下标。 */
+  /** 跨组时目标分组一级任务里的插入下标；组内为 -1。 */
   index: number;
-  /** 落点贴在哪条一级任务上；空白区落点为空串。 */
+  /** 横线贴在哪条任务上；空白区落点为空串。 */
   anchorId: string;
   /** 横线贴在目标任务的上沿还是下沿。 */
   side: 'before' | 'after';
+  /** 组内落点的目标层级；跨组恒为 1。 */
+  level: number;
 }
 
 const taskHint = ref<TaskDropHint | null>(null);
@@ -281,10 +287,10 @@ function rootOfTask(
   return null;
 }
 
-/** 任务能否投进这个分组：必须跨组、目标分组存在且为卡片视图。 */
+/** 任务能否投进这个分组：分组存在且为卡片视图（同组与跨组都允许）。 */
 function canDropTaskIn(laneId: string): boolean {
   const drag = taskDrag.value;
-  if (!drag || drag.laneId === laneId) return false;
+  if (!drag) return false;
   const lane = lanes.value.find((item) => item.id === laneId);
   return Boolean(lane) && lane?.mode === 'card';
 }
@@ -294,10 +300,12 @@ function setTaskHint(next: TaskDropHint): void {
   const current = taskHint.value;
   if (
     current &&
+    current.mode === next.mode &&
     current.laneId === next.laneId &&
     current.index === next.index &&
     current.anchorId === next.anchorId &&
-    current.side === next.side
+    current.side === next.side &&
+    current.level === next.level
   ) {
     return;
   }
@@ -310,7 +318,29 @@ function rejectTaskDrop(event: DragEvent): void {
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
 }
 
-/** 指针落在目标分组某条任务行上：按该行上/下半区决定插到所属一级任务树之前还是之后。 */
+/**
+ * 被拖任务在扁平列表里的行范围与子树深度。
+ *
+ * 从该行向后连续取比它层级深的行就是整棵子树；`depth` 是子树的层数，
+ * 用于判断落到某个层级会不会突破三级上限。
+ */
+function subtreeRange(
+  lane: LaneState,
+  taskId: string,
+): { start: number; end: number; depth: TaskLevel } | null {
+  const start = lane.tasks.findIndex((task) => task.id === taskId);
+  if (start < 0) return null;
+  const base = lane.tasks[start].level;
+  let end = start;
+  let deepest: TaskLevel = base;
+  while (end + 1 < lane.tasks.length && lane.tasks[end + 1].level > base) {
+    end += 1;
+    deepest = Math.max(deepest, lane.tasks[end].level) as TaskLevel;
+  }
+  return { start, end, depth: (deepest - base + 1) as TaskLevel };
+}
+
+/** 指针落在分组某条任务行上：按该行上/下半区决定插到它前/后，层级跟随该行。 */
 function hoverTaskRow(laneId: string, taskId: string, event: DragEvent): void {
   if (!canDropTaskIn(laneId)) {
     rejectTaskDrop(event);
@@ -318,22 +348,47 @@ function hoverTaskRow(laneId: string, taskId: string, event: DragEvent): void {
   }
   const lane = lanes.value.find((item) => item.id === laneId);
   if (!lane) return;
+  const drag = taskDrag.value;
+  if (!drag) return;
+
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
+  const rect = row?.getBoundingClientRect();
+  const side: 'before' | 'after' = rect && event.clientY >= rect.top + rect.height / 2 ? 'after' : 'before';
+  const level = lane.tasks.find((task) => task.id === taskId)?.level ?? 1;
+
+  if (laneId === drag.laneId) {
+    // 组内：层级跟随目标行；拖到自己子树内的行或会超三级时拒绝。
+    const range = subtreeRange(lane, drag.id);
+    const hovered = lane.tasks.findIndex((task) => task.id === taskId);
+    if (!range || hovered < range.start || hovered > range.end) {
+      const depthOk = range !== null && level + range.depth - 1 <= MAX_TASK_DEPTH;
+      if (depthOk) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        setTaskHint({ mode: 'inlane', laneId, index: -1, anchorId: taskId, side, level });
+        return;
+      }
+    }
+    rejectTaskDrop(event);
+    return;
+  }
+
+  // 跨组：被拖任务成为目标组一级任务，插在悬停行所属一级任务树之前/之后。
   const root = rootOfTask(lane, taskId);
   if (!root) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
-  const rect = row?.getBoundingClientRect();
-  const side: 'before' | 'after' = rect && event.clientY >= rect.top + rect.height / 2 ? 'after' : 'before';
   setTaskHint({
+    mode: 'cross',
     laneId,
     index: root.ordinal + (side === 'after' ? 1 : 0),
     anchorId: side === 'after' ? root.lastId : root.rootId,
     side,
+    level: 1,
   });
 }
 
-/** 指针落在目标分组空白区：追加到该分组一级任务末尾。 */
+/** 指针落在分组空白区：成为一级任务追加到该分组末尾。 */
 function hoverTaskBlank(laneId: string, event: DragEvent): void {
   if (!canDropTaskIn(laneId)) {
     rejectTaskDrop(event);
@@ -343,20 +398,38 @@ function hoverTaskBlank(laneId: string, event: DragEvent): void {
   if (!lane) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  const drag = taskDrag.value;
+  const sameLane = drag !== null && drag.laneId === laneId;
+  const roots = lane.tasks.filter((task) => task.level === 1);
+  const anchorId = sameLane ? (roots[roots.length - 1]?.id ?? '') : '';
   setTaskHint({
+    mode: sameLane ? 'inlane' : 'cross',
     laneId,
-    index: lane.tasks.filter((task) => task.level === 1).length,
-    anchorId: '',
+    index: roots.length,
+    anchorId,
     side: 'after',
+    level: 1,
   });
 }
 
-/** 在目标分组上释放任务：按当前落点发跨组移动命令。 */
+/** 在分组上释放任务：组内走重排命令，跨组走移动命令。 */
 async function commitTaskDrop(laneId: string): Promise<void> {
   const drag = taskDrag.value;
   const hint = taskHint.value;
   cancelTaskDrag();
-  if (!drag || !hint || drag.laneId === hint.laneId || hint.laneId !== laneId) return;
+  if (!drag || !hint || hint.laneId !== laneId) return;
+  if (hint.mode === 'inlane') {
+    if (drag.laneId !== hint.laneId || !hint.anchorId) return;
+    await run('todo-reorder', {
+      laneId: drag.laneId,
+      taskId: drag.id,
+      anchorTaskId: hint.anchorId,
+      before: hint.side === 'before',
+      level: hint.level,
+    });
+    return;
+  }
+  if (drag.laneId === hint.laneId) return;
   await run('todo-move', {
     fromLane: drag.laneId,
     taskId: drag.id,

@@ -570,6 +570,66 @@ pub fn place_as_root(
     Ok(())
 }
 
+/// 把一棵子树插到「anchor 所在位置」的同级列表里：与目标层级的那个节点同级，插在它前/后。
+///
+/// `level` 小于 anchor 层级时，目标节点是 anchor 在该层级上的祖先；插在祖先之后
+/// 即落在祖先整棵树之后。子树高度 + 目标层级超过三级上限时报
+/// [`ERR_TASK_DEPTH_LIMIT`]，清单保持原样；anchor 不在清单里时报 [`task_not_found`]。
+/// 插入后按既有规则重算父任务完成态并重排同级顺序（完成排序优先）。
+///
+/// # Errors
+/// 层数超限返回 [`ERR_TASK_DEPTH_LIMIT`]；anchor 不存在返回「任务不存在」。
+pub fn place_beside(
+    tasks: &mut Vec<TaskNode>,
+    subtree: TaskNode,
+    anchor: &Id,
+    before: bool,
+    level: u8,
+) -> Result<(), DomainError> {
+    let level = level.clamp(1, MAX_TASK_DEPTH);
+    if subtree.subtree_depth() + level - 1 > MAX_TASK_DEPTH {
+        return Err(DomainError::new(
+            ERR_TASK_DEPTH_LIMIT,
+            format!("任务最多 {MAX_TASK_DEPTH} 级"),
+        ));
+    }
+    if !insert_beside(tasks, subtree, anchor, before, level, 1) {
+        return Err(task_not_found());
+    }
+    normalize_after_move(tasks);
+    Ok(())
+}
+
+/// 递归实现 [`place_beside`]：命中返回 `true` 并已插入，未命中返回 `false` 且不动清单。
+fn insert_beside(
+    nodes: &mut Vec<TaskNode>,
+    subtree: TaskNode,
+    anchor: &Id,
+    before: bool,
+    level: u8,
+    depth: u8,
+) -> bool {
+    if depth == level {
+        let Some(index) = nodes
+            .iter()
+            .position(|node| node.id == *anchor || find_task(&node.children, anchor).is_some())
+        else {
+            return false;
+        };
+        let mut node = subtree;
+        set_subtree_depth(&mut node, depth);
+        nodes.insert(if before { index } else { index + 1 }, node);
+        return true;
+    }
+    for node in nodes.iter_mut() {
+        if node.id != *anchor && find_task(&node.children, anchor).is_none() {
+            continue;
+        }
+        return insert_beside(&mut node.children, subtree, anchor, before, level, depth + 1);
+    }
+    false
+}
+
 /// 把整棵子树的层级改成从 `depth` 开始的连续值。
 fn set_subtree_depth(node: &mut TaskNode, depth: u8) {
     node.level = TaskLevel::from_depth(depth);

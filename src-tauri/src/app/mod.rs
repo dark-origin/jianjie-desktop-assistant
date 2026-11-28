@@ -163,6 +163,7 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::board_cmd::todo_delete,
             commands::board_cmd::todo_level,
             commands::board_cmd::todo_move,
+            commands::board_cmd::todo_reorder,
             commands::board_cmd::task_save,
             commands::board_cmd::task_delete,
             commands::board_cmd::group_open,

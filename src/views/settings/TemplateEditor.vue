@@ -225,15 +225,15 @@ function deleteFromDialog(): void {
       @click="onListClick"
     >
       <TaskTree
-        v-for="item in items"
-        :key="item.id"
-        :task="item"
+        :tasks="items"
+        hide-edit
+        empty-text="模板里还没有任务，先在下面加一条。"
+        empty-class="hint"
         @toggle="toggleItem"
         @edit="openEdit"
         @delete="deleteRow"
-        @level="(delta) => changeLevel(item.id, delta)"
+        @level="(delta, id) => changeLevel(id, delta)"
       />
-      <p v-if="items.length === 0" class="hint">模板里还没有任务，先在下面加一条。</p>
     </div>
 
     <div class="tpl-composer">

@@ -192,6 +192,7 @@ export const COMMAND_GROUPS = {
     'todo-delete',
     'todo-level',
     'todo-move',
+    'todo-reorder',
     'task-save',
     'task-delete',
     'group-open',

@@ -70,8 +70,7 @@ async function toggleMarkdown(): Promise<void> {
 }
 
 /** Markdown 文本变化：整体回写清单，保留当前编辑缓冲。 */
-function onMarkdownInput(event: Event): void {
-  const text = (event.target as HTMLTextAreaElement).value;
+function onMarkdownInput(text: string): void {
   mdDraft.value = text;
   void store.dispatch('today-md', { text });
 }
@@ -203,33 +202,21 @@ async function onAppended(): Promise<void> {
         aria-label="今日任务清单"
         @click="onListClick"
       >
-        <template v-if="markdownMode">
-          <div class="md-wrap today-md">
-            <p class="md-hint">- 内容 或 - [ ] 内容 都算未完成，- [x] 表示已完成；缩进两格为下一级</p>
-            <textarea
-              class="md-editor"
-              data-today-md="1"
-              aria-label="今日任务的 Markdown 清单"
-              spellcheck="false"
-              :value="mdDraft"
-              @input="onMarkdownInput"
-            ></textarea>
-          </div>
-        </template>
-        <template v-else>
-          <TaskTree
-            v-for="item in items"
-            :key="item.id"
-            :task="item"
-            @toggle="toggleTask"
-            @edit="openEdit"
-            @delete="deleteRow"
-            @level="(delta) => changeLevel(item.id, delta)"
-          />
-          <p v-if="items.length === 0" class="today-empty">
-            今天还没有任务。<br />从上面输入一件最重要的事开始。
-          </p>
-        </template>
+        <TaskTree
+          :tasks="items"
+          :markdown="markdownMode"
+          :md-text="mdDraft"
+          :md-attrs="{ 'data-today-md': '1' }"
+          md-label="今日任务的 Markdown 清单"
+          md-wrap-class="today-md"
+          empty-text="今天还没有任务，从上面输入一件最重要的事开始。"
+          empty-class="today-empty"
+          @md-input="onMarkdownInput"
+          @toggle="toggleTask"
+          @edit="openEdit"
+          @delete="deleteRow"
+          @level="(delta, id) => changeLevel(id, delta)"
+        />
       </div>
 
       <div class="today-foot">

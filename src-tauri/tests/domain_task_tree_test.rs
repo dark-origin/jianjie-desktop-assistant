@@ -5,11 +5,11 @@
 
 use jianjie_desktop_assistant_lib::domain::task_tree::{
     add_child, add_task, descendant_count, done_count, find_task, indent_task, normalize_lane_name,
-    normalize_quick_title, outdent_task, place_as_root, remove_task, rename_task, set_done,
-    set_level, stats_for, sync_levels, take_subtree, toggle_task, total_count,
+    normalize_quick_title, outdent_task, place_as_root, place_beside, remove_task, rename_task,
+    set_done, set_level, stats_for, sync_levels, take_subtree, toggle_task, total_count,
     validate_lane_color, Lane, TaskLevel, TaskNode, ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY,
-    ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN, ERR_TASK_NO_PREVIOUS, ERR_TASK_TITLE_EMPTY,
-    LANE_COLORS, MAX_LANE_NAME_CHARS, MAX_QUICK_TITLE_CHARS,
+    ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN, ERR_TASK_NOT_FOUND, ERR_TASK_NO_PREVIOUS,
+    ERR_TASK_TITLE_EMPTY, LANE_COLORS, MAX_LANE_NAME_CHARS, MAX_QUICK_TITLE_CHARS,
 };
 
 /// 造一条任务，测试里不关心 id 规律。
@@ -382,6 +382,94 @@ fn place_as_root_rejects_too_deep_subtree() {
     let err = place_as_root(&mut target, deep, 0).expect_err("四层子树应被拒绝");
     assert_eq!(err.code, ERR_TASK_DEPTH_LIMIT);
     assert_eq!(total_count(&target), before, "拒绝时清单不变");
+}
+
+#[test]
+fn place_beside_matches_target_row_level() {
+    let mut target = vec![
+        task("x", "甲", TaskLevel::First, false),
+        task("z", "丙", TaskLevel::First, false),
+    ];
+    // anchor y 是二级；n 放到 y 下半区 → 与 y 同级、插在它后面
+    target[0].children.push(task("y", "乙的子", TaskLevel::Second, false));
+
+    place_beside(&mut target, task("n", "移动", TaskLevel::First, false), &"y".to_string(), false, 2)
+        .expect("二级落点应成功");
+
+    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["x", "z"], "n 变成 y 的同级，不再是一级");
+    let x = &target[0];
+    assert_eq!(x.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), vec!["y", "n"]);
+    assert_eq!(x.children[1].level, TaskLevel::Second, "n 被重基为二级");
+}
+
+#[test]
+fn place_beside_after_low_level_ancestor_lands_after_whole_tree() {
+    let mut target = vec![task("a", "甲", TaskLevel::First, false), task("b", "乙", TaskLevel::First, false)];
+    target[0].children.push(task("a1", "甲的子", TaskLevel::Second, false));
+    target[0].children[0]
+        .children
+        .push(task("a1x", "甲的孙", TaskLevel::Third, false));
+
+    // anchor 是三级的 a1x、目标层级 1：插到一级祖先 a 的整棵树之后
+    place_beside(
+        &mut target,
+        task("m", "移动", TaskLevel::First, false),
+        &"a1x".to_string(),
+        false,
+        1,
+    )
+    .expect("一级落点应成功");
+
+    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["a", "m", "b"]);
+    assert_eq!(target[1].level, TaskLevel::First);
+    assert_eq!(target[0].children.len(), 1, "a 的子树原样保留");
+}
+
+#[test]
+fn place_beside_before_low_level_ancestor_lands_before_whole_tree() {
+    let mut target = vec![task("a", "甲", TaskLevel::First, false), task("b", "乙", TaskLevel::First, false)];
+    target[0].children.push(task("a1", "甲的子", TaskLevel::Second, false));
+
+    place_beside(
+        &mut target,
+        task("m", "移动", TaskLevel::First, false),
+        &"a1".to_string(),
+        true,
+        1,
+    )
+    .expect("一级落点应成功");
+
+    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["m", "a", "b"]);
+}
+
+#[test]
+fn place_beside_rejects_too_deep() {
+    let mut target = vec![task("x", "甲", TaskLevel::First, false)];
+    target[0].children.push(task("x1", "乙", TaskLevel::Second, false));
+    target[0].children[0].children.push(task("x2", "丙", TaskLevel::Third, false));
+
+    // 两层子树放到三级：需要 3 + 2 - 1 = 4 层，超限
+    let mut deep = task("d", "一层", TaskLevel::First, false);
+    deep.children.push(task("d1", "二层", TaskLevel::Second, false));
+
+    let before = total_count(&target);
+    let err = place_beside(&mut target, deep, &"x2".to_string(), false, 3).expect_err("超限应被拒绝");
+    assert_eq!(err.code, ERR_TASK_DEPTH_LIMIT);
+    assert_eq!(total_count(&target), before, "拒绝时清单不变");
+}
+
+#[test]
+fn place_beside_missing_anchor_is_error() {
+    let mut target = sample();
+    let err = place_beside(
+        &mut target,
+        task("m", "移动", TaskLevel::First, false),
+        &"missing".to_string(),
+        false,
+        1,
+    )
+    .expect_err("anchor 不存在应报错");
+    assert_eq!(err.code, ERR_TASK_NOT_FOUND);
 }
 
 #[test]

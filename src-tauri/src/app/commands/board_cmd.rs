@@ -265,6 +265,8 @@ pub fn move_lane(board: &mut BoardData, id: &Id, index: f64) -> bool {
 }
 
 /// 跨分组移动任务的三种结局。
+///
+/// `Unchanged` 供组内拖动复用：摘出再放回后清单逐字相同，视为原地不动。
 #[derive(Debug, PartialEq)]
 pub enum MovedTask {
     /// 已移动；带任务标题与目标分组名，供提示条使用。
@@ -273,6 +275,8 @@ pub enum MovedTask {
     SameLane,
     /// 分组或任务不存在，不改动任何数据。
     Missing,
+    /// 落点就是原位置，不改动任何数据。
+    Unchanged,
 }
 
 /// 把一条任务连同它的整棵子树移到另一个分组的指定位置。
@@ -342,6 +346,68 @@ pub fn move_task_between_lanes(
         Ok(())
     })?;
 
+    Ok(MovedTask::Moved {
+        title,
+        target: target_name,
+    })
+}
+
+/// 在同一分组内把一条任务（含子树）拖到锚点行前/后，层级跟随锚点行。
+///
+/// anchor 的子树若在被拖子树内（拖到自己身上）视为无效，不改数据；
+/// 层级与子树高度超出三级上限时返回 `task-depth-limit`；落点就是原位置时返回
+/// [`MovedTask::Unchanged`]。附加字段在同一分组内天然保留，走普通 [`rewrite_tasks`]。
+///
+/// # Errors
+/// 子树层数超限时返回 `task-depth-limit`。
+pub fn reorder_task_in_lane(
+    board: &mut BoardData,
+    lane_id: &Id,
+    task_id: &Id,
+    anchor_id: &Id,
+    before: bool,
+    level: u8,
+) -> Result<MovedTask, CommandError> {
+    let Some(index) = board.lanes.iter().position(|lane| lane.id == *lane_id) else {
+        return Ok(MovedTask::Missing);
+    };
+    let lane = &mut board.lanes[index];
+    if task_shared::index_of(&lane.tasks, task_id).is_none()
+        || task_shared::index_of(&lane.tasks, anchor_id).is_none()
+        || task_id == anchor_id
+    {
+        return Ok(MovedTask::Missing);
+    }
+
+    // 防御性校验在改写前完成：拖到自己子树内、层级超限都不动数据。
+    let probe = task_shared::forest_of(&lane.tasks);
+    let Some(node) = task_tree::find_task(&probe, task_id) else {
+        return Ok(MovedTask::Missing);
+    };
+    if task_tree::find_task(std::slice::from_ref(node), anchor_id).is_some() {
+        return Ok(MovedTask::Missing);
+    }
+    if node.subtree_depth() + level.clamp(1, task_tree::MAX_TASK_DEPTH) - 1
+        > task_tree::MAX_TASK_DEPTH
+    {
+        return Err(CommandError::from(DomainError::new(
+            task_tree::ERR_TASK_DEPTH_LIMIT,
+            format!("任务最多 {} 级", task_tree::MAX_TASK_DEPTH),
+        )));
+    }
+
+    let title = node.title.clone();
+    let target_name = lane.name.clone();
+    let before_tasks = lane.tasks.clone();
+    rewrite_tasks(lane, |forest| {
+        let subtree = task_tree::take_subtree(forest, task_id)
+            .ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
+        task_tree::place_beside(forest, subtree, anchor_id, before, level)?;
+        Ok(())
+    })?;
+    if lane.tasks == before_tasks {
+        return Ok(MovedTask::Unchanged);
+    }
     Ok(MovedTask::Moved {
         title,
         target: target_name,
@@ -588,7 +654,54 @@ pub fn todo_move(
             task_shared::toast(&app, None, "任务已移动", format!("{title} → {target}"));
             publish(&app, json!({}))
         }
-        MovedTask::SameLane | MovedTask::Missing => snapshot(&app, json!({})),
+        MovedTask::SameLane | MovedTask::Missing | MovedTask::Unchanged => {
+            snapshot(&app, json!({}))
+        }
+    }
+}
+
+/// 组内拖动：把任务放到锚点行前/后，层级跟随锚点行；无效落点静默返回。
+#[tauri::command]
+pub fn todo_reorder(
+    app: AppHandle,
+    lane_id: String,
+    task_id: String,
+    anchor_id: String,
+    before: bool,
+    level: f64,
+) -> Result<Value, CommandError> {
+    // 先只读判定：同组拖到自己身上、分组或任务缺失是常见空操作，不为此走一次提交。
+    let board = load_board(&app)?;
+    let valid = board
+        .lanes
+        .iter()
+        .find(|lane| lane.id == lane_id)
+        .is_some_and(|lane| {
+            task_shared::index_of(&lane.tasks, &task_id).is_some()
+                && task_shared::index_of(&lane.tasks, &anchor_id).is_some()
+                && task_id != anchor_id
+        });
+    if !valid {
+        return snapshot(&app, json!({}));
+    }
+
+    let level = level.round().clamp(1.0, 3.0) as u8;
+    let outcome = edit_board(&app, |board| {
+        reorder_task_in_lane(board, &lane_id, &task_id, &anchor_id, before, level)
+    })?;
+    match outcome {
+        MovedTask::Moved { title, target: _ } => {
+            task_shared::toast(
+                &app,
+                None,
+                "任务已移动",
+                format!("{title} · 第 {level} 级"),
+            );
+            publish(&app, json!({}))
+        }
+        MovedTask::SameLane | MovedTask::Missing | MovedTask::Unchanged => {
+            snapshot(&app, json!({}))
+        }
     }
 }
 
