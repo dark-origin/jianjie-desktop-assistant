@@ -19,11 +19,12 @@ use serde::Serialize;
 
 use crate::domain::error::DomainError;
 
+pub mod board_repo;
 pub mod config_repo;
 pub mod paths;
 pub mod reminder_repo;
 pub mod task_repo;
-pub mod todo_repo;
+pub mod today_repo;
 
 /// 读取并反序列化 YAML 文件。
 ///

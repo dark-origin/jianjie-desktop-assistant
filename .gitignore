@@ -26,3 +26,6 @@ logs
 # 界面校验产物：截图可重建，基线留档用于比较
 tools/ui-check/out
 .screenshots/**/*.png
+
+.rpi/sessions/*
+.rpi/.resource-lease

@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
-use crate::repo::{config_repo, paths, reminder_repo, task_repo, todo_repo};
+use crate::repo::{board_repo, config_repo, paths, reminder_repo, task_repo, today_repo};
 
 /// 提交前最多记住多少个域的变化。
 pub const DOMAINS: [&str; 6] = ["settings", "reminders", "library", "templates", "board", "today"];
@@ -90,7 +90,8 @@ impl SharedStore {
     }
 
     /// 从落盘位置加载共享域：设置与提醒分别在 `<root>/config/settings.yml`、
-    /// `reminders.yml`，模板在 `templates.yml`，看板与今日清单在 `todo.yml`。
+    /// `reminders.yml`，模板在 `templates.yml`，看板与今日清单分别在
+    /// `board.yml`、`today.yml`。
     ///
     /// 内容库不落盘，读回的是空库，随后由内容目录扫描填充。
     /// 任一数据缺失都返回 `Ok(None)`，表示「还没有完整存档」，由启动链路用默认种子播种。
@@ -111,10 +112,13 @@ impl SharedStore {
             warn_missing(task_repo::TEMPLATES_FILE);
             return Ok(None);
         };
-        let Some(todo) = todo_repo::load(&dir)? else {
-            warn_missing(todo_repo::FILE_NAME);
-            return Ok(None);
-        };
+        let (board, today) = load_todo(&dir)?.ok_or_else(|| {
+            warn_missing(board_repo::FILE_NAME);
+            DomainError::storage(
+                "看板与今日清单存档缺失",
+                &dir.join(today_repo::FILE_NAME),
+            )
+        })?;
 
         Ok(Some(SharedData {
             config_saved: config.config_saved,
@@ -126,15 +130,16 @@ impl SharedStore {
                 default_video_id: None,
             },
             templates,
-            board: todo.board,
-            today: todo.today,
+            board,
+            today,
         }))
     }
 
     /// 把发生变化的域写回落盘位置；还没初始化时什么也不做。
     ///
     /// 设置写 `settings.yml`、提醒写 `reminders.yml`、模板写 `templates.yml`；
-    /// 看板与今日清单同属 `todo.yml`，任一变化都整份重写。内容库是内容目录扫描结果，
+    /// 看板写 `board.yml`、今日清单写 `today.yml`，各自变化只重写各自的文件。
+    /// 内容库是内容目录扫描结果，
     /// 只存在于内存，不会写盘。
     ///
     /// 四个文件依次写入，不具跨文件原子性；中途失败时先写成功的文件已落盘，
@@ -158,10 +163,68 @@ impl SharedStore {
         if changed("templates") {
             task_repo::save_templates(&dir, &data.templates)?;
         }
-        if changed("board") || changed("today") {
-            todo_repo::save(&dir, &data.board, &data.today)?;
+        if changed("board") {
+            board_repo::save(&dir, &data.board)?;
+        }
+        if changed("today") {
+            today_repo::save(&dir, &data.today)?;
         }
         Ok(())
+    }
+}
+
+/// 读取看板与今日清单：优先各自的 `board.yml`、`today.yml`。
+///
+/// 新文件缺失时回退读旧版 `todo.yml`（看板与今日清单曾合存一份）；两份都不在
+/// 时返回 `Ok(None)`，表示「还没有完整存档」，由启动链路用默认种子播种。
+/// 落盘后新文件即成为唯一事实源，旧文件不再读。
+///
+/// # Errors
+/// 任一文件损坏时返回 [`DomainError`]。
+fn load_todo(
+    dir: &std::path::Path,
+) -> Result<Option<(serde_json::Value, serde_json::Value)>, DomainError> {
+    let board = board_repo::load(dir)?;
+    let today = today_repo::load(dir)?;
+    if board.is_none() && today.is_none() {
+        // 两个新文件都不在：尝试旧版合并存档。
+        if let Some(todo) = legacy_todo::load(dir)? {
+            return Ok(Some((todo.board, todo.today)));
+        }
+    }
+    match (board, today) {
+        (Some(board), Some(today)) => Ok(Some((board, today))),
+        _ => Ok(None),
+    }
+}
+
+/// 旧版合并存档 `todo.yml` 的结构，仅供从分文件方案之前的数据迁移。
+mod legacy_todo {
+    use serde::Deserialize;
+    use serde_json::Value;
+
+    use crate::domain::error::DomainError;
+    use crate::repo::read_yaml_with_recovery;
+
+    /// 文件名。
+    pub const FILE_NAME: &str = "todo.yml";
+
+    /// `todo.yml` 的内容。
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct TodoFile {
+        /// 计划看板。
+        pub board: Value,
+        /// 今日清单。
+        pub today: Value,
+    }
+
+    /// 读取旧版合并存档；文件不存在时返回 `Ok(None)`。
+    ///
+    /// # Errors
+    /// 文件损坏且备份也不可用时返回 [`DomainError`]。
+    pub fn load(dir: &std::path::Path) -> Result<Option<TodoFile>, DomainError> {
+        read_yaml_with_recovery(&dir.join(FILE_NAME))
     }
 }
 

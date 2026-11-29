@@ -15,8 +15,13 @@ fn main() {
     tauri_build::build();
 
     let out_dir = std::env::var("OUT_DIR").expect("构建脚本必须有 OUT_DIR");
-    let resource = PathBuf::from(&out_dir).join("libresource.a");
-    if resource.exists() {
+    // MSVC 工具链下 tauri 生成 `resource.lib`，GNU 工具链生成 `libresource.a`；
+    // 找不到时（如尚未编译资源）静默跳过，保持原有行为。
+    let resource = ["libresource.a", "resource.lib"]
+        .iter()
+        .map(|name| PathBuf::from(&out_dir).join(name))
+        .find(|path| path.exists());
+    if let Some(resource) = resource {
         println!("cargo:rustc-link-arg-tests={}", resource.display());
         println!("cargo:rustc-link-search=native={out_dir}");
     }

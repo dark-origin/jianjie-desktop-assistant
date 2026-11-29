@@ -2,7 +2,7 @@
 //!
 //! 落盘用例用 `JIANJIE_HOME` 把根目录重定向到 `CARGO_TARGET_TMPDIR` 下的独立目录，
 //! 并复用 `SharedStore` 的初始化与六域写盘，验证首启即产生 `config/settings.yml`
-//! 与 `config/todo.yml`。
+//! 与 `config/board.yml`、`config/today.yml`。
 
 use std::fs;
 use std::path::PathBuf;
@@ -146,8 +146,16 @@ fn first_launch_seeds_archive_files() {
         let settings = home.join("config").join(config_repo::FILE_NAME);
         assert!(settings.is_file(), "首启应写出 config/settings.yml");
         assert!(
-            home.join("config/todo.yml").is_file(),
-            "首启应写出 config/todo.yml"
+            home.join("config/board.yml").is_file(),
+            "首启应写出 config/board.yml"
+        );
+        assert!(
+            home.join("config/today.yml").is_file(),
+            "首启应写出 config/today.yml"
+        );
+        assert!(
+            !home.join("config/todo.yml").exists(),
+            "分文件方案下不应再写 todo.yml"
         );
         let stray_db = fs::read_dir(home.join("data"))
             .map(|entries| {
