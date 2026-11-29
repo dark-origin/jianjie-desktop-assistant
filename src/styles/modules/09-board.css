@@ -57,3 +57,14 @@
   border-radius: 1px;
   background: var(--accent-deep);
 }
+
+/* 落在任务行右侧：成为该行的子任务，用整行描边代替上/下横线。 */
+.task[data-drop-child="true"] {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 1px;
+}
+
+/* 隐藏已完成：只作用于卡片视图，Markdown 文本仍保留全部条目。 */
+.lanes[data-hide-done="true"] .task.is-done {
+  display: none;
+}

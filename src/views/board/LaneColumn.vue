@@ -26,7 +26,7 @@ const props = defineProps<{
   dropTail?: boolean;
   /** 正在拖动的任务 id；空串表示当前没有任务拖动。 */
   taskDraggingId?: string;
-  /** 任务拖动落点：落点种类、目标分组、插入下标与横线方向。 */
+  /** 任务拖动落点：落点种类、目标分组、插入下标、横线方向与是否成为子任务。 */
   taskHint?: {
     mode: 'inlane' | 'cross';
     laneId: string;
@@ -34,6 +34,7 @@ const props = defineProps<{
     anchorId: string;
     side: 'before' | 'after';
     level: number;
+    child: boolean;
   } | null;
 }>();
 
@@ -173,8 +174,14 @@ function onLaneDrop(event: DragEvent): void {
 /** 本分组某条任务行是否显示落点横线及方向。 */
 function taskDropSide(taskId: string): 'before' | 'after' | '' {
   const hint = taskHintForLane.value;
-  if (!hint || hint.anchorId !== taskId) return '';
+  if (!hint || hint.anchorId !== taskId || hint.child) return '';
   return hint.side;
+}
+
+/** 本分组某条任务行是否标为「成为子任务」的落点。 */
+function taskDropChild(taskId: string): boolean {
+  const hint = taskHintForLane.value;
+  return Boolean(hint) && hint?.anchorId === taskId && hint?.child === true;
 }
 
 /** 本分组是否处于空白区落点（横线画在任务列表末尾）。 */
@@ -342,6 +349,7 @@ onBeforeUnmount(stopResize);
         draggable
         :dragging-id="taskDraggingId ?? ''"
         :drop-side-of="taskDropSide"
+        :drop-child-of="taskDropChild"
         empty-text="这个分组还没有任务。切换到 Markdown 视图可以直接写清单。"
         empty-class="lane-empty"
         @md-input="onMdInput"

@@ -214,6 +214,7 @@ const taskDrag = ref<{ id: string; laneId: string } | null>(null);
  *
  * `mode: 'cross'` 是跨组移动（被拖任务成为目标组一级任务，`index` 是一级任务插入
  * 下标）；`mode: 'inlane'` 是组内重排（层级跟随锚点行，`level` 即落点层级）。
+ * `child` 为真表示落在任务行的右侧区域，被拖任务成为该行的子任务（`level` 已加一）。
  * `anchorId` 是横线贴在哪一行：组内贴悬停行，跨组贴锚点树的根/最后一行，空白区为空串。
  */
 interface TaskDropHint {
@@ -229,9 +230,14 @@ interface TaskDropHint {
   side: 'before' | 'after';
   /** 组内落点的目标层级；跨组恒为 1。 */
   level: number;
+  /** 是否落在「成为该行子任务」的区域。 */
+  child: boolean;
 }
 
 const taskHint = ref<TaskDropHint | null>(null);
+
+/** 任务行右侧多大比例的区域算「成为该行的子任务」；其余区域按上/下半区成为同级。 */
+const CHILD_ZONE_RATIO = 0.62;
 
 /** 任务拖动中按 Esc 取消。 */
 function onTaskDragKey(event: KeyboardEvent): void {
@@ -305,7 +311,8 @@ function setTaskHint(next: TaskDropHint): void {
     current.index === next.index &&
     current.anchorId === next.anchorId &&
     current.side === next.side &&
-    current.level === next.level
+    current.level === next.level &&
+    current.child === next.child
   ) {
     return;
   }
@@ -354,20 +361,24 @@ function hoverTaskRow(laneId: string, taskId: string, event: DragEvent): void {
   const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
   const rect = row?.getBoundingClientRect();
   const side: 'before' | 'after' = rect && event.clientY >= rect.top + rect.height / 2 ? 'after' : 'before';
-  const level = lane.tasks.find((task) => task.id === taskId)?.level ?? 1;
+  const hovered = lane.tasks.findIndex((task) => task.id === taskId);
+  const rowTask = lane.tasks[hovered];
+  if (!rect || !rowTask) return;
 
   if (laneId === drag.laneId) {
-    // 组内：层级跟随目标行；拖到自己子树内的行或会超三级时拒绝。
+    // 组内：左侧区域按上/下半区成为同级，右侧区域成为悬停行的子任务。
     const range = subtreeRange(lane, drag.id);
-    const hovered = lane.tasks.findIndex((task) => task.id === taskId);
-    if (!range || hovered < range.start || hovered > range.end) {
-      const depthOk = range !== null && level + range.depth - 1 <= MAX_TASK_DEPTH;
-      if (depthOk) {
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-        setTaskHint({ mode: 'inlane', laneId, index: -1, anchorId: taskId, side, level });
-        return;
-      }
+    if (!range || (hovered >= range.start && hovered <= range.end)) {
+      rejectTaskDrop(event);
+      return;
+    }
+    const child = event.clientX > rect.left + rect.width * CHILD_ZONE_RATIO && rowTask.level < MAX_TASK_DEPTH;
+    const level = child ? rowTask.level + 1 : rowTask.level;
+    if (level + range.depth - 1 <= MAX_TASK_DEPTH) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      setTaskHint({ mode: 'inlane', laneId, index: -1, anchorId: taskId, side, level, child });
+      return;
     }
     rejectTaskDrop(event);
     return;
@@ -385,6 +396,7 @@ function hoverTaskRow(laneId: string, taskId: string, event: DragEvent): void {
     anchorId: side === 'after' ? root.lastId : root.rootId,
     side,
     level: 1,
+    child: false,
   });
 }
 
@@ -401,7 +413,10 @@ function hoverTaskBlank(laneId: string, event: DragEvent): void {
   const drag = taskDrag.value;
   const sameLane = drag !== null && drag.laneId === laneId;
   const roots = lane.tasks.filter((task) => task.level === 1);
-  const anchorId = sameLane ? (roots[roots.length - 1]?.id ?? '') : '';
+  // 尾部落点横线贴在最后一个一级任务上；隐藏已完成时贴在最后一个可见根，
+  // 否则锚点是被隐藏的已完成行，用户看不到落点提示。
+  const visibleRoots = view.value?.hideDone ? roots.filter((task) => !task.done) : roots;
+  const anchorId = sameLane ? (visibleRoots[visibleRoots.length - 1] ?? roots[roots.length - 1])?.id ?? '' : '';
   setTaskHint({
     mode: sameLane ? 'inlane' : 'cross',
     laneId,
@@ -409,6 +424,7 @@ function hoverTaskBlank(laneId: string, event: DragEvent): void {
     anchorId,
     side: 'after',
     level: 1,
+    child: false,
   });
 }
 
@@ -423,7 +439,7 @@ async function commitTaskDrop(laneId: string): Promise<void> {
     await run('todo-reorder', {
       laneId: drag.laneId,
       taskId: drag.id,
-      anchorTaskId: hint.anchorId,
+      anchorId: hint.anchorId,
       before: hint.side === 'before',
       level: hint.level,
     });
@@ -452,6 +468,11 @@ function laneStyle(lane: LaneState): Record<string, string> {
 /** 切换最大化：原生命令直接改当前窗口，状态由 `window://maximized` 事件回填。 */
 function toggleMax(): void {
   void board.dispatch('window_toggle_maximize');
+}
+
+/** 切换「隐藏已完成」：开关状态由看板视图持有。 */
+function toggleHideDone(): void {
+  void run('board-hide-done');
 }
 
 /** 打开新增分组弹窗，配色由命令给出。 */
@@ -599,6 +620,16 @@ async function copyExport(text: string): Promise<void> {
         <span class="progress-badge" id="board-progress"><i />完成 {{ view?.done ?? 0 }} / {{ view?.total ?? 0 }}</span>
         <div class="grow" />
         <span class="hint">看板宽度 <b id="lane-w-label">{{ view?.laneWidth ?? 360 }}</b> px · 拖动分组右边缘调整</span>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          data-act="board-hide-done"
+          :aria-pressed="view?.hideDone ? 'true' : 'false'"
+          :title="view?.hideDone ? '显示已完成的卡片' : '隐藏已完成的卡片'"
+          @click="toggleHideDone"
+        >
+          {{ view?.hideDone ? '显示已完成' : '隐藏已完成' }}
+        </button>
         <button type="button" class="icon-btn" data-act="group-open" aria-label="分组管理" title="分组管理" @click="openGroupDialog">
           <AppIcon name="sliders" :size="15" />
         </button>
@@ -610,6 +641,7 @@ async function copyExport(text: string): Promise<void> {
         class="lanes"
         id="lanes"
         aria-label="任务分组泳道"
+        :data-hide-done="view?.hideDone ? 'true' : 'false'"
         :data-drop-index="dropHint ? String(dropHint.index) : undefined"
         :style="{ '--lane-cols': String(columnCount), '--lane-w': `${view?.laneWidth ?? 360}px` }"
         @dragover="onLanesDragOver"

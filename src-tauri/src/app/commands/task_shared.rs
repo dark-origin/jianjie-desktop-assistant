@@ -181,6 +181,9 @@ pub struct BoardData {
     /// 分组宽度。
     #[serde(default = "default_lane_width")]
     pub lane_width: u32,
+    /// 卡片视图是否隐藏已完成任务；只影响显示，数据与计数不变。
+    #[serde(default)]
+    pub hide_done: bool,
 }
 
 impl Default for BoardData {
@@ -188,6 +191,7 @@ impl Default for BoardData {
         Self {
             lanes: Vec::new(),
             lane_width: DEFAULT_LANE_WIDTH,
+            hide_done: false,
         }
     }
 }
@@ -322,6 +326,8 @@ pub struct BoardView {
     pub done: usize,
     /// 全部任务数。
     pub total: usize,
+    /// 卡片视图是否隐藏已完成任务。
+    pub hide_done: bool,
 }
 
 /// 分组管理弹窗里的一行草稿。
@@ -587,6 +593,7 @@ pub fn board_view(board: &BoardData) -> BoardView {
         lane_width: board.lane_width,
         done,
         total,
+        hide_done: board.hide_done,
     }
 }
 

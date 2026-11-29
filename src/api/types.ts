@@ -411,6 +411,8 @@ export interface BoardView {
   done: number;
   /** 全部任务数。 */
   total: number;
+  /** 卡片视图是否隐藏已完成任务。 */
+  hideDone: boolean;
 }
 
 /** 今日任务窗口的视图。 */

@@ -24,6 +24,8 @@ const props = defineProps<{
   dragSource?: boolean;
   /** 任务拖动落点相对本行的位置：`before` 贴上沿、`after` 贴下沿。 */
   dropSide?: 'before' | 'after' | '';
+  /** 本行是否是「成为子任务」的落点；为真时整行描边。 */
+  dropChild?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -104,6 +106,7 @@ function onKeydown(event: KeyboardEvent): void {
     :data-task="isRail ? undefined : task.id"
     :data-level="task.level"
     :data-drop-side="isRail ? undefined : dropSide || undefined"
+    :data-drop-child="isRail ? undefined : dropChild ? 'true' : undefined"
     :draggable="canDrag ? 'true' : undefined"
     :tabindex="isRail ? undefined : '0'"
     :aria-label="isRail ? undefined : rowLabel"

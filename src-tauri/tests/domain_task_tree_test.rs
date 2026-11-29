@@ -459,6 +459,45 @@ fn place_beside_rejects_too_deep() {
 }
 
 #[test]
+fn place_beside_into_child_of_anchor_appends_at_end() {
+    let mut target = vec![task("x", "甲", TaskLevel::First, false), task("z", "丙", TaskLevel::First, false)];
+    target[0].children.push(task("y", "乙的子", TaskLevel::Second, false));
+
+    // 目标层级比 anchor 深一级：成为 anchor 的子任务，追加到其子任务末尾
+    place_beside(
+        &mut target,
+        task("n", "移动", TaskLevel::First, false),
+        &"x".to_string(),
+        true,
+        2,
+    )
+    .expect("成为子任务应成功");
+
+    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["x", "z"], "n 不留在根层");
+    assert_eq!(
+        target[0].children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        vec!["y", "n"],
+        "追加在已有子任务之后，before 不参与判定"
+    );
+    assert_eq!(target[0].children[1].level, TaskLevel::Second, "n 被重基为二级");
+}
+
+#[test]
+fn place_beside_into_child_rejects_depth_over_limit() {
+    let mut target = vec![task("x", "甲", TaskLevel::First, false)];
+    target[0].children.push(task("x1", "乙", TaskLevel::Second, false));
+
+    let mut deep = task("d", "一层", TaskLevel::First, false);
+    deep.children.push(task("d1", "二层", TaskLevel::Second, false));
+
+    let before = total_count(&target);
+    // 放到二级行 x1 下成为三级：两层子树需要 4 层，超限
+    let err = place_beside(&mut target, deep, &"x1".to_string(), false, 3).expect_err("超限应被拒绝");
+    assert_eq!(err.code, ERR_TASK_DEPTH_LIMIT);
+    assert_eq!(total_count(&target), before, "拒绝时清单不变");
+}
+
+#[test]
 fn place_beside_missing_anchor_is_error() {
     let mut target = sample();
     let err = place_beside(

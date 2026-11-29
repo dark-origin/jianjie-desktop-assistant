@@ -185,6 +185,7 @@ export const COMMAND_GROUPS = {
     'lane-fold',
     'lane-mode',
     'lane-resize',
+    'board-hide-done',
     'lane-move',
     'lane-task-add',
     'todo-toggle',

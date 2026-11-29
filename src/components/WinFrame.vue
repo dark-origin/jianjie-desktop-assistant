@@ -38,7 +38,7 @@ function hideWindow(): void {
 <template>
   <section class="win" :id="domId ?? `win-${windowName}`" :aria-label="label">
     <div class="win-bar" data-tauri-drag-region>
-      <span class="app-mark" aria-hidden="true" data-tauri-drag-region>简</span>
+      <span class="app-mark" aria-hidden="true" data-tauri-drag-region>简颉</span>
       <h1 data-tauri-drag-region>{{ title }}</h1>
       <span class="sub" data-tauri-drag-region>{{ sub }}</span>
       <div class="win-ctrls">

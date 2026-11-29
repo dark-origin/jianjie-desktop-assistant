@@ -669,3 +669,73 @@ fn board_empty_group_draft_applies_empty_board() {
     assert!(view.lanes.is_empty());
     assert_eq!((view.done, view.total), (0, 0));
 }
+
+/// 组内拖动到任务行右侧：成为该行的子任务，追加到其子任务末尾。
+///
+/// 一级行上的「成为子任务」落点传 `level = 锚点层级 + 1`，这是把全一级清单
+/// 建成两级、三级树的唯一拖动入口。
+#[test]
+fn board_reorder_task_creates_child_under_anchor() {
+    let mut board = board_of(&json!({
+        "lanes": [{
+            "id": "l1",
+            "name": "本周交付",
+            "color": "#576B95",
+            "tasks": [
+                { "id": "a", "title": "甲", "level": 1, "done": false },
+                { "id": "b", "title": "乙", "level": 1, "done": false },
+                { "id": "c", "title": "丙", "level": 1, "done": false }
+            ]
+        }],
+        "laneWidth": 360
+    }));
+
+    let outcome = board_cmd::reorder_task_in_lane(
+        &mut board,
+        &"l1".to_string(),
+        &"c".to_string(),
+        &"a".to_string(),
+        false,
+        2,
+    )
+    .expect("成为子任务应成功");
+    assert!(
+        matches!(outcome, board_cmd::MovedTask::Moved { .. }),
+        "应报告已移动：{outcome:?}"
+    );
+
+    let lane = &board.lanes[0];
+    assert_eq!(
+        lane.tasks.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+        vec!["a", "c", "b"],
+        "c 紧跟 a，b 留在根层"
+    );
+    assert_eq!(lane.tasks[1].level, 2, "c 成为二级");
+}
+
+/// 「隐藏已完成」是看板视图开关：JSON 往返保留，视图据此下发 `hideDone`，计数不变。
+#[test]
+fn board_hide_done_roundtrips_and_reports_in_view() {
+    let mut board = board_of(&json!({
+        "lanes": [{
+            "id": "l1",
+            "name": "本周交付",
+            "color": "#576B95",
+            "tasks": [
+                { "id": "a", "title": "甲", "level": 1, "done": false },
+                { "id": "b", "title": "乙", "level": 1, "done": true }
+            ]
+        }],
+        "laneWidth": 360
+    }));
+    assert!(!board.hide_done, "缺字段时默认显示已完成");
+    assert!(!task_shared::board_view(&board).hide_done);
+
+    board.hide_done = true;
+    let value = serde_json::to_value(&board).expect("看板应能序列化");
+    let reparsed = board_of(&value);
+    let view = task_shared::board_view(&reparsed);
+
+    assert!(view.hide_done, "开关随存档往返");
+    assert_eq!((view.done, view.total), (1, 2), "隐藏只影响显示，计数含全部任务");
+}

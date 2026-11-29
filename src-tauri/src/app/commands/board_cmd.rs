@@ -524,6 +524,16 @@ pub fn lane_resize(app: AppHandle, width: f64) -> Result<Value, CommandError> {
     publish(&app, json!({}))
 }
 
+/// 切换「隐藏已完成」：只影响卡片视图的显示，任务数据与计数不变。
+#[tauri::command]
+pub fn board_hide_done(app: AppHandle) -> Result<Value, CommandError> {
+    edit_board(&app, |board| {
+        board.hide_done = !board.hide_done;
+        Ok(())
+    })?;
+    publish(&app, json!({}))
+}
+
 /// 拖动换位：把分组放到单行里的指定位置。
 #[tauri::command]
 pub fn lane_move(app: AppHandle, id: String, index: f64) -> Result<Value, CommandError> {

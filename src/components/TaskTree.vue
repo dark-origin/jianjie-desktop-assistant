@@ -22,6 +22,8 @@ defineProps<{
   draggingId?: string;
   /** 某条任务行的落点方向；返回空串表示该行没有落点横线。 */
   dropSideOf?: (taskId: string) => 'before' | 'after' | '';
+  /** 某条任务行是否是「成为子任务」的落点；为真时整行描边。 */
+  dropChildOf?: (taskId: string) => boolean;
   /** 是否隐藏编辑铅笔（模板等不提供逐条编辑的清单使用）。 */
   hideEdit?: boolean;
   /** 是否渲染 Markdown 编辑区；为真时卡片清单与空态都不渲染。 */
@@ -82,6 +84,7 @@ function onMdInput(event: Event): void {
       :draggable="draggable"
       :drag-source="draggingId === task.id"
       :drop-side="dropSideOf ? dropSideOf(task.id) : ''"
+      :drop-child="dropChildOf ? dropChildOf(task.id) : false"
       variant="board"
       @toggle="emit('toggle', $event)"
       @edit="emit('edit', $event)"

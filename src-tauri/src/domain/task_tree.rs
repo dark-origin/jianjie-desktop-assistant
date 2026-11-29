@@ -573,7 +573,9 @@ pub fn place_as_root(
 /// 把一棵子树插到「anchor 所在位置」的同级列表里：与目标层级的那个节点同级，插在它前/后。
 ///
 /// `level` 小于 anchor 层级时，目标节点是 anchor 在该层级上的祖先；插在祖先之后
-/// 即落在祖先整棵树之后。子树高度 + 目标层级超过三级上限时报
+/// 即落在祖先整棵树之后。`level` 恰好比 anchor 层级深一级时表示「成为 anchor 的
+/// 子任务」，此时 `before` 不参与判定，子树追加到 anchor 子任务的末尾；再深一级
+/// 无法确定父级，按 anchor 不存在处理。子树高度 + 目标层级超过三级上限时报
 /// [`ERR_TASK_DEPTH_LIMIT`]，清单保持原样；anchor 不在清单里时报 [`task_not_found`]。
 /// 插入后按既有规则重算父任务完成态并重排同级顺序（完成排序优先）。
 ///
@@ -581,23 +583,44 @@ pub fn place_as_root(
 /// 层数超限返回 [`ERR_TASK_DEPTH_LIMIT`]；anchor 不存在返回「任务不存在」。
 pub fn place_beside(
     tasks: &mut Vec<TaskNode>,
-    subtree: TaskNode,
+    mut subtree: TaskNode,
     anchor: &Id,
     before: bool,
     level: u8,
 ) -> Result<(), DomainError> {
     let level = level.clamp(1, MAX_TASK_DEPTH);
+    let anchor_depth = depth_in(tasks, anchor, 1).ok_or_else(task_not_found)?;
     if subtree.subtree_depth() + level - 1 > MAX_TASK_DEPTH {
         return Err(DomainError::new(
             ERR_TASK_DEPTH_LIMIT,
             format!("任务最多 {MAX_TASK_DEPTH} 级"),
         ));
     }
-    if !insert_beside(tasks, subtree, anchor, before, level, 1) {
+    if level == anchor_depth + 1 {
+        let parent = find_task_mut(tasks, anchor).ok_or_else(task_not_found)?;
+        set_subtree_depth(&mut subtree, level);
+        parent.children.push(subtree);
+        normalize_after_move(tasks);
+        return Ok(());
+    }
+    if level > anchor_depth + 1 || !insert_beside(tasks, subtree, anchor, before, level, 1) {
         return Err(task_not_found());
     }
     normalize_after_move(tasks);
     Ok(())
+}
+
+/// 查任务在树里的层级，根为一级；找不到返回 `None`。
+fn depth_in(tasks: &[TaskNode], id: &Id, depth: u8) -> Option<u8> {
+    for task in tasks {
+        if task.id == *id {
+            return Some(depth);
+        }
+        if let Some(found) = depth_in(&task.children, id, depth + 1) {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// 递归实现 [`place_beside`]：命中返回 `true` 并已插入，未命中返回 `false` 且不动清单。
