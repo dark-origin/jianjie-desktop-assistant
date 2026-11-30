@@ -159,7 +159,10 @@ fn settings_snooze_add_fills_from_pool() {
     let mut ui = support::ui();
     let view = rules::snooze_add(&mut state, &mut ui).unwrap();
     assert_eq!(view.config.snooze, vec![1, 3, 5, 10, 15, 20]);
-    assert_eq!(rules::snooze_add(&mut state, &mut ui).unwrap_err().code, "snooze-full");
+    assert_eq!(
+        rules::snooze_add(&mut state, &mut ui).unwrap_err().code,
+        "snooze-full"
+    );
 }
 
 #[test]
@@ -171,7 +174,10 @@ fn settings_snooze_del_keeps_at_least_one() {
     while ui.config_draft.as_ref().unwrap().snooze.len() > 1 {
         rules::snooze_del(&mut state, &mut ui, 0).unwrap();
     }
-    assert_eq!(rules::snooze_del(&mut state, &mut ui, 0).unwrap_err().code, "snooze-last");
+    assert_eq!(
+        rules::snooze_del(&mut state, &mut ui, 0).unwrap_err().code,
+        "snooze-last"
+    );
 }
 
 #[test]
@@ -220,9 +226,8 @@ fn settings_cfg_import_overwrites_draft_only() {
     assert_eq!(view.config.lang, Lang::EnUs);
     assert_eq!(view.config.duration, 25);
     assert!(view.dirty);
-    let reminders = jianjie_desktop_assistant_lib::app::commands::reminder_cmd::rules::view(
-        &state, &mut ui,
-    );
+    let reminders =
+        jianjie_desktop_assistant_lib::app::commands::reminder_cmd::rules::view(&state, &mut ui);
     let r1 = reminders
         .reminders
         .iter()
@@ -243,7 +248,10 @@ fn settings_cfg_reset_restores_defaults_and_reminders() {
     assert!(!view.dirty);
     assert!(changed.contains(&"reminders".to_string()));
     let data = state.store.data().unwrap();
-    assert_eq!(data.config_saved, jianjie_desktop_assistant_lib::domain::model::AppConfig::default());
+    assert_eq!(
+        data.config_saved,
+        jianjie_desktop_assistant_lib::domain::model::AppConfig::default()
+    );
     assert_eq!(data.reminders_saved.len(), 2);
     assert_eq!(data.reminders_saved[0].id, "r1");
 }
