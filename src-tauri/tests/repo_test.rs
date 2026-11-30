@@ -17,7 +17,7 @@ use jianjie_desktop_assistant_lib::domain::seed;
 use jianjie_desktop_assistant_lib::repo::{
     self, board_repo, config_repo, paths, reminder_repo, task_repo, today_repo,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 串行访问 `JIANJIE_HOME` 的锁；环境变量进程级共享，并行会互相覆盖。
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -149,9 +149,7 @@ fn missing_file_reads_as_none() {
     );
     with_home("missing-store", |_| {
         assert!(
-            SharedStore::load_from()
-                .expect("缺文件不是错误")
-                .is_none(),
+            SharedStore::load_from().expect("缺文件不是错误").is_none(),
             "没有完整存档时应返回 None，由后端播种",
         );
     });
@@ -204,10 +202,7 @@ fn save_domains_writes_yaml_files_and_reloads() {
             assert!(file_name.ends_with(".yml"), "{file_name} 应是 YAML 文件名");
         }
 
-        assert!(
-            !has_legacy_db_file(&home),
-            "看板与今日清单不再落 SQLite"
-        );
+        assert!(!has_legacy_db_file(&home), "看板与今日清单不再落 SQLite");
         assert!(
             !config_dir.join("library.yml").exists(),
             "内容库来自目录扫描，不应产生 library.yml"
@@ -262,10 +257,7 @@ fn save_domains_skips_unchanged_domains() {
             !config_dir.join(task_repo::TEMPLATES_FILE).exists(),
             "模板未变化不应写出 templates.yml"
         );
-        assert!(
-            !has_legacy_db_file(&home),
-            "不应留下旧版 SQLite 存档"
-        );
+        assert!(!has_legacy_db_file(&home), "不应留下旧版 SQLite 存档");
 
         let board = board_repo::load(&config_dir)
             .expect("应能读回 board.yml")
@@ -296,7 +288,11 @@ fn legacy_todo_yml_is_read_until_split_files_exist() {
         let loaded = SharedStore::load_from()
             .expect("应能读回")
             .expect("旧存档存在时应返回数据");
-        assert_eq!(loaded.board, json!({ "lanes": [] }), "看板应来自旧 todo.yml");
+        assert_eq!(
+            loaded.board,
+            json!({ "lanes": [] }),
+            "看板应来自旧 todo.yml"
+        );
         assert_eq!(
             loaded.today,
             json!({ "items": [{ "id": "task-1", "title": "写周报" }] }),
@@ -342,6 +338,57 @@ fn save_domains_today_only_keeps_board() {
 }
 
 #[test]
+fn load_from_fills_missing_side_with_empty_data() {
+    with_home("fill-missing-side", |home| {
+        let config_dir = home.join("config");
+        fs::create_dir_all(&config_dir).expect("建配置目录");
+        // 只写看板，today.yml 缺失：以前整份存档报错，现在应补空。
+        let data = sample_data();
+        config_repo::save(&config_dir, &data.config_saved, &data.config_applied)
+            .expect("写 settings.yml");
+        reminder_repo::save(&config_dir, &data.reminders_saved).expect("写 reminders.yml");
+        task_repo::save_templates(&config_dir, &data.templates).expect("写 templates.yml");
+        board_repo::save(
+            &config_dir,
+            &json!({ "lanes": [{ "id": "l1", "name": "甲", "color": "#07C160", "tasks": [], "mode": "card", "folded": false }], "laneWidth": 320, "hideDone": false }),
+        )
+        .expect("写 board.yml");
+
+        let loaded = SharedStore::load_from()
+            .expect("单边缺失不应报错")
+            .expect("应恢复出数据");
+        assert_eq!(loaded.board["lanes"][0]["name"], "甲", "已有看板应原样读回");
+        assert_eq!(loaded.today["items"], json!([]), "缺失的今日清单应补空");
+        assert!(
+            config_dir.join(today_repo::FILE_NAME).is_file(),
+            "补齐的今日清单应立即落盘"
+        );
+    });
+}
+
+#[test]
+fn load_from_fills_both_missing_with_empty_files() {
+    with_home("fill-both-missing", |home| {
+        let config_dir = home.join("config");
+        fs::create_dir_all(&config_dir).expect("建配置目录");
+        // 其它四个文件在、board.yml 与 today.yml 都不在：不再报 storage 错。
+        let data = sample_data();
+        config_repo::save(&config_dir, &data.config_saved, &data.config_applied)
+            .expect("写 settings.yml");
+        reminder_repo::save(&config_dir, &data.reminders_saved).expect("写 reminders.yml");
+        task_repo::save_templates(&config_dir, &data.templates).expect("写 templates.yml");
+
+        let loaded = SharedStore::load_from()
+            .expect("两侧缺失不应报错")
+            .expect("应恢复出数据");
+        assert_eq!(loaded.board["lanes"], json!([]));
+        assert_eq!(loaded.today["items"], json!([]));
+        assert!(config_dir.join(board_repo::FILE_NAME).is_file());
+        assert!(config_dir.join(today_repo::FILE_NAME).is_file());
+    });
+}
+
+#[test]
 fn config_file_round_trips_as_settings_yml() {
     let dir = temp_dir("config-roundtrip");
     let config = AppConfig::default();
@@ -374,10 +421,7 @@ fn reminders_file_round_trips_as_reminders_yml() {
     assert!(!reminders.is_empty(), "种子应提供 r1–r5 提醒");
 
     reminder_repo::save(&dir, &reminders).expect("写 reminders.yml");
-    assert!(
-        dir.join("reminders.yml").is_file(),
-        "应写成 reminders.yml"
-    );
+    assert!(dir.join("reminders.yml").is_file(), "应写成 reminders.yml");
 
     let loaded = reminder_repo::load(&dir)
         .expect("应能读回")

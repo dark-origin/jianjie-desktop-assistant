@@ -11,7 +11,14 @@ use crate::domain::model::{CommandError, SharedData, Snapshot};
 use crate::repo::{board_repo, config_repo, paths, reminder_repo, task_repo, today_repo};
 
 /// 提交前最多记住多少个域的变化。
-pub const DOMAINS: [&str; 6] = ["settings", "reminders", "library", "templates", "board", "today"];
+pub const DOMAINS: [&str; 6] = [
+    "settings",
+    "reminders",
+    "library",
+    "templates",
+    "board",
+    "today",
+];
 
 /// 六个域的名称列表，供「全部落盘」「全部联动」使用。
 pub fn all_domains() -> Vec<String> {
@@ -112,13 +119,14 @@ impl SharedStore {
             warn_missing(task_repo::TEMPLATES_FILE);
             return Ok(None);
         };
-        let (board, today) = load_todo(&dir)?.ok_or_else(|| {
-            warn_missing(board_repo::FILE_NAME);
-            DomainError::storage(
-                "看板与今日清单存档缺失",
-                &dir.join(today_repo::FILE_NAME),
-            )
-        })?;
+        // 缺失的一侧用空结构补齐并立即落盘：有任一侧旧数据说明用户用过应用，
+        // 整体重播种会丢掉它；空缺一侧补空，保证读写两边都可用。
+        let (board, today) = match load_todo(&dir)? {
+            (Some(board), Some(today)) => (board, today),
+            (Some(board), None) => (board, seed_empty_today(&dir)?),
+            (None, Some(today)) => (seed_empty_board(&dir)?, today),
+            (None, None) => (seed_empty_board(&dir)?, seed_empty_today(&dir)?),
+        };
 
         Ok(Some(SharedData {
             config_saved: config.config_saved,
@@ -173,29 +181,47 @@ impl SharedStore {
     }
 }
 
+/// 看板空结构：没有分组，`laneWidth` 取种子默认宽度。
+fn empty_board() -> Value {
+    serde_json::json!({ "lanes": [], "laneWidth": 360, "hideDone": false })
+}
+
+/// 今日清单空结构：只有空清单。
+fn empty_today() -> Value {
+    serde_json::json!({ "items": [] })
+}
+
+/// 立即落盘一份空看板；失败只告警，内存里仍有数据，界面不致不可用。
+fn seed_empty_board(dir: &std::path::Path) -> Result<Value, DomainError> {
+    let value = empty_board();
+    board_repo::save(dir, &value)?;
+    Ok(value)
+}
+
+/// 立即落盘一份空今日清单；失败只告警。
+fn seed_empty_today(dir: &std::path::Path) -> Result<Value, DomainError> {
+    let value = empty_today();
+    today_repo::save(dir, &value)?;
+    Ok(value)
+}
+
 /// 读取看板与今日清单：优先各自的 `board.yml`、`today.yml`。
 ///
-/// 新文件缺失时回退读旧版 `todo.yml`（看板与今日清单曾合存一份）；两份都不在
-/// 时返回 `Ok(None)`，表示「还没有完整存档」，由启动链路用默认种子播种。
+/// 两份新文件都不在时回退读旧版 `todo.yml`（看板与今日清单曾合存一份）；
 /// 落盘后新文件即成为唯一事实源，旧文件不再读。
 ///
 /// # Errors
 /// 任一文件损坏时返回 [`DomainError`]。
-fn load_todo(
-    dir: &std::path::Path,
-) -> Result<Option<(serde_json::Value, serde_json::Value)>, DomainError> {
+fn load_todo(dir: &std::path::Path) -> Result<(Option<Value>, Option<Value>), DomainError> {
     let board = board_repo::load(dir)?;
     let today = today_repo::load(dir)?;
     if board.is_none() && today.is_none() {
         // 两个新文件都不在：尝试旧版合并存档。
         if let Some(todo) = legacy_todo::load(dir)? {
-            return Ok(Some((todo.board, todo.today)));
+            return Ok((Some(todo.board), Some(todo.today)));
         }
     }
-    match (board, today) {
-        (Some(board), Some(today)) => Ok(Some((board, today))),
-        _ => Ok(None),
-    }
+    Ok((board, today))
 }
 
 /// 旧版合并存档 `todo.yml` 的结构，仅供从分文件方案之前的数据迁移。
