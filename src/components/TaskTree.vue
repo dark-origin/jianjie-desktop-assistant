@@ -7,9 +7,14 @@
  * 所有操作原样转出，模式状态由 Rust 视图持有（受控只读）。
  */
 import type { TaskView } from '../api/types';
+import type { useTaskDrag } from '../composables/useTaskDrag';
 import TaskRow from './TaskRow.vue';
 
-defineProps<{
+/** 拖拽控制器：[`useTaskDrag`](../composables/useTaskDrag.ts) 的返回值。 */
+type TaskDragController = ReturnType<typeof useTaskDrag>;
+
+const props = withDefaults(
+  defineProps<{
   /** 要渲染的任务数组，顺序即显示顺序。 */
   tasks: TaskView[];
   /** 清单为空时的提示文案；不传则不显示空态。 */
@@ -24,6 +29,14 @@ defineProps<{
   dropSideOf?: (taskId: string) => 'before' | 'after' | '';
   /** 某条任务行是否是「成为子任务」的落点；为真时整行描边。 */
   dropChildOf?: (taskId: string) => boolean;
+  /**
+   * 拖拽控制器（推荐）：传入后本组件自动接管组内拖拽。
+   *
+   * 行的 dragstart/dragend、清单区的 dragover/drop 与落点提示全部内置，
+   * 视图只负责创建控制器并提供提交回调；与 draggable 系列手工接线互斥，
+   * 看板的跨组拖拽仍走手工接线。
+   */
+  dragController?: TaskDragController;
   /** 是否隐藏编辑铅笔（模板等不提供逐条编辑的清单使用）。 */
   hideEdit?: boolean;
   /** 是否渲染 Markdown 编辑区；为真时卡片清单与空态都不渲染。 */
@@ -36,7 +49,12 @@ defineProps<{
   mdAttrs?: Record<string, string>;
   /** Markdown 外层的额外 class（`today-md`、`tpl-md` 等）。 */
   mdWrapClass?: string;
-}>();
+}>(),
+  {},
+);
+
+/** 生效中的控制器：优先内置拖拽，回落到视图手工接线。 */
+const drag = props.dragController;
 
 const emit = defineEmits<{
   /** 请求切换完成状态，参数为任务 id。 */
@@ -54,6 +72,25 @@ const emit = defineEmits<{
   /** Markdown 文本变化，参数为当前全文。 */
   'md-input': [text: string];
 }>();
+
+/** 指针在清单区移动：行上算前后/子任务落点，空白区算末尾追加。 */
+function onAreaDragOver(event: DragEvent): void {
+  if (!drag) return;
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
+  const taskId = row?.dataset.task;
+  if (taskId) {
+    drag.hoverRow(taskId, event);
+  } else {
+    drag.hoverBlank(event);
+  }
+}
+
+/** 在清单区释放：交给控制器的提交回调。 */
+function onAreaDrop(event: DragEvent): void {
+  if (!drag) return;
+  event.preventDefault();
+  drag.drop();
+}
 
 /** 转出 Markdown 输入，文本由父层决定何时回写命令。 */
 function onMdInput(event: Event): void {
@@ -76,23 +113,29 @@ function onMdInput(event: Event): void {
     </div>
   </template>
   <template v-else>
-    <TaskRow
-      v-for="task in tasks"
-      :key="task.id"
-      :task="task"
-      :hide-edit="hideEdit"
-      :draggable="draggable"
-      :drag-source="draggingId === task.id"
-      :drop-side="dropSideOf ? dropSideOf(task.id) : ''"
-      :drop-child="dropChildOf ? dropChildOf(task.id) : false"
-      variant="board"
-      @toggle="emit('toggle', $event)"
-      @edit="emit('edit', $event)"
-      @delete="emit('delete', $event)"
-      @level="(delta, id) => emit('level', delta, id)"
-      @dragstart="(id, event) => emit('dragstart', id, event)"
-      @dragend="emit('dragend', $event)"
-    />
-    <p v-if="tasks.length === 0 && emptyText" :class="emptyClass">{{ emptyText }}</p>
+    <div
+      class="task-tree"
+      @dragover="onAreaDragOver"
+      @drop="onAreaDrop"
+    >
+      <TaskRow
+        v-for="task in tasks"
+        :key="task.id"
+        :task="task"
+        :hide-edit="hideEdit"
+        :draggable="draggable || Boolean(drag)"
+        :drag-source="(drag?.draggingId ?? draggingId ?? '') === task.id"
+        :drop-side="drag ? drag.dropSideOf(task.id) : dropSideOf ? dropSideOf(task.id) : ''"
+        :drop-child="drag ? drag.dropChildOf(task.id) : dropChildOf ? dropChildOf(task.id) : false"
+        variant="board"
+        @toggle="emit('toggle', $event)"
+        @edit="emit('edit', $event)"
+        @delete="emit('delete', $event)"
+        @level="(delta, id) => emit('level', delta, id)"
+        @dragstart="(id, event) => drag ? drag.start(id, event) : emit('dragstart', id, event)"
+        @dragend="drag ? drag.end() : emit('dragend', $event)"
+      />
+      <p v-if="tasks.length === 0 && emptyText" :class="emptyClass">{{ emptyText }}</p>
+    </div>
   </template>
 </template>

@@ -15,6 +15,7 @@ import TaskDetailDialog from '../../components/TaskDetailDialog.vue';
 import TaskTree from '../../components/TaskTree.vue';
 import WinFrame from '../../components/WinFrame.vue';
 import { confirm } from '../../composables/useConfirm';
+import { useTaskDrag } from '../../composables/useTaskDrag';
 import { useTodayStore } from '../../stores/useTodayStore';
 import TemplateAppendDialog from './TemplateAppendDialog.vue';
 
@@ -24,6 +25,20 @@ const store = useTodayStore();
 const view = computed<TodayView | null>(() => store.state);
 /** 任务行，含子任务完成统计。 */
 const items = computed(() => view.value?.items ?? []);
+
+/** 清单内拖拽重排：落点计算由共享控制器完成，释放提交 `today-reorder`。 */
+const taskDrag = useTaskDrag(
+  () => items.value,
+  (taskId, hint) => {
+    if (!hint || !hint.anchorId) return;
+    void store.dispatch('today-reorder', {
+      taskId,
+      anchorId: hint.anchorId,
+      before: hint.side === 'before',
+      level: hint.level,
+    });
+  },
+);
 /** 顶部日期文案。 */
 const dateText = computed(() => view.value?.dateText ?? '');
 /** 当前是否处于 Markdown 视图。 */
@@ -211,6 +226,7 @@ async function onAppended(): Promise<void> {
           md-wrap-class="today-md"
           empty-text="今天还没有任务，从上面输入一件最重要的事开始。"
           empty-class="today-empty"
+          :drag-controller="markdownMode ? undefined : taskDrag"
           @md-input="onMarkdownInput"
           @toggle="toggleTask"
           @edit="openEdit"

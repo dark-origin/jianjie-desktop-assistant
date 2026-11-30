@@ -145,7 +145,12 @@ pub fn op_add(templates: &mut Vec<TemplateData>) -> Id {
     templates.push(TemplateData {
         id: id.clone(),
         name: "新模板".into(),
-        items: vec![TaskItem::new(task_shared::new_id("i"), "第一件事", 1, false)],
+        items: vec![TaskItem::new(
+            task_shared::new_id("i"),
+            "第一件事",
+            1,
+            false,
+        )],
     });
     id
 }
@@ -161,7 +166,14 @@ pub fn op_capture(templates: &mut Vec<TemplateData>, today: &[TaskItem]) -> Opti
     let id = task_shared::new_id("tp");
     let items = today
         .iter()
-        .map(|item| TaskItem::new(task_shared::new_id("i"), item.title.clone(), item.depth(), false))
+        .map(|item| {
+            TaskItem::new(
+                task_shared::new_id("i"),
+                item.title.clone(),
+                item.depth(),
+                false,
+            )
+        })
         .collect();
     templates.push(TemplateData {
         id: id.clone(),
@@ -490,8 +502,8 @@ pub fn tpl_item_delete(
     silent: Option<bool>,
 ) -> Result<TemplatesView, CommandError> {
     let mut templates = load_templates(&app)?;
-    let index = current_index(&templates)
-        .ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
+    let index =
+        current_index(&templates).ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
     let title = op_item_delete(&mut templates[index], &id)?;
     save_templates(&app, &templates)?;
     if silent != Some(true) {
@@ -504,8 +516,8 @@ pub fn tpl_item_delete(
 #[tauri::command]
 pub fn tpl_item_toggle(app: AppHandle, id: String) -> Result<TemplatesView, CommandError> {
     let mut templates = load_templates(&app)?;
-    let index = current_index(&templates)
-        .ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
+    let index =
+        current_index(&templates).ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
     op_item_toggle(&mut templates[index], &id)?;
     ui().markdown_mode = false;
     save_templates(&app, &templates)?;
@@ -538,12 +550,33 @@ pub fn tpl_item_level(
     publish(&app)
 }
 
+/// 拖拽重排当前模板的一条条目：放到锚点行前/后或成为锚点的子任务。
+#[tauri::command]
+pub fn tpl_item_reorder(
+    app: AppHandle,
+    task_id: String,
+    anchor_id: String,
+    before: bool,
+    level: i32,
+) -> Result<TemplatesView, CommandError> {
+    let level = u8::try_from(level)
+        .unwrap_or(1)
+        .clamp(1, task_tree::MAX_TASK_DEPTH);
+    let mut templates = load_templates(&app)?;
+    rewrite_current(&mut templates, |items| {
+        task_shared::reorder_to_anchor(items, &task_id, &anchor_id, before, level)?;
+        Ok(())
+    })?;
+    save_templates(&app, &templates)?;
+    publish(&app)
+}
+
 /// 在条目后插入一条「新子任务」，最多三级。
 #[tauri::command]
 pub fn tpl_item_child(app: AppHandle, id: String) -> Result<TemplatesView, CommandError> {
     let mut templates = load_templates(&app)?;
-    let index = current_index(&templates)
-        .ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
+    let index =
+        current_index(&templates).ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
     op_item_child(&mut templates[index], &id)?;
     ui().markdown_mode = false;
     save_templates(&app, &templates)?;

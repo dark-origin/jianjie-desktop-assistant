@@ -222,7 +222,10 @@ pub fn library_view(state: &AppState, ui: &mut UiState, kind: LibraryKind) -> Li
         .cloned()
         .collect();
     if !items.iter().any(|item| item.id == *selection_of(ui, kind)) {
-        let fallback = items.first().map(|item| item.id.clone()).unwrap_or_default();
+        let fallback = items
+            .first()
+            .map(|item| item.id.clone())
+            .unwrap_or_default();
         *selection_of_mut(ui, kind) = fallback;
     }
     let selected = items
@@ -253,13 +256,31 @@ pub fn library_view(state: &AppState, ui: &mut UiState, kind: LibraryKind) -> Li
         } else {
             "图片作为整屏背景图，锁屏时随机轮换".to_string()
         },
-        import_label: if is_video { "导入视频" } else { "导入图片" }.to_string(),
-        search_placeholder: if is_video { "搜索视频" } else { "搜索背景图" }.to_string(),
-        list_label: if is_video { "视频列表" } else { "背景图列表" }.to_string(),
-        detail_label: if is_video { "视频详情" } else { "背景图详情" }.to_string(),
-        detail: selected
-            .as_ref()
-            .map(|item| library_detail(&lib, item)),
+        import_label: if is_video {
+            "导入视频"
+        } else {
+            "导入图片"
+        }
+        .to_string(),
+        search_placeholder: if is_video {
+            "搜索视频"
+        } else {
+            "搜索背景图"
+        }
+        .to_string(),
+        list_label: if is_video {
+            "视频列表"
+        } else {
+            "背景图列表"
+        }
+        .to_string(),
+        detail_label: if is_video {
+            "视频详情"
+        } else {
+            "背景图详情"
+        }
+        .to_string(),
+        detail: selected.as_ref().map(|item| library_detail(&lib, item)),
     }
 }
 
@@ -519,7 +540,12 @@ fn library_detail(library: &Library, item: &LibraryItem) -> LibraryDetailView {
         } else {
             item.alt.clone()
         },
-        meta_label: if is_video { "时长与来源" } else { "用途" }.to_string(),
+        meta_label: if is_video {
+            "时长与来源"
+        } else {
+            "用途"
+        }
+        .to_string(),
         meta_text: if is_video {
             format!("{} · 本地文件", text::fmt_clock(f64::from(item.duration)))
         } else {
@@ -527,7 +553,12 @@ fn library_detail(library: &Library, item: &LibraryItem) -> LibraryDetailView {
         },
         show_bind: is_video,
         can_bind: is_video && !bound,
-        bind_label: if bound { "已用于锁屏" } else { "设为锁屏视频" }.to_string(),
+        bind_label: if bound {
+            "已用于锁屏"
+        } else {
+            "设为锁屏视频"
+        }
+        .to_string(),
         delete_label: format!("删除{}", item.title),
     }
 }

@@ -3,7 +3,7 @@
 //! 用例走完整链路：共享域 JSON → 反序列化 → 领域规则 → 序列化回 JSON，
 //! 覆盖勾选连带、完成排序、删除级联与三级上限反例。
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use jianjie_desktop_assistant_lib::app::commands::task_shared::{
     self, BoardData, TaskItem, TemplateData,
@@ -51,15 +51,25 @@ fn today_toggle_cascades_and_moves_completed_to_end() {
 
     today_cmd::op_toggle(&mut items, &"a".to_string()).expect("勾选应成功");
 
-    assert_eq!(ids(&items), vec!["b", "a", "a1", "a2"], "完成的分支排到末尾");
+    assert_eq!(
+        ids(&items),
+        vec!["b", "a", "a1", "a2"],
+        "完成的分支排到末尾"
+    );
     assert!(!items[0].done);
-    assert!(items[1..].iter().all(|item| item.done), "父任务连带子任务一起完成");
+    assert!(
+        items[1..].iter().all(|item| item.done),
+        "父任务连带子任务一起完成"
+    );
 
     let value = value_of(&items);
     let view = task_shared::today_view_at(&items_of(&value), false, 1_764_000_000_000);
     assert_eq!((view.done, view.total), (3, 4));
     assert!(view.date_text.contains(" 月 ") && view.date_text.contains(" · 周"));
-    let stats = view.items[1].children.as_ref().expect("父任务应有子任务统计");
+    let stats = view.items[1]
+        .children
+        .as_ref()
+        .expect("父任务应有子任务统计");
     assert_eq!((stats.done, stats.total), (2, 2));
     assert!(view.markdown_text.starts_with("- [ ] 整理桌面"));
 }
@@ -82,11 +92,17 @@ fn today_markdown_roundtrip_keeps_levels_and_done_state() {
     today_cmd::op_load_markdown(&mut items, "- [ ] 一级\n  - [x] 二级\n    - 三级\n");
 
     assert_eq!(items.len(), 3);
-    assert_eq!(items.iter().map(|item| item.level).collect::<Vec<_>>(), vec![1, 2, 3]);
+    assert_eq!(
+        items.iter().map(|item| item.level).collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
     assert!(items[1].done);
 
     let reparsed = items_of(&value_of(&items));
-    assert_eq!(task_shared::markdown_of(&reparsed), "- [ ] 一级\n  - [x] 二级\n    - [ ] 三级");
+    assert_eq!(
+        task_shared::markdown_of(&reparsed),
+        "- [ ] 一级\n  - [x] 二级\n    - [ ] 三级"
+    );
 }
 
 #[test]
@@ -98,9 +114,13 @@ fn today_add_child_stops_at_third_level() {
     ]));
 
     today_cmd::op_add_child(&mut items, &"a".to_string()).expect("二级任务还能加子任务");
-    assert_eq!(items.iter().map(|item| item.level).collect::<Vec<_>>(), vec![1, 2, 3, 2]);
+    assert_eq!(
+        items.iter().map(|item| item.level).collect::<Vec<_>>(),
+        vec![1, 2, 3, 2]
+    );
 
-    let err = today_cmd::op_add_child(&mut items, &"a2".to_string()).expect_err("三级任务不能再加子任务");
+    let err =
+        today_cmd::op_add_child(&mut items, &"a2".to_string()).expect_err("三级任务不能再加子任务");
     assert_eq!(err.code, "task-depth-limit");
 }
 
@@ -155,9 +175,15 @@ fn templates_chain_edits_items_and_captures_today() {
     ]));
     let mut captured = reparsed;
     let id = tpl_cmd::op_capture(&mut captured, &today).expect("今日有任务时应生成模板");
-    let made = captured.iter().find(|item| item.id == id).expect("新模板应存在");
+    let made = captured
+        .iter()
+        .find(|item| item.id == id)
+        .expect("新模板应存在");
     assert_eq!(made.name, "今日清单 2 条");
-    assert!(made.items.iter().all(|item| !item.done), "生成模板不复制完成状态");
+    assert!(
+        made.items.iter().all(|item| !item.done),
+        "生成模板不复制完成状态"
+    );
 }
 
 #[test]
@@ -209,12 +235,16 @@ fn board_toggle_cascades_and_serializes_back() {
     }));
 
     board_cmd::toggle_lane_task(&mut board.lanes[0], &"a".to_string()).expect("勾选应成功");
-    board_cmd::add_lane_task_child(&mut board.lanes[0], &"b".to_string()).expect("二级子任务应成功");
+    board_cmd::add_lane_task_child(&mut board.lanes[0], &"b".to_string())
+        .expect("二级子任务应成功");
 
     let value = serde_json::to_value(&board).expect("看板应能序列化");
     let reparsed = board_of(&value);
     let tasks = &reparsed.lanes[0].tasks;
-    assert_eq!(titles(tasks), vec!["整理桌面", "新子任务", "写周报", "收集数据"]);
+    assert_eq!(
+        titles(tasks),
+        vec!["整理桌面", "新子任务", "写周报", "收集数据"]
+    );
     assert!(tasks[2..].iter().all(|item| item.done));
     assert!(tasks[..2].iter().all(|item| !item.done));
     assert_eq!(tasks[1].level, 2);
@@ -281,7 +311,11 @@ fn board_move_lane_reorders_in_single_row() {
     assert_eq!(ids_lanes(&board), vec!["l2", "l3", "l1", "l4"]);
 
     assert!(board_cmd::move_lane(&mut board, &"l1".to_string(), 9.0));
-    assert_eq!(ids_lanes(&board), vec!["l2", "l3", "l4", "l1"], "越界位置落到末尾");
+    assert_eq!(
+        ids_lanes(&board),
+        vec!["l2", "l3", "l4", "l1"],
+        "越界位置落到末尾"
+    );
 }
 
 #[test]
@@ -294,15 +328,26 @@ fn board_group_draft_applies_names_colors_and_order() {
         "laneWidth": 360
     }));
     let draft = vec![
-        task_shared::GroupRow { id: "l2".into(), name: "改名".into(), color: "#C0392B".into() },
-        task_shared::GroupRow { id: "g9".into(), name: "   ".into(), color: "#7B5EA7".into() },
+        task_shared::GroupRow {
+            id: "l2".into(),
+            name: "改名".into(),
+            color: "#C0392B".into(),
+        },
+        task_shared::GroupRow {
+            id: "g9".into(),
+            name: "   ".into(),
+            color: "#7B5EA7".into(),
+        },
     ];
 
     board_cmd::apply_group_draft(&mut board, &draft);
     assert_eq!(ids_lanes(&board), vec!["l2", "g9"]);
     assert_eq!(board.lanes[0].name, "改名");
     assert_eq!(board.lanes[0].color, "#C0392B");
-    assert_eq!(board.lanes[1].name, "未命名分组", "空名称保存后变成未命名分组");
+    assert_eq!(
+        board.lanes[1].name, "未命名分组",
+        "空名称保存后变成未命名分组"
+    );
 }
 
 /// 跨分组移动：子树整体迁移，层级整体平移，附加字段随每个节点一起搬到目标分组。
@@ -349,24 +394,48 @@ fn board_move_task_moves_subtree_with_extras() {
     );
 
     let reparsed = board_of(&serde_json::to_value(&board).expect("看板应能序列化"));
-    assert_eq!(ids(&reparsed.lanes[0].tasks), vec!["a", "a2", "b"], "源分组不再含被移子树");
+    assert_eq!(
+        ids(&reparsed.lanes[0].tasks),
+        vec!["a", "a2", "b"],
+        "源分组不再含被移子树"
+    );
     assert_eq!(
         ids(&reparsed.lanes[1].tasks),
         vec!["c", "a1", "a1x", "d"],
         "整棵子树按目标下标插入，子任务紧跟父任务"
     );
     assert_eq!(
-        reparsed.lanes[1].tasks.iter().map(|item| item.level).collect::<Vec<_>>(),
+        reparsed.lanes[1]
+            .tasks
+            .iter()
+            .map(|item| item.level)
+            .collect::<Vec<_>>(),
         vec![1, 1, 2, 1],
         "被移任务变一级、其子任务随之平移为二级"
     );
 
     let moved = &reparsed.lanes[1].tasks[1];
-    assert_eq!(moved.extra.get("priority"), Some(&json!("high")), "优先级随任务迁移");
-    assert_eq!(moved.extra.get("due"), Some(&json!("2026-11-20")), "截止日期随任务迁移");
-    assert_eq!(moved.extra.get("tags"), Some(&json!(["数据"])), "标签随任务迁移");
+    assert_eq!(
+        moved.extra.get("priority"),
+        Some(&json!("high")),
+        "优先级随任务迁移"
+    );
+    assert_eq!(
+        moved.extra.get("due"),
+        Some(&json!("2026-11-20")),
+        "截止日期随任务迁移"
+    );
+    assert_eq!(
+        moved.extra.get("tags"),
+        Some(&json!(["数据"])),
+        "标签随任务迁移"
+    );
     let child = &reparsed.lanes[1].tasks[2];
-    assert_eq!(child.extra.get("priority"), Some(&json!("low")), "子任务字段同样迁移");
+    assert_eq!(
+        child.extra.get("priority"),
+        Some(&json!("low")),
+        "子任务字段同样迁移"
+    );
 
     let after_total: usize = reparsed.lanes.iter().map(|lane| lane.tasks.len()).sum();
     assert_eq!(after_total, before_total, "移动前后任务总数不变");
@@ -490,9 +559,17 @@ fn board_move_task_recomputes_source_parent() {
     )
     .expect("移动应成功");
 
-    let parent = board.lanes[0].tasks.iter().find(|item| item.id == "p").expect("父任务还在");
+    let parent = board.lanes[0]
+        .tasks
+        .iter()
+        .find(|item| item.id == "p")
+        .expect("父任务还在");
     assert!(!parent.done, "剩余子任务未完成时父任务变回未完成");
-    assert_eq!(ids(&board.lanes[0].tasks), vec!["p", "p2"], "父任务仍排在最前");
+    assert_eq!(
+        ids(&board.lanes[0].tasks),
+        vec!["p", "p2"],
+        "父任务仍排在最前"
+    );
 
     // 反过来：把剩下的 p2 也移走，父任务失去全部子任务后保留自身状态（仍为未完成），
     // 目标分组按完成排序把已完成的 p1 排到后面。
@@ -504,14 +581,22 @@ fn board_move_task_recomputes_source_parent() {
         1,
     )
     .expect("移动应成功");
-    let parent = board.lanes[0].tasks.iter().find(|item| item.id == "p").expect("父任务还在");
+    let parent = board.lanes[0]
+        .tasks
+        .iter()
+        .find(|item| item.id == "p")
+        .expect("父任务还在");
     assert_eq!(
         ids(&board.lanes[0].tasks),
         vec!["p"],
         "父任务失去全部子任务后单独留在源分组"
     );
     assert!(!parent.done, "失去全部子任务后保留自身未完成状态");
-    assert_eq!(ids(&board.lanes[1].tasks), vec!["p2", "p1"], "完成排序把已完成的 p1 排到后面");
+    assert_eq!(
+        ids(&board.lanes[1].tasks),
+        vec!["p2", "p1"],
+        "完成排序把已完成的 p1 排到后面"
+    );
 }
 
 /// 目标组含二三级任务时，下标按一级任务序号解释：插到该一级任务整棵树之后。
@@ -576,7 +661,11 @@ fn board_move_task_index_beyond_end_appends() {
     )
     .expect("移动应成功");
 
-    assert_eq!(ids(&board.lanes[1].tasks), vec!["c", "d", "a"], "超界下标追加到末尾");
+    assert_eq!(
+        ids(&board.lanes[1].tasks),
+        vec!["c", "d", "a"],
+        "超界下标追加到末尾"
+    );
     assert!(board.lanes[0].tasks.is_empty(), "源分组清空");
 }
 
@@ -615,9 +704,11 @@ fn board_allows_deleting_the_last_lane_and_empty_board_roundtrips() {
     assert!(reparsed.lanes.is_empty());
 
     // 空看板上仍可重建分组（lane_create 路径的领域等价操作）。
-    reparsed
-        .lanes
-        .push(task_shared::LaneData::empty("l9".into(), "新分组", "#07C160"));
+    reparsed.lanes.push(task_shared::LaneData::empty(
+        "l9".into(),
+        "新分组",
+        "#07C160",
+    ));
     assert_eq!(ids_lanes(&reparsed), vec!["l9"]);
 }
 
@@ -641,15 +732,28 @@ fn board_md_text_reflects_quickly_added_task() {
     }));
 
     // lane_task_add 的领域等价操作：非空标题插到本组最前。
-    board.lanes[0].tasks.insert(0, TaskItem::new("t-new".to_string(), "探针新增任务甲", 1, false));
+    board.lanes[0].tasks.insert(
+        0,
+        TaskItem::new("t-new".to_string(), "探针新增任务甲", 1, false),
+    );
 
     let view = task_shared::board_view(&board);
-    assert!(view.lanes[0].md_text.contains("探针新增任务甲"), "新任务必须在 md_text 里");
-    assert!(view.lanes[0].md_text.contains("锁屏播放器白噪音"), "原有任务不丢");
+    assert!(
+        view.lanes[0].md_text.contains("探针新增任务甲"),
+        "新任务必须在 md_text 里"
+    );
+    assert!(
+        view.lanes[0].md_text.contains("锁屏播放器白噪音"),
+        "原有任务不丢"
+    );
 
     // 再写回 Markdown（切视图后用户编辑文本）：往返后任务仍在。
     board_cmd::apply_lane_markdown(&mut board.lanes[0], &view.lanes[0].md_text);
-    let titles_after = board.lanes[0].tasks.iter().map(|item| item.title.clone()).collect::<Vec<_>>();
+    let titles_after = board.lanes[0]
+        .tasks
+        .iter()
+        .map(|item| item.title.clone())
+        .collect::<Vec<_>>();
     assert!(titles_after.contains(&"探针新增任务甲".to_string()));
 }
 
@@ -706,7 +810,10 @@ fn board_reorder_task_creates_child_under_anchor() {
 
     let lane = &board.lanes[0];
     assert_eq!(
-        lane.tasks.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+        lane.tasks
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
         vec!["a", "c", "b"],
         "c 紧跟 a，b 留在根层"
     );
@@ -737,5 +844,94 @@ fn board_hide_done_roundtrips_and_reports_in_view() {
     let view = task_shared::board_view(&reparsed);
 
     assert!(view.hide_done, "开关随存档往返");
-    assert_eq!((view.done, view.total), (1, 2), "隐藏只影响显示，计数含全部任务");
+    assert_eq!(
+        (view.done, view.total),
+        (1, 2),
+        "隐藏只影响显示，计数含全部任务"
+    );
+}
+
+/// 拖拽重排共享规则：插到锚点前成为同级。
+#[test]
+fn reorder_to_anchor_places_beside_anchor() {
+    let mut items = items_of(&json!([
+        { "id": "a", "title": "甲", "level": 1, "done": false },
+        { "id": "b", "title": "乙", "level": 1, "done": false }
+    ]));
+
+    let outcome = task_shared::reorder_to_anchor(&mut items, &"b".into(), &"a".into(), true, 1)
+        .expect("重排应成功");
+    assert!(
+        matches!(outcome, task_shared::ReorderOutcome::Moved { .. }),
+        "应报告已移动：{outcome:?}"
+    );
+    assert_eq!(ids(&items), vec!["b", "a"], "b 插到 a 之前");
+}
+
+/// 拖拽重排共享规则：落到锚点行右侧区域成为子任务。
+#[test]
+fn reorder_to_anchor_becomes_child_of_anchor() {
+    let mut items = items_of(&json!([
+        { "id": "a", "title": "甲", "level": 1, "done": false },
+        { "id": "b", "title": "乙", "level": 1, "done": false }
+    ]));
+
+    task_shared::reorder_to_anchor(&mut items, &"b".into(), &"a".into(), false, 2)
+        .expect("重排应成功");
+    assert_eq!(ids(&items), vec!["a", "b"], "b 移到 a 之后");
+    assert_eq!(items[1].level, 2, "b 成为 a 的二级子任务");
+}
+
+/// 拖拽重排共享规则：拖到自己子树内是无效落点，清单保持原样。
+#[test]
+fn reorder_to_anchor_into_own_subtree_is_missing() {
+    let mut items = items_of(&json!([
+        { "id": "a", "title": "甲", "level": 1, "done": false },
+        { "id": "b", "title": "乙", "level": 2, "done": false }
+    ]));
+
+    let outcome = task_shared::reorder_to_anchor(&mut items, &"a".into(), &"b".into(), false, 1)
+        .expect("重排应成功");
+    assert_eq!(
+        outcome,
+        task_shared::ReorderOutcome::Missing,
+        "拖进自己子树应拒绝"
+    );
+    assert_eq!(ids(&items), vec!["a", "b"], "清单应保持原样");
+}
+
+/// 拖拽重排共享规则：层级超限（子树高度 + 目标层级 > 3）报错且不动清单。
+#[test]
+fn reorder_to_anchor_over_depth_limit_is_error() {
+    // 两棵树：x 带二级子任务 y；a 带完整三级子树 b→c。把 a 放到 y 的同级（二级）
+    // 会让子树整体下沉一层，总高 4 层，超出三级上限。
+    let mut items = items_of(&json!([
+        { "id": "x", "title": "甲", "level": 1, "done": false },
+        { "id": "y", "title": "乙", "level": 2, "done": false },
+        { "id": "a", "title": "丙", "level": 1, "done": false },
+        { "id": "b", "title": "丁", "level": 2, "done": false },
+        { "id": "c", "title": "戊", "level": 3, "done": false }
+    ]));
+
+    let err = task_shared::reorder_to_anchor(&mut items, &"a".into(), &"y".into(), true, 2)
+        .expect_err("超限应报错");
+    assert_eq!(err.code, "task-depth-limit", "错误码应是层级超限");
+    assert_eq!(ids(&items), vec!["x", "y", "a", "b", "c"], "清单应保持原样");
+}
+
+/// 拖拽重排共享规则：落点与原位置相同视为无变化。
+#[test]
+fn reorder_to_anchor_same_place_is_unchanged() {
+    let mut items = items_of(&json!([
+        { "id": "a", "title": "甲", "level": 1, "done": false },
+        { "id": "b", "title": "乙", "level": 1, "done": false }
+    ]));
+
+    let outcome = task_shared::reorder_to_anchor(&mut items, &"a".into(), &"b".into(), true, 1)
+        .expect("重排应成功");
+    assert_eq!(
+        outcome,
+        task_shared::ReorderOutcome::Unchanged,
+        "放回原位应报告无变化"
+    );
 }

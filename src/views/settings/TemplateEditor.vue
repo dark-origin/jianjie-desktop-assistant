@@ -13,6 +13,7 @@ import AppIcon from '../../components/AppIcon.vue';
 import TaskDetailDialog from '../../components/TaskDetailDialog.vue';
 import TaskTree from '../../components/TaskTree.vue';
 import { confirm } from '../../composables/useConfirm';
+import { useTaskDrag } from '../../composables/useTaskDrag';
 import { useTemplatesStore } from '../../stores/useTemplatesStore';
 
 const props = defineProps<{
@@ -40,6 +41,20 @@ const inputRef = ref<HTMLInputElement | null>(null);
 
 /** 条目区要渲染的行，子任务进度由 Mock 算好。 */
 const items = computed<TaskView[]>(() => props.template.items);
+
+/** 条目内拖拽重排：落点计算由共享控制器完成，释放提交 `tpl-item-reorder`。 */
+const taskDrag = useTaskDrag(
+  () => items.value,
+  (taskId, hint) => {
+    if (!hint || !hint.anchorId) return;
+    void run('tpl-item-reorder', {
+      taskId,
+      anchorId: hint.anchorId,
+      before: hint.side === 'before',
+      level: hint.level,
+    });
+  },
+);
 /** 弹窗里的条目；条目被删掉后弹窗自然关闭。 */
 const editingItem = computed(() => items.value.find((item) => item.id === editingId.value) ?? null);
 
@@ -229,6 +244,7 @@ function deleteFromDialog(): void {
         hide-edit
         empty-text="模板里还没有任务，先在下面加一条。"
         empty-class="hint"
+        :drag-controller="markdownMode ? undefined : taskDrag"
         @toggle="toggleItem"
         @edit="openEdit"
         @delete="deleteRow"

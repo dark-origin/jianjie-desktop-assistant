@@ -11,7 +11,8 @@
 }
 
 /* ============ 任务卡片跨分组拖动 ============ */
-/* 可拖卡片用抓手光标；拖动期间源卡片变淡，避免和分组拖动 `.lane.dragging` 混用状态。 */
+/* 可拖卡片用抓手光标；拖动期间源卡片变淡。落点提示的通用样式在 styles/host.css，
+   今日清单与模板的组内拖拽共用同一套视觉。 */
 .task[draggable="true"] {
   cursor: grab;
 }
@@ -24,44 +25,6 @@
   opacity: .55;
   border-style: dashed;
   background: var(--accent-soft);
-}
-
-/* 落点横线：贴目标任务的上沿或下沿，宽度跟随卡片（含二三级缩进）。 */
-.task[data-drop-side="before"]::after,
-.task[data-drop-side="after"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent-deep);
-  pointer-events: none;
-  z-index: 5;
-}
-
-.task[data-drop-side="before"]::after {
-  top: -5px;
-}
-
-.task[data-drop-side="after"]::after {
-  bottom: -5px;
-}
-
-/* 落在分组空白区：横线画在任务列表末尾。 */
-.lane-body[data-task-drop="tail"]::after {
-  content: "";
-  display: block;
-  height: 2px;
-  margin-top: 6px;
-  border-radius: 1px;
-  background: var(--accent-deep);
-}
-
-/* 落在任务行右侧：成为该行的子任务，用整行描边代替上/下横线。 */
-.task[data-drop-child="true"] {
-  outline: 2px solid var(--accent-deep);
-  outline-offset: 1px;
 }
 
 /* 隐藏已完成：只作用于卡片视图，Markdown 文本仍保留全部条目。 */

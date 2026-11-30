@@ -18,12 +18,16 @@ static MARKDOWN_MODE: Mutex<bool> = Mutex::new(false);
 
 /// 读取 Markdown 视图开关。
 pub fn markdown_mode() -> bool {
-    *MARKDOWN_MODE.lock().unwrap_or_else(|poison| poison.into_inner())
+    *MARKDOWN_MODE
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
 }
 
 /// 写入 Markdown 视图开关。
 fn set_markdown_mode(on: bool) {
-    *MARKDOWN_MODE.lock().unwrap_or_else(|poison| poison.into_inner()) = on;
+    *MARKDOWN_MODE
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner()) = on;
 }
 
 /// 读取今日清单；数据未初始化时返回空清单。
@@ -244,12 +248,31 @@ pub fn today_level(app: AppHandle, id: String, delta: i32) -> Result<TodayView, 
         Ok((before, after))
     })?;
     if after != before {
-        task_shared::toast(
-            &app,
-            None,
-            "层级已调整",
-            format!("第 {after} 级"),
-        );
+        task_shared::toast(&app, None, "层级已调整", format!("第 {after} 级"));
+    }
+    publish(&app)
+}
+
+/// 拖拽重排：把一条任务放到锚点行前/后或成为锚点的子任务。
+#[tauri::command]
+pub fn today_reorder(
+    app: AppHandle,
+    task_id: String,
+    anchor_id: String,
+    before: bool,
+    level: i32,
+) -> Result<TodayView, CommandError> {
+    let level = u8::try_from(level)
+        .unwrap_or(1)
+        .clamp(1, task_tree::MAX_TASK_DEPTH);
+    let outcome = edit_today(&app, |items| {
+        task_shared::reorder_to_anchor(items, &task_id, &anchor_id, before, level)
+    })?;
+    match outcome {
+        task_shared::ReorderOutcome::Moved { title, level } => {
+            task_shared::toast(&app, None, "任务已移动", format!("{title} · 第 {level} 级"));
+        }
+        task_shared::ReorderOutcome::Missing | task_shared::ReorderOutcome::Unchanged => {}
     }
     publish(&app)
 }

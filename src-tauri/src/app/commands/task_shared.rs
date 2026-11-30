@@ -14,13 +14,13 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
 
 use crate::app::commands::ui;
-use crate::app::{engine, state};
 use crate::app::state::AppState;
+use crate::app::{engine, state};
 use crate::domain::clock;
 use crate::domain::error::DomainError;
 use crate::domain::markdown;
 use crate::domain::model::{CommandError, Id, SharedData, ToastConfig, ToastKind};
-use crate::domain::task_tree::{Lane, TaskLevel, TaskNode, TaskStats, MAX_TASK_DEPTH};
+use crate::domain::task_tree::{self, Lane, MAX_TASK_DEPTH, TaskLevel, TaskNode, TaskStats};
 
 /// 扁平任务数据格式不对时的业务码。
 pub const CODE_INVALID_PAYLOAD: &str = "task-invalid-payload";
@@ -351,7 +351,10 @@ pub fn new_id(prefix: &str) -> Id {
 
 /// 扁平任务格式错误。
 pub fn invalid_payload(detail: &str) -> DomainError {
-    DomainError::new(CODE_INVALID_PAYLOAD, format!("任务数据格式不正确：{detail}"))
+    DomainError::new(
+        CODE_INVALID_PAYLOAD,
+        format!("任务数据格式不正确：{detail}"),
+    )
 }
 
 /// 数据尚未初始化。
@@ -445,7 +448,10 @@ pub fn extras_of(items: &[TaskItem]) -> HashMap<Id, Map<String, Value>> {
 }
 
 /// 把嵌套任务树拉平并恢复附加字段。
-pub fn flatten_with_extras(nodes: &[TaskNode], extras: &HashMap<Id, Map<String, Value>>) -> Vec<TaskItem> {
+pub fn flatten_with_extras(
+    nodes: &[TaskNode],
+    extras: &HashMap<Id, Map<String, Value>>,
+) -> Vec<TaskItem> {
     let mut items = flatten_forest(nodes);
     for item in &mut items {
         if let Some(extra) = extras.get(&item.id) {
@@ -453,6 +459,54 @@ pub fn flatten_with_extras(nodes: &[TaskNode], extras: &HashMap<Id, Map<String, 
         }
     }
     items
+}
+
+/// 拖拽重排的统一结果：移动了什么，或无效落点。
+#[derive(Debug, PartialEq)]
+pub enum ReorderOutcome {
+    /// 已移动：带任务标题与落点层级，供提示条展示。
+    Moved { title: String, level: u8 },
+    /// 任务或锚点不存在、拖到自己子树内等无效落点，清单保持原样。
+    Missing,
+    /// 落点与原位置相同，清单实际未变。
+    Unchanged,
+}
+
+/// 把扁平任务重排到锚点行前/后或成为锚点的子任务（看板、今日、模板共用的拖拽规则）。
+///
+/// 规则与 [`task_tree::place_beside`] 一致：拖到自己子树内视为无效；落点层级 +
+/// 子树高度超过 [`task_tree::MAX_TASK_DEPTH`] 时返回层级超限错误。
+///
+/// # Errors
+/// 层数超限返回层级错误；任务或锚点不存在返回 `ReorderOutcome::Missing`。
+pub fn reorder_to_anchor(
+    items: &mut Vec<TaskItem>,
+    task_id: &Id,
+    anchor_id: &Id,
+    before: bool,
+    level: u8,
+) -> Result<ReorderOutcome, CommandError> {
+    if task_id == anchor_id {
+        return Ok(ReorderOutcome::Missing);
+    }
+    let extras = extras_of(items);
+    let mut forest = forest_of(items);
+    let Some(node) = task_tree::find_task(&forest, task_id) else {
+        return Ok(ReorderOutcome::Missing);
+    };
+    if task_tree::find_task(std::slice::from_ref(node), anchor_id).is_some() {
+        return Ok(ReorderOutcome::Missing);
+    }
+    let title = node.title.clone();
+    let before_items = items.clone();
+    let subtree = task_tree::take_subtree(&mut forest, task_id)
+        .ok_or_else(|| CommandError::from(task_tree::task_not_found()))?;
+    task_tree::place_beside(&mut forest, subtree, anchor_id, before, level)?;
+    *items = flatten_with_extras(&forest, &extras);
+    if *items == before_items {
+        return Ok(ReorderOutcome::Unchanged);
+    }
+    Ok(ReorderOutcome::Moved { title, level })
 }
 
 /// 把扁平任务序列化成模板与今日清单共用的 Markdown 方言。
@@ -698,7 +752,12 @@ pub fn update_domain<T>(
 }
 
 /// 推一条提示条；正文为空时省略。
-pub fn toast(app: &AppHandle, kind: Option<ToastKind>, title: impl Into<String>, body: impl Into<String>) {
+pub fn toast(
+    app: &AppHandle,
+    kind: Option<ToastKind>,
+    title: impl Into<String>,
+    body: impl Into<String>,
+) {
     let body = body.into();
     engine::push_toast(
         app,
@@ -738,4 +797,3 @@ pub fn descendant_count(items: &[TaskItem], id: &Id) -> usize {
 pub fn level_of(items: &[TaskItem], id: &Id) -> Option<u8> {
     index_of(items, id).map(|index| items[index].depth())
 }
-

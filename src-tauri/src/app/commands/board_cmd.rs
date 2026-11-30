@@ -5,15 +5,15 @@
 
 use std::sync::Mutex;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::AppHandle;
 
 use crate::app::commands::task_shared::{
     self, BoardData, BoardView, Domain, GroupRow, LaneData, TaskItem,
 };
 use crate::app::{engine, events};
-use crate::domain::markdown;
 use crate::domain::error::DomainError;
+use crate::domain::markdown;
 use crate::domain::model::{CommandError, Id, ToastKind};
 use crate::domain::task_tree::{self, LANE_COLORS};
 
@@ -123,10 +123,9 @@ fn mode_text(append: bool) -> &'static str {
 /// 找任务所在的分组下标：优先用调用方给的分组，否则全盘搜索。
 fn lane_of_task(board: &BoardData, lane_id: Option<&Id>, task_id: &Id) -> Option<usize> {
     if let Some(lane_id) = lane_id
-        && let Some(index) = board
-            .lanes
-            .iter()
-            .position(|lane| &lane.id == lane_id && task_shared::index_of(&lane.tasks, task_id).is_some())
+        && let Some(index) = board.lanes.iter().position(|lane| {
+            &lane.id == lane_id && task_shared::index_of(&lane.tasks, task_id).is_some()
+        })
     {
         return Some(index);
     }
@@ -222,7 +221,10 @@ pub fn import_board(board: &mut BoardData, text: &str, append: bool) -> Option<(
 /// 草稿行的名称规整：去空白、截 24 字，空名称变「未命名分组」。
 fn normalized_group_name(raw: &str) -> String {
     let trimmed = raw.trim();
-    let name: String = trimmed.chars().take(task_tree::MAX_LANE_NAME_CHARS).collect();
+    let name: String = trimmed
+        .chars()
+        .take(task_tree::MAX_LANE_NAME_CHARS)
+        .collect();
     if name.is_empty() {
         "未命名分组".to_string()
     } else {
@@ -455,7 +457,12 @@ pub fn lane_create(app: AppHandle, name: String, color: String) -> Result<Value,
             .push(LaneData::empty(task_shared::new_id("l"), &name, color));
         Ok(board.lanes.len())
     })?;
-    task_shared::toast(&app, None, "分组已创建", format!("{name} · 共 {total} 个分组"));
+    task_shared::toast(
+        &app,
+        None,
+        "分组已创建",
+        format!("{name} · 共 {total} 个分组"),
+    );
     publish(&app, json!({}))
 }
 
@@ -494,7 +501,13 @@ pub fn lane_fold(app: AppHandle, id: String) -> Result<Value, CommandError> {
         lane.folded = !lane.folded;
         Ok(true)
     });
-    found.and_then(|found| if found { publish(&app, json!({})) } else { snapshot(&app, json!({})) })
+    found.and_then(|found| {
+        if found {
+            publish(&app, json!({}))
+        } else {
+            snapshot(&app, json!({}))
+        }
+    })
 }
 
 /// 卡片视图与 Markdown 视图互切。
@@ -507,7 +520,13 @@ pub fn lane_mode(app: AppHandle, id: String) -> Result<Value, CommandError> {
         lane.mode = if lane.mode == "md" { "card" } else { "md" }.to_string();
         Ok(true)
     });
-    found.and_then(|found| if found { publish(&app, json!({})) } else { snapshot(&app, json!({})) })
+    found.and_then(|found| {
+        if found {
+            publish(&app, json!({}))
+        } else {
+            snapshot(&app, json!({}))
+        }
+    })
 }
 
 /// 调整分组宽度，夹在 240–600 像素之间。
@@ -547,7 +566,11 @@ pub fn lane_move(app: AppHandle, id: String, index: f64) -> Result<Value, Comman
 
 /// 分组顶部快速输入：非空标题插到本组最前。
 #[tauri::command]
-pub fn lane_task_add(app: AppHandle, lane_id: String, title: String) -> Result<Value, CommandError> {
+pub fn lane_task_add(
+    app: AppHandle,
+    lane_id: String,
+    title: String,
+) -> Result<Value, CommandError> {
     let trimmed = title.trim();
     if trimmed.is_empty() {
         return snapshot(&app, json!({}));
@@ -621,7 +644,9 @@ pub fn todo_level(
         };
         let level = {
             let lane = &mut board.lanes[index];
-            rewrite_tasks(lane, |forest| Ok(task_tree::set_level(forest, &task_id, delta)?.depth()))?
+            rewrite_tasks(lane, |forest| {
+                Ok(task_tree::set_level(forest, &task_id, delta)?.depth())
+            })?
         };
         Ok(Some(level))
     })?;
@@ -701,12 +726,7 @@ pub fn todo_reorder(
     })?;
     match outcome {
         MovedTask::Moved { title, target: _ } => {
-            task_shared::toast(
-                &app,
-                None,
-                "任务已移动",
-                format!("{title} · 第 {level} 级"),
-            );
+            task_shared::toast(&app, None, "任务已移动", format!("{title} · 第 {level} 级"));
             publish(&app, json!({}))
         }
         MovedTask::SameLane | MovedTask::Missing | MovedTask::Unchanged => {
@@ -884,7 +904,11 @@ pub fn group_save(app: AppHandle) -> Result<Value, CommandError> {
         apply_group_draft(board, &draft);
         Ok(board.lanes.len())
     })?;
-    let word = if total == 0 { "看板已清空".to_string() } else { format!("{total} 个分组") };
+    let word = if total == 0 {
+        "看板已清空".to_string()
+    } else {
+        format!("{total} 个分组")
+    };
     task_shared::toast(&app, None, "分组已保存", word);
     publish(&app, draft_extras())
 }
@@ -892,7 +916,10 @@ pub fn group_save(app: AppHandle) -> Result<Value, CommandError> {
 /// 打开导入弹窗：默认覆盖当前看板。
 #[tauri::command]
 pub fn board_import(app: AppHandle) -> Result<Value, CommandError> {
-    snapshot(&app, json!({ "mdImport": { "text": "", "mode": "replace" } }))
+    snapshot(
+        &app,
+        json!({ "mdImport": { "text": "", "mode": "replace" } }),
+    )
 }
 
 /// 切换导入方式，或把分组文本写回任务。
@@ -924,7 +951,11 @@ pub fn md_mode(
 
 /// 执行导入：覆盖或追加。
 #[tauri::command]
-pub fn md_import_run(app: AppHandle, text: String, mode: Option<String>) -> Result<Value, CommandError> {
+pub fn md_import_run(
+    app: AppHandle,
+    text: String,
+    mode: Option<String>,
+) -> Result<Value, CommandError> {
     let append = mode.as_deref() == Some("append");
     let made = edit_board(&app, |board| Ok(import_board(board, &text, append)))?;
     let Some((lanes, tasks)) = made else {
