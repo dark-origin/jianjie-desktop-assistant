@@ -13,7 +13,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::app::state::{lock, AppState};
+use crate::app::state::{AppState, lock};
 use crate::app::windows;
 use crate::domain::model::{AppConfig, TrayDotState, TrayStyle};
 use crate::domain::text;
@@ -200,7 +200,14 @@ fn build_menu(app: &AppHandle, visual: &TrayVisual) -> tauri::Result<Menu<Wry>> 
     Menu::with_items(
         app,
         &[
-            &settings, &board, &today, &lock, &sep_top, &pause, &sep_bottom, &quit,
+            &settings,
+            &board,
+            &today,
+            &lock,
+            &sep_top,
+            &pause,
+            &sep_bottom,
+            &quit,
         ],
     )
 }
@@ -236,10 +243,8 @@ fn render_icon(app: &AppHandle, style: TrayStyle, dot: TrayDotState) -> Option<I
 /// 把 RGB 三个通道压成亮度，保留 alpha。
 fn to_gray(rgba: &mut [u8]) {
     for px in rgba.as_chunks_mut::<4>().0 {
-        let gray = (0.299 * f64::from(px[0])
-            + 0.587 * f64::from(px[1])
-            + 0.114 * f64::from(px[2]))
-        .round() as u8;
+        let gray = (0.299 * f64::from(px[0]) + 0.587 * f64::from(px[1]) + 0.114 * f64::from(px[2]))
+            .round() as u8;
         px[0] = gray;
         px[1] = gray;
         px[2] = gray;

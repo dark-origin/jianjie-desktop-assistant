@@ -27,7 +27,11 @@ fn rule_r01_06_pause_text_five_values() {
     let mut unique = texts.clone();
     unique.sort();
     unique.dedup();
-    assert_eq!(unique.len(), texts.len(), "五种状态文字应互不相同，实际为 {texts:?}");
+    assert_eq!(
+        unique.len(),
+        texts.len(),
+        "五种状态文字应互不相同，实际为 {texts:?}"
+    );
 }
 
 /// R01-07：托盘圆点四态——运行中绿、到点橙、暂停灰、健康锁屏绿带光晕。

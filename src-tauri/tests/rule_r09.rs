@@ -5,10 +5,10 @@ use serde_json::json;
 
 use jianjie_desktop_assistant_lib::app::commands::board_cmd;
 use jianjie_desktop_assistant_lib::app::commands::task_shared::{
-    self, BoardData, TaskItem, DEFAULT_LANE_WIDTH, MAX_LANE_WIDTH, MIN_LANE_WIDTH,
+    self, BoardData, DEFAULT_LANE_WIDTH, MAX_LANE_WIDTH, MIN_LANE_WIDTH, TaskItem,
 };
 use jianjie_desktop_assistant_lib::domain::task_tree::{
-    self, find_task, add_child, indent_task, TaskLevel, TaskNode, ERR_TASK_DEPTH_LIMIT,
+    self, ERR_TASK_DEPTH_LIMIT, TaskLevel, TaskNode, add_child, find_task, indent_task,
 };
 
 /// 造一条任务，测试里不关心 id 规律。
@@ -53,7 +53,11 @@ fn rule_r09_03_legacy_lines_and_row_are_ignored() {
         "单行里仍能按位置换序"
     );
     assert_eq!(
-        board.lanes.iter().map(|lane| lane.id.clone()).collect::<Vec<_>>(),
+        board
+            .lanes
+            .iter()
+            .map(|lane| lane.id.clone())
+            .collect::<Vec<_>>(),
         vec!["l2", "l1"]
     );
 
@@ -75,7 +79,10 @@ fn rule_r09_05_width_limits() {
     let mut board = board();
     board.lane_width = 450;
     assert_eq!(board.lane_width, 450, "450 是合法宽度");
-    assert!((MIN_LANE_WIDTH..=MAX_LANE_WIDTH).contains(&board.lane_width), "宽度应落在 240–600");
+    assert!(
+        (MIN_LANE_WIDTH..=MAX_LANE_WIDTH).contains(&board.lane_width),
+        "宽度应落在 240–600"
+    );
 }
 
 /// R09-12：快速输入把任务插到本组最前面，空格不会新增。
@@ -119,8 +126,12 @@ fn rule_r09_18_import_append_keeps_existing() {
 fn rule_r09_14_third_level_tab_rejected() {
     let mut parent = task("p", "一级", TaskLevel::First);
     let mut second = task("p1", "二级", TaskLevel::Second);
-    second.children.push(task("p11", "三级甲", TaskLevel::Third));
-    second.children.push(task("p12", "三级乙", TaskLevel::Third));
+    second
+        .children
+        .push(task("p11", "三级甲", TaskLevel::Third));
+    second
+        .children
+        .push(task("p12", "三级乙", TaskLevel::Third));
     parent.children.push(second);
     let mut tasks = vec![parent];
 
@@ -138,7 +149,9 @@ fn rule_r09_11_parent_progress_direct_children_only() {
     let mut parent = task("p", "父任务", TaskLevel::First);
     let mut done_child = task("p1", "子一", TaskLevel::Second);
     done_child.done = true;
-    done_child.children.push(task("p11", "孙一", TaskLevel::Third));
+    done_child
+        .children
+        .push(task("p11", "孙一", TaskLevel::Third));
     parent.children.push(done_child);
     parent.children.push(task("p2", "子二", TaskLevel::Second));
     let mut tasks = vec![parent, task("q", "另一个父任务", TaskLevel::First)];
@@ -148,11 +161,7 @@ fn rule_r09_11_parent_progress_direct_children_only() {
 
     add_child(&mut tasks, &"p1".to_string(), "p12".to_string(), "孙二").unwrap();
     let stats = task_tree::stats_for(&tasks, &"p".to_string()).expect("父任务应有统计");
-    assert_eq!(
-        (stats.done, stats.total),
-        (1, 2),
-        "孙任务不计入父任务进度"
-    );
+    assert_eq!((stats.done, stats.total), (1, 2), "孙任务不计入父任务进度");
 
     let flat: Vec<TaskItem> = vec![
         TaskItem::new("a".to_string(), "父", 1, false),
@@ -161,5 +170,9 @@ fn rule_r09_11_parent_progress_direct_children_only() {
         TaskItem::new("b".to_string(), "另一个父", 1, false),
     ];
     let stats = task_shared::stats_at(&flat, 0).expect("扁平扫描应得到父任务统计");
-    assert_eq!((stats.done, stats.total), (0, 1), "扁平扫描同样只算直接子任务");
+    assert_eq!(
+        (stats.done, stats.total),
+        (0, 1),
+        "扁平扫描同样只算直接子任务"
+    );
 }

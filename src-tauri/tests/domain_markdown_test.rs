@@ -4,8 +4,8 @@
 //! 换成对 `jianjie_desktop_assistant_lib::domain` 的显式引用。
 
 use jianjie_desktop_assistant_lib::domain::markdown::{
-    parse_board_markdown, parse_markdown, to_board_markdown, to_markdown, BOARD_TITLE,
-    DEFAULT_LANE_NAME,
+    BOARD_TITLE, DEFAULT_LANE_NAME, parse_board_markdown, parse_markdown, to_board_markdown,
+    to_markdown,
 };
 use jianjie_desktop_assistant_lib::domain::model::Id;
 use jianjie_desktop_assistant_lib::domain::task_tree::{TaskLevel, TaskNode};
@@ -105,7 +105,8 @@ fn empty_list_serializes_to_empty_text() {
 
 #[test]
 fn board_dialect_splits_lanes_and_defaults_unheaded_tasks() {
-    let text = "- 先出现\n## 工作\n- [x] 写周报\n  - 收集数据\n# 计划任务\n## 生活\n- 买菜\n## 空分组\n";
+    let text =
+        "- 先出现\n## 工作\n- [x] 写周报\n  - 收集数据\n# 计划任务\n## 生活\n- 买菜\n## 空分组\n";
     let lanes = parse_board_markdown(text, ids());
     assert_eq!(lanes.len(), 3);
     assert_eq!(lanes[0].name, DEFAULT_LANE_NAME);

@@ -100,7 +100,10 @@ fn pick_video<'a>(
         return Some(item);
     }
     if !config.video_id.is_empty()
-        && let Some(item) = videos.iter().copied().find(|item| item.id == config.video_id)
+        && let Some(item) = videos
+            .iter()
+            .copied()
+            .find(|item| item.id == config.video_id)
     {
         return Some(item);
     }

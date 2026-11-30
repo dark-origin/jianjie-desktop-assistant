@@ -3,7 +3,7 @@
 
 use jianjie_desktop_assistant_lib::app::commands::task_shared::{self, TaskItem};
 use jianjie_desktop_assistant_lib::app::commands::today_cmd;
-use jianjie_desktop_assistant_lib::domain::task_tree::{TaskLevel, MAX_QUICK_TITLE_CHARS};
+use jianjie_desktop_assistant_lib::domain::task_tree::{MAX_QUICK_TITLE_CHARS, TaskLevel};
 
 /// 用 JSON 构造扁平今日清单。
 fn items(value: serde_json::Value) -> Vec<TaskItem> {

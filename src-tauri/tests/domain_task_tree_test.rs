@@ -4,12 +4,13 @@
 //! 换成对 `jianjie_desktop_assistant_lib::domain` 的显式引用。
 
 use jianjie_desktop_assistant_lib::domain::task_tree::{
-    add_child, add_task, descendant_count, done_count, find_task, indent_task, normalize_lane_name,
+    ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY, ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN,
+    ERR_TASK_NO_PREVIOUS, ERR_TASK_NOT_FOUND, ERR_TASK_TITLE_EMPTY, LANE_COLORS, Lane,
+    MAX_LANE_NAME_CHARS, MAX_QUICK_TITLE_CHARS, TaskLevel, TaskNode, add_child, add_task,
+    descendant_count, done_count, find_task, indent_task, normalize_lane_name,
     normalize_quick_title, outdent_task, place_as_root, place_beside, remove_task, rename_task,
     set_done, set_level, stats_for, sync_levels, take_subtree, toggle_task, total_count,
-    validate_lane_color, Lane, TaskLevel, TaskNode, ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY,
-    ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN, ERR_TASK_NOT_FOUND, ERR_TASK_NO_PREVIOUS,
-    ERR_TASK_TITLE_EMPTY, LANE_COLORS, MAX_LANE_NAME_CHARS, MAX_QUICK_TITLE_CHARS,
+    validate_lane_color,
 };
 
 /// 造一条任务，测试里不关心 id 规律。
@@ -106,8 +107,7 @@ fn add_child_under_second_level_reaches_third() {
 fn add_child_under_third_level_is_rejected() {
     let mut tree = sample();
     add_child(&mut tree, &"a1".to_string(), "a11".to_string(), "三级").unwrap();
-    let error =
-        add_child(&mut tree, &"a11".to_string(), "a111".to_string(), "四级").unwrap_err();
+    let error = add_child(&mut tree, &"a11".to_string(), "a111".to_string(), "四级").unwrap_err();
     assert_eq!(error.code, ERR_TASK_DEPTH_LIMIT);
     assert!(error.message.contains("3 级"));
 }
@@ -324,7 +324,10 @@ fn take_subtree_removes_whole_subtree_and_normalizes() {
     assert_eq!(taken.level, TaskLevel::Second);
     assert!(taken.done);
 
-    assert!(find_task(&tree, &"a1".to_string()).is_none(), "源清单里不应再有 a1");
+    assert!(
+        find_task(&tree, &"a1".to_string()).is_none(),
+        "源清单里不应再有 a1"
+    );
     let parent = node(&tree, "a");
     assert_eq!(parent.children.len(), 1, "父任务只剩 a2");
     assert!(parent.done, "剩余子任务全完成时父任务保持完成");
@@ -341,7 +344,10 @@ fn take_subtree_reopens_parent_when_remaining_child_unfinished() {
     // a2 保持未完成：摘走 a1 之后 a 只剩未完成的 a2，应回到未完成。
     let taken = take_subtree(&mut tree, &"a1".to_string()).expect("a1 应被摘出");
     assert!(taken.done);
-    assert!(!node(&tree, "a").done, "剩余子任务未完成时父任务要变回未完成");
+    assert!(
+        !node(&tree, "a").done,
+        "剩余子任务未完成时父任务要变回未完成"
+    );
 }
 
 #[test]
@@ -360,10 +366,16 @@ fn place_as_root_rebases_levels_and_inserts_at_index() {
     assert_eq!(target.len(), 3);
     assert_eq!(target[1].id, "m", "按下标插入");
     assert_eq!(target[1].level, TaskLevel::First, "子树根变成一级");
-    assert_eq!(target[1].children[0].level, TaskLevel::Second, "子任务层级跟着平移");
+    assert_eq!(
+        target[1].children[0].level,
+        TaskLevel::Second,
+        "子任务层级跟着平移"
+    );
 
     let mut appended = task("z", "末尾", TaskLevel::First, false);
-    appended.children.push(task("z1", "子", TaskLevel::Second, false));
+    appended
+        .children
+        .push(task("z1", "子", TaskLevel::Second, false));
     place_as_root(&mut target, appended, 99).expect("超界下标应追加到末尾");
     assert_eq!(target.last().unwrap().id, "z");
 }
@@ -374,7 +386,9 @@ fn place_as_root_rejects_too_deep_subtree() {
     let mut deep = task("d", "一层", TaskLevel::Second, false);
     let mut second = task("d1", "二层", TaskLevel::Third, false);
     let mut third = task("d2", "三层", TaskLevel::Third, false);
-    third.children.push(task("d3", "四层", TaskLevel::Third, false));
+    third
+        .children
+        .push(task("d3", "四层", TaskLevel::Third, false));
     second.children.push(third);
     deep.children.push(second);
 
@@ -391,21 +405,41 @@ fn place_beside_matches_target_row_level() {
         task("z", "丙", TaskLevel::First, false),
     ];
     // anchor y 是二级；n 放到 y 下半区 → 与 y 同级、插在它后面
-    target[0].children.push(task("y", "乙的子", TaskLevel::Second, false));
+    target[0]
+        .children
+        .push(task("y", "乙的子", TaskLevel::Second, false));
 
-    place_beside(&mut target, task("n", "移动", TaskLevel::First, false), &"y".to_string(), false, 2)
-        .expect("二级落点应成功");
+    place_beside(
+        &mut target,
+        task("n", "移动", TaskLevel::First, false),
+        &"y".to_string(),
+        false,
+        2,
+    )
+    .expect("二级落点应成功");
 
-    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["x", "z"], "n 变成 y 的同级，不再是一级");
+    assert_eq!(
+        target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        vec!["x", "z"],
+        "n 变成 y 的同级，不再是一级"
+    );
     let x = &target[0];
-    assert_eq!(x.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), vec!["y", "n"]);
+    assert_eq!(
+        x.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        vec!["y", "n"]
+    );
     assert_eq!(x.children[1].level, TaskLevel::Second, "n 被重基为二级");
 }
 
 #[test]
 fn place_beside_after_low_level_ancestor_lands_after_whole_tree() {
-    let mut target = vec![task("a", "甲", TaskLevel::First, false), task("b", "乙", TaskLevel::First, false)];
-    target[0].children.push(task("a1", "甲的子", TaskLevel::Second, false));
+    let mut target = vec![
+        task("a", "甲", TaskLevel::First, false),
+        task("b", "乙", TaskLevel::First, false),
+    ];
+    target[0]
+        .children
+        .push(task("a1", "甲的子", TaskLevel::Second, false));
     target[0].children[0]
         .children
         .push(task("a1x", "甲的孙", TaskLevel::Third, false));
@@ -420,15 +454,23 @@ fn place_beside_after_low_level_ancestor_lands_after_whole_tree() {
     )
     .expect("一级落点应成功");
 
-    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["a", "m", "b"]);
+    assert_eq!(
+        target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        vec!["a", "m", "b"]
+    );
     assert_eq!(target[1].level, TaskLevel::First);
     assert_eq!(target[0].children.len(), 1, "a 的子树原样保留");
 }
 
 #[test]
 fn place_beside_before_low_level_ancestor_lands_before_whole_tree() {
-    let mut target = vec![task("a", "甲", TaskLevel::First, false), task("b", "乙", TaskLevel::First, false)];
-    target[0].children.push(task("a1", "甲的子", TaskLevel::Second, false));
+    let mut target = vec![
+        task("a", "甲", TaskLevel::First, false),
+        task("b", "乙", TaskLevel::First, false),
+    ];
+    target[0]
+        .children
+        .push(task("a1", "甲的子", TaskLevel::Second, false));
 
     place_beside(
         &mut target,
@@ -439,29 +481,43 @@ fn place_beside_before_low_level_ancestor_lands_before_whole_tree() {
     )
     .expect("一级落点应成功");
 
-    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["m", "a", "b"]);
+    assert_eq!(
+        target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        vec!["m", "a", "b"]
+    );
 }
 
 #[test]
 fn place_beside_rejects_too_deep() {
     let mut target = vec![task("x", "甲", TaskLevel::First, false)];
-    target[0].children.push(task("x1", "乙", TaskLevel::Second, false));
-    target[0].children[0].children.push(task("x2", "丙", TaskLevel::Third, false));
+    target[0]
+        .children
+        .push(task("x1", "乙", TaskLevel::Second, false));
+    target[0].children[0]
+        .children
+        .push(task("x2", "丙", TaskLevel::Third, false));
 
     // 两层子树放到三级：需要 3 + 2 - 1 = 4 层，超限
     let mut deep = task("d", "一层", TaskLevel::First, false);
-    deep.children.push(task("d1", "二层", TaskLevel::Second, false));
+    deep.children
+        .push(task("d1", "二层", TaskLevel::Second, false));
 
     let before = total_count(&target);
-    let err = place_beside(&mut target, deep, &"x2".to_string(), false, 3).expect_err("超限应被拒绝");
+    let err =
+        place_beside(&mut target, deep, &"x2".to_string(), false, 3).expect_err("超限应被拒绝");
     assert_eq!(err.code, ERR_TASK_DEPTH_LIMIT);
     assert_eq!(total_count(&target), before, "拒绝时清单不变");
 }
 
 #[test]
 fn place_beside_into_child_of_anchor_appends_at_end() {
-    let mut target = vec![task("x", "甲", TaskLevel::First, false), task("z", "丙", TaskLevel::First, false)];
-    target[0].children.push(task("y", "乙的子", TaskLevel::Second, false));
+    let mut target = vec![
+        task("x", "甲", TaskLevel::First, false),
+        task("z", "丙", TaskLevel::First, false),
+    ];
+    target[0]
+        .children
+        .push(task("y", "乙的子", TaskLevel::Second, false));
 
     // 目标层级比 anchor 深一级：成为 anchor 的子任务，追加到其子任务末尾
     place_beside(
@@ -473,26 +529,42 @@ fn place_beside_into_child_of_anchor_appends_at_end() {
     )
     .expect("成为子任务应成功");
 
-    assert_eq!(target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["x", "z"], "n 不留在根层");
     assert_eq!(
-        target[0].children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        target.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        vec!["x", "z"],
+        "n 不留在根层"
+    );
+    assert_eq!(
+        target[0]
+            .children
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
         vec!["y", "n"],
         "追加在已有子任务之后，before 不参与判定"
     );
-    assert_eq!(target[0].children[1].level, TaskLevel::Second, "n 被重基为二级");
+    assert_eq!(
+        target[0].children[1].level,
+        TaskLevel::Second,
+        "n 被重基为二级"
+    );
 }
 
 #[test]
 fn place_beside_into_child_rejects_depth_over_limit() {
     let mut target = vec![task("x", "甲", TaskLevel::First, false)];
-    target[0].children.push(task("x1", "乙", TaskLevel::Second, false));
+    target[0]
+        .children
+        .push(task("x1", "乙", TaskLevel::Second, false));
 
     let mut deep = task("d", "一层", TaskLevel::First, false);
-    deep.children.push(task("d1", "二层", TaskLevel::Second, false));
+    deep.children
+        .push(task("d1", "二层", TaskLevel::Second, false));
 
     let before = total_count(&target);
     // 放到二级行 x1 下成为三级：两层子树需要 4 层，超限
-    let err = place_beside(&mut target, deep, &"x1".to_string(), false, 3).expect_err("超限应被拒绝");
+    let err =
+        place_beside(&mut target, deep, &"x1".to_string(), false, 3).expect_err("超限应被拒绝");
     assert_eq!(err.code, ERR_TASK_DEPTH_LIMIT);
     assert_eq!(total_count(&target), before, "拒绝时清单不变");
 }

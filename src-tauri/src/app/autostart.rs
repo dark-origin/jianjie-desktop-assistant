@@ -166,7 +166,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use super::{apply, command_line, RunKeyStore, MINIMIZED_ARG, VALUE_NAME};
+    use super::{MINIMIZED_ARG, RunKeyStore, VALUE_NAME, apply, command_line};
 
     /// 内存替身：只记一个值，验证映射与幂等性，不碰真实注册表。
     #[derive(Debug, Default)]

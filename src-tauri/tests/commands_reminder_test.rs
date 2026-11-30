@@ -57,7 +57,10 @@ fn rem_del_removes_and_guards_last_one() {
     assert_eq!(view.reminders.len(), 1);
     assert_eq!(view.selected_id, "r2");
     assert!(!view.can_delete_selected);
-    assert_eq!(rules::del(&state, &mut ui, "r2").unwrap_err().code, "reminder-last");
+    assert_eq!(
+        rules::del(&state, &mut ui, "r2").unwrap_err().code,
+        "reminder-last"
+    );
 }
 
 #[test]
@@ -97,7 +100,9 @@ fn rem_time_rewrites_time_point() {
     let view = rules::time_set(&state, &mut ui, "r1", 0, "08:30").unwrap();
     assert_eq!(view.reminders[0].reminder.times[0], "08:30");
     assert_eq!(
-        rules::time_set(&state, &mut ui, "r1", 0, "8:30").unwrap_err().code,
+        rules::time_set(&state, &mut ui, "r1", 0, "8:30")
+            .unwrap_err()
+            .code,
         "invalid-time"
     );
 }
@@ -118,7 +123,12 @@ fn rem_var_inserts_remaining_placeholder() {
     let state = support::state();
     let mut ui = support::ui();
     let view = rules::insert_var(&state, &mut ui, "r1", 0);
-    assert!(view.reminders[0].reminder.pre_body.starts_with("{remaining}"));
+    assert!(
+        view.reminders[0]
+            .reminder
+            .pre_body
+            .starts_with("{remaining}")
+    );
 }
 
 #[test]

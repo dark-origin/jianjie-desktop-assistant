@@ -14,8 +14,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::domain::error::DomainError;
 
@@ -87,9 +87,7 @@ pub fn write_yaml_with_backup<T: Serialize>(path: &Path, value: &T) -> Result<()
 /// # Errors
 ///
 /// 正式文件损坏且备份也不可用时，返回正式文件的原始错误。
-pub fn read_yaml_with_recovery<T: DeserializeOwned>(
-    path: &Path,
-) -> Result<Option<T>, DomainError> {
+pub fn read_yaml_with_recovery<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainError> {
     match read_yaml(path) {
         Ok(value) => Ok(value),
         Err(err) if path.exists() => {

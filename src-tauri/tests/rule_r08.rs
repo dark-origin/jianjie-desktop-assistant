@@ -65,8 +65,7 @@ fn rule_r08_02_formal_lock_duration_and_exit_text() {
     let mut session = Session::default();
     let mut last_bg: Option<String> = None;
 
-    let effects =
-        session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
+    let effects = session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
     let view = session.view(false);
     let lock = view.lock.as_ref().expect("正式锁屏必须带锁屏数据");
 
@@ -255,7 +254,10 @@ fn rule_r08_13_stage_fullscreen_pauses_only_once() {
     assert_eq!(on, vec![SessionEffect::PauseAll], "开全屏应暂停全部提醒");
 
     let repeat = session.stage_fullscreen(true).expect("重复开全屏不报错");
-    assert!(repeat.is_empty(), "已经全屏时不再重复暂停，实际为 {repeat:?}");
+    assert!(
+        repeat.is_empty(),
+        "已经全屏时不再重复暂停，实际为 {repeat:?}"
+    );
 
     let off = session.stage_fullscreen(false).expect("退出全屏应成功");
     assert_eq!(
@@ -439,22 +441,36 @@ fn regression_l4_seek_after_complete_keeps_auto_close() {
 
     session.lock_complete(&config, NOW);
     let dragged = session.lock_seek(10, NOW + 1000);
-    assert!(dragged.is_empty(), "完成层不应再产生副作用，实际 {dragged:?}");
+    assert!(
+        dragged.is_empty(),
+        "完成层不应再产生副作用，实际 {dragged:?}"
+    );
     let view = session.view(false);
     let lock = view.lock.as_ref().expect("锁屏必须有锁屏数据");
     assert!(lock.complete, "拖动不应把完成层拖回未完成");
-    assert_eq!(lock.elapsed_sec, lock.duration_sec, "完成层已休息时长不应被改写");
+    assert_eq!(
+        lock.elapsed_sec, lock.duration_sec,
+        "完成层已休息时长不应被改写"
+    );
 
     let effects = session.tick(&config, &reminders, &library, NOW + 15_000);
     assert_close_lock(&effects);
-    assert_eq!(session.kind(), SessionKind::None, "休息满 15 秒后应自动关闭");
+    assert_eq!(
+        session.kind(),
+        SessionKind::None,
+        "休息满 15 秒后应自动关闭"
+    );
 }
 
 /// 回归（M4）：正式锁屏只接受与已生效退出方式一致的手势。
 #[test]
 fn regression_m4_formal_exit_requires_matching_reason() {
     let (config, reminders, library) = seed();
-    assert_eq!(config.exit_method, ExitMethod::Button, "固件退出方式应为按钮");
+    assert_eq!(
+        config.exit_method,
+        ExitMethod::Button,
+        "固件退出方式应为按钮"
+    );
     let r1 = reminder(&reminders, "r1");
     let mut session = Session::default();
     let mut last_bg: Option<String> = None;
@@ -474,7 +490,11 @@ fn regression_m4_formal_exit_requires_matching_reason() {
 #[test]
 fn regression_m4_preview_accepts_any_exit_reason() {
     let (config, reminders, library) = seed();
-    assert_eq!(config.exit_method, ExitMethod::Button, "固件退出方式应为按钮");
+    assert_eq!(
+        config.exit_method,
+        ExitMethod::Button,
+        "固件退出方式应为按钮"
+    );
     let request = PreviewRequest {
         kind: SessionKind::Lock,
         form: None,

@@ -8,7 +8,7 @@ use jianjie_desktop_assistant_lib::domain::clock::in_window;
 use jianjie_desktop_assistant_lib::domain::model::{AppConfig, PauseSource};
 use jianjie_desktop_assistant_lib::domain::scheduler::{Scheduler, SchedulerEvent};
 use jianjie_desktop_assistant_lib::domain::settings::{
-    set_hotkey, snap_volume, write_value, HotkeyKey, SettingValue,
+    HotkeyKey, SettingValue, set_hotkey, snap_volume, write_value,
 };
 
 /// 默认配置：暂停时段 12:00–13:30、休息 20 分钟、音量 60。
@@ -81,12 +81,24 @@ fn rule_r02_09_hotkey_four_slots_independent() {
 /// R02-10：暂停时段支持跨夜；起止相同视为没有时段。
 #[test]
 fn rule_r02_10_pause_window_cross_midnight() {
-    assert!(!in_window("22:00", "08:00", 21 * 60 + 59), "21:59 不在时段内");
+    assert!(
+        !in_window("22:00", "08:00", 21 * 60 + 59),
+        "21:59 不在时段内"
+    );
     assert!(in_window("22:00", "08:00", 22 * 60), "22:00 是时段起点，含");
-    assert!(in_window("22:00", "08:00", 23 * 60 + 59), "23:59 在跨夜时段内");
+    assert!(
+        in_window("22:00", "08:00", 23 * 60 + 59),
+        "23:59 在跨夜时段内"
+    );
     assert!(in_window("22:00", "08:00", 0), "00:00 在跨夜时段内");
-    assert!(in_window("22:00", "08:00", 7 * 60 + 59), "07:59 在跨夜时段内");
-    assert!(!in_window("22:00", "08:00", 8 * 60), "08:00 是时段终点，不含");
+    assert!(
+        in_window("22:00", "08:00", 7 * 60 + 59),
+        "07:59 在跨夜时段内"
+    );
+    assert!(
+        !in_window("22:00", "08:00", 8 * 60),
+        "08:00 是时段终点，不含"
+    );
     assert!(
         !in_window("12:00", "12:00", 12 * 60),
         "起止相同视为没有时段，不整天暂停"
@@ -96,13 +108,22 @@ fn rule_r02_10_pause_window_cross_midnight() {
     cfg.pause_window = true;
     cfg.pause_from = "22:00".into();
     cfg.pause_to = "08:00".into();
-    assert!(Scheduler::in_pause_window(&cfg, at(23, 0)), "23:00 应判定在时段内");
+    assert!(
+        Scheduler::in_pause_window(&cfg, at(23, 0)),
+        "23:00 应判定在时段内"
+    );
     assert!(
         Scheduler::in_pause_window(&cfg, at(7, 59)),
         "07:59 应仍判定在时段内"
     );
-    assert!(!Scheduler::in_pause_window(&cfg, at(8, 0)), "08:00 应判定已离开时段");
-    assert!(!Scheduler::in_pause_window(&cfg, at(12, 0)), "12:00 应判定未进入时段");
+    assert!(
+        !Scheduler::in_pause_window(&cfg, at(8, 0)),
+        "08:00 应判定已离开时段"
+    );
+    assert!(
+        !Scheduler::in_pause_window(&cfg, at(12, 0)),
+        "12:00 应判定未进入时段"
+    );
 
     let mut scheduler = Scheduler::default();
     assert_eq!(
@@ -130,19 +151,30 @@ fn rule_r02_10_pause_window_cross_midnight() {
 fn rule_r02_10_pause_time_incomplete_rejected() {
     let mut draft = config();
     let mut applied = config();
-    let empty = write_value(&mut draft, &mut applied, SettingValue::PauseFrom(String::new()))
-        .unwrap_err();
+    let empty = write_value(
+        &mut draft,
+        &mut applied,
+        SettingValue::PauseFrom(String::new()),
+    )
+    .unwrap_err();
     assert_eq!(empty.code, "invalid-time", "开始时间为空应提示补全");
     assert_eq!(draft.pause_from, "12:00", "被拒绝时保持上一个合法值");
 
-    let out_of_range =
-        write_value(&mut draft, &mut applied, SettingValue::PauseTo("25:00".into()))
-            .unwrap_err();
+    let out_of_range = write_value(
+        &mut draft,
+        &mut applied,
+        SettingValue::PauseTo("25:00".into()),
+    )
+    .unwrap_err();
     assert_eq!(out_of_range.code, "invalid-time", "25:00 超出范围应被拒绝");
     assert_eq!(draft.pause_to, "13:30", "被拒绝时不静默改成别的时刻");
 
-    let short = write_value(&mut draft, &mut applied, SettingValue::PauseFrom("9:00".into()))
-        .unwrap_err();
+    let short = write_value(
+        &mut draft,
+        &mut applied,
+        SettingValue::PauseFrom("9:00".into()),
+    )
+    .unwrap_err();
     assert_eq!(short.code, "invalid-time", "分钟必须两位，9:00 应被拒绝");
 }
 
@@ -168,7 +200,8 @@ fn rule_r02_13_duration_and_volume_bounds() {
         );
     }
     assert_eq!(
-        config().volume, 60,
+        config().volume,
+        60,
         "默认音量仍是 60，写入草稿不影响出厂默认"
     );
 }

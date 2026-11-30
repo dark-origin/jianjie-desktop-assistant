@@ -17,8 +17,8 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 
-use crate::app::state::{self, AppState};
 use crate::app::engine;
+use crate::app::state::{self, AppState};
 use crate::domain::library as lib_rules;
 use crate::domain::model::{Library, LibraryItem, LibraryKind};
 
@@ -200,11 +200,7 @@ pub fn build_library(entries: &[ScannedItem], url_of: impl Fn(&Path) -> Option<S
                 id: entry.id.clone(),
                 kind: entry.kind,
                 title: entry.title.clone(),
-                cover: entry
-                    .cover
-                    .as_deref()
-                    .and_then(&url_of)
-                    .unwrap_or_default(),
+                cover: entry.cover.as_deref().and_then(&url_of).unwrap_or_default(),
                 src: url,
                 duration: entry.duration,
                 tip: String::new(),
@@ -305,7 +301,10 @@ fn video_cover(video: &Path, cache: &Path) -> Option<PathBuf> {
     let stem = file_stem(video)?;
     let parent = video.parent()?;
     for ext in COVER_EXTS {
-        for name in [format!("{stem}.{ext}"), format!("{stem}.{}", ext.to_uppercase())] {
+        for name in [
+            format!("{stem}.{ext}"),
+            format!("{stem}.{}", ext.to_uppercase()),
+        ] {
             let candidate = parent.join(name);
             if candidate.is_file() {
                 return Some(candidate);
@@ -357,7 +356,8 @@ fn file_name_lower(path: &Path) -> String {
 
 /// 扩展名小写形式；没有扩展名时为 `None`。
 fn extension_lower(path: &Path) -> Option<String> {
-    path.extension().map(|ext| ext.to_string_lossy().to_lowercase())
+    path.extension()
+        .map(|ext| ext.to_string_lossy().to_lowercase())
 }
 
 /// 文件名去扩展名；为空（如 `.gitignore`）时返回 `None`。
@@ -558,9 +558,11 @@ fn read_uint(file: &mut fs::File, offset: u64, size: u64) -> Option<u64> {
     let mut bytes = [0u8; 8];
     file.seek(SeekFrom::Start(offset)).ok()?;
     file.read_exact(&mut bytes[..size as usize]).ok()?;
-    Some(bytes[..size as usize]
-        .iter()
-        .fold(0u64, |acc, byte| (acc << 8) | u64::from(*byte)))
+    Some(
+        bytes[..size as usize]
+            .iter()
+            .fold(0u64, |acc, byte| (acc << 8) | u64::from(*byte)),
+    )
 }
 
 /// 读 4 或 8 字节的大端浮点；其它长度视为没有时长。
@@ -583,12 +585,20 @@ fn read_float(file: &mut fs::File, offset: u64, size: u64) -> Option<f64> {
 
 /// 从字节串里读大端 `u32`。
 fn be_u32(bytes: &[u8], offset: usize) -> Option<u32> {
-    bytes.get(offset..offset + 4)?.try_into().ok().map(u32::from_be_bytes)
+    bytes
+        .get(offset..offset + 4)?
+        .try_into()
+        .ok()
+        .map(u32::from_be_bytes)
 }
 
 /// 从字节串里读大端 `u64`。
 fn be_u64(bytes: &[u8], offset: usize) -> Option<u64> {
-    bytes.get(offset..offset + 8)?.try_into().ok().map(u64::from_be_bytes)
+    bytes
+        .get(offset..offset + 8)?
+        .try_into()
+        .ok()
+        .map(u64::from_be_bytes)
 }
 
 /// Windows Shell 缩略图 + GDI+ 存 PNG。
@@ -605,7 +615,9 @@ mod thumb {
         GdipCreateBitmapFromHBITMAP, GdipDisposeImage, GdipSaveImageToFile, GdiplusStartup,
         GdiplusStartupInput, GpBitmap, GpImage,
     };
-    use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize,
+    };
     use windows_sys::Win32::UI::Shell::{
         SHCreateItemFromParsingName, SIIGBF, SIIGBF_THUMBNAILONLY,
     };
@@ -625,8 +637,7 @@ mod thumb {
             unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
         add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
         release: unsafe extern "system" fn(*mut c_void) -> u32,
-        get_image:
-            unsafe extern "system" fn(*mut c_void, SIZE, SIIGBF, *mut HBITMAP) -> HRESULT,
+        get_image: unsafe extern "system" fn(*mut c_void, SIZE, SIIGBF, *mut HBITMAP) -> HRESULT,
     }
 
     /// 进程内只启动一次 GDI+；失败结果缓存下来，后续调用直接复用错误。
@@ -697,9 +708,7 @@ mod thumb {
             cx: THUMB_SIZE,
             cy: THUMB_SIZE,
         };
-        let hr = unsafe {
-            ((*vtbl).get_image)(factory, size, SIIGBF_THUMBNAILONLY, &mut bitmap)
-        };
+        let hr = unsafe { ((*vtbl).get_image)(factory, size, SIIGBF_THUMBNAILONLY, &mut bitmap) };
         unsafe { ((*vtbl).release)(factory) };
         if hr < 0 || bitmap.is_null() {
             return Err(format!("取缩略图失败：HRESULT 0x{hr:08X}"));
@@ -715,14 +724,18 @@ mod thumb {
             .chain(std::iter::once(0))
             .collect();
         let mut image: *mut GpBitmap = std::ptr::null_mut();
-        let status = unsafe {
-            GdipCreateBitmapFromHBITMAP(bitmap, std::ptr::null_mut(), &mut image)
-        };
+        let status =
+            unsafe { GdipCreateBitmapFromHBITMAP(bitmap, std::ptr::null_mut(), &mut image) };
         if status != 0 || image.is_null() {
             return Err(format!("转换位图失败：Status {status}"));
         }
         let status = unsafe {
-            GdipSaveImageToFile(image as *mut GpImage, wide.as_ptr(), &CLSID_PNG_ENCODER, std::ptr::null())
+            GdipSaveImageToFile(
+                image as *mut GpImage,
+                wide.as_ptr(),
+                &CLSID_PNG_ENCODER,
+                std::ptr::null(),
+            )
         };
         unsafe { GdipDisposeImage(image as *mut GpImage) };
         if status != 0 {

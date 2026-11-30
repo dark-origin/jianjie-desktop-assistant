@@ -250,12 +250,14 @@ fn single_background_is_returned_even_if_last() {
     let picked = choose_background(&images, Some("b1"), &mut rng).unwrap();
     assert_eq!(picked.id, "b1");
     assert!(random_background(&library, Some("b1")).is_some());
-    assert!(random_background(
-        &Library {
-            items: vec![],
-            default_video_id: None
-        },
-        None
-    )
-    .is_none());
+    assert!(
+        random_background(
+            &Library {
+                items: vec![],
+                default_video_id: None
+            },
+            None
+        )
+        .is_none()
+    );
 }

@@ -1,9 +1,7 @@
 //! 需求 04 中尚未被现有测试覆盖的纯规则：搜索命中与条数、改标题不影响未保存标记。
 
 use jianjie_desktop_assistant_lib::domain::library::{update_title, visible_items};
-use jianjie_desktop_assistant_lib::domain::model::{
-    Library, LibraryItem, LibraryKind, SharedData,
-};
+use jianjie_desktop_assistant_lib::domain::model::{Library, LibraryItem, LibraryKind, SharedData};
 use jianjie_desktop_assistant_lib::domain::settings::is_dirty;
 
 /// 基准固件，由 `tools/dump-seed.ts` 从 `createSeedState()` 导出。

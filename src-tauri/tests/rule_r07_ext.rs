@@ -137,7 +137,11 @@ fn rule_r07_03_no_auto_close_waits_for_user() {
     );
 
     let effects = session.dismiss();
-    assert_eq!(session.view(false).kind, SessionKind::None, "点「知道了」才关闭");
+    assert_eq!(
+        session.view(false).kind,
+        SessionKind::None,
+        "点「知道了」才关闭"
+    );
     assert!(
         effects
             .iter()
@@ -166,7 +170,10 @@ fn rule_r07_14_popup_card_video_thumbs() {
     assert!(
         card.videos.iter().any(|item| item.id == "v1"),
         "弹窗卡应列出可用的视频缩略条（含 v1），实际为 {:?}",
-        card.videos.iter().map(|item| item.id.clone()).collect::<Vec<_>>()
+        card.videos
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>()
     );
 
     let request = PreviewRequest {

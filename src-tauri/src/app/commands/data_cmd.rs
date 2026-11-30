@@ -5,8 +5,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::app::{engine, events, state};
 use crate::app::state::AppState;
+use crate::app::{engine, events, state};
 use crate::domain::model::{CommandError, SharedData, Snapshot};
 
 /// 广播用的载荷：快照加上提交来源窗口。
@@ -28,7 +28,6 @@ pub struct DataChanged {
 pub fn data_pull(state: State<'_, Mutex<AppState>>) -> Snapshot {
     state::lock(&state).store.snapshot()
 }
-
 
 /// 带版本号提交；版本不符时返回 `stale` 与最新快照。
 ///

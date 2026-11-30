@@ -74,7 +74,11 @@ pub fn pause_status_text(
         None => "运行中".to_string(),
         Some(PauseSource::Stage) => "全屏播放中".to_string(),
         Some(PauseSource::Window) => {
-            let until = if pause_to.is_empty() { "时段结束" } else { pause_to };
+            let until = if pause_to.is_empty() {
+                "时段结束"
+            } else {
+                pause_to
+            };
             format!("暂停到 {until}")
         }
         Some(PauseSource::Manual) => "已暂停".to_string(),

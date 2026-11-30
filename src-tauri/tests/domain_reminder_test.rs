@@ -8,10 +8,10 @@ use jianjie_desktop_assistant_lib::domain::model::{
 };
 use jianjie_desktop_assistant_lib::domain::pick::{NO_VIDEO, RANDOM_CONTENT};
 use jianjie_desktop_assistant_lib::domain::reminder::{
-    add_time, create, find, find_mut, insert_remaining, normalize, remove, remove_time, set_field,
-    set_mode, set_time, set_unit, title_len, truncate_title, validate, DurationField, ReminderField,
-    DEFAULT_INTERVAL_FROM, DEFAULT_INTERVAL_TO, DEFAULT_POPUP_HOLD, MAX_ADVANCE_SEC,
+    DEFAULT_INTERVAL_FROM, DEFAULT_INTERVAL_TO, DEFAULT_POPUP_HOLD, DurationField, MAX_ADVANCE_SEC,
     MAX_GAP_MINUTES, MAX_TITLE_CHARS, MIN_GAP_MINUTES, POPUP_HOLD_OPTIONS, REMAINING_VAR,
+    ReminderField, add_time, create, find, find_mut, insert_remaining, normalize, remove,
+    remove_time, set_field, set_mode, set_time, set_unit, title_len, truncate_title, validate,
 };
 
 fn sample(kind: ReminderKind) -> Reminder {

@@ -67,14 +67,8 @@ fn rule_r06_15_show_video_off_falls_back_to_image() {
         LockMode::Image,
         "关闭显示视频后应以背景图形态展示"
     );
-    assert!(
-        picked.video.is_none(),
-        "关闭显示视频后不应选中任何视频"
-    );
-    assert!(
-        picked.bg.is_some(),
-        "关闭显示视频后仍应选到一张背景图"
-    );
+    assert!(picked.video.is_none(), "关闭显示视频后不应选中任何视频");
+    assert!(picked.bg.is_some(), "关闭显示视频后仍应选到一张背景图");
 }
 
 /// 规则 R06-15：`content_video` 为 `none` 时不选视频，退回背景图形态且仍选到一张背景。
@@ -91,10 +85,7 @@ fn rule_r06_15_no_video_content_falls_back_to_image() {
         LockMode::Image,
         "指定 none 时不应以视频形态播放"
     );
-    assert!(
-        picked.video.is_none(),
-        "指定 none 时不应选中任何视频"
-    );
+    assert!(picked.video.is_none(), "指定 none 时不应选中任何视频");
     assert!(picked.bg.is_some(), "指定 none 时仍应选到一张背景图");
 }
 

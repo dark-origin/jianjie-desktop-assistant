@@ -281,10 +281,7 @@ pub fn publish(app: &AppHandle, kind: LibraryKind) {
 
 /// 读取内容库视图。
 #[tauri::command]
-pub fn library_get(
-    kind: Option<String>,
-    state: State<'_, Mutex<AppState>>,
-) -> LibraryResultView {
+pub fn library_get(kind: Option<String>, state: State<'_, Mutex<AppState>>) -> LibraryResultView {
     let kind = ui::kind_arg(kind.as_deref());
     let guard = state::lock(&state);
     let mut ui = ui::lock_ui();
@@ -429,7 +426,12 @@ pub fn lib_bind(
     let (view, changed) = match outcome {
         Ok(result) => result,
         Err(err) => {
-            ui::toast(&app, ToastKind::Warn, "无法设为锁屏视频", err.message.clone());
+            ui::toast(
+                &app,
+                ToastKind::Warn,
+                "无法设为锁屏视频",
+                err.message.clone(),
+            );
             publish(&app, LibraryKind::Video);
             return Err(err);
         }
@@ -510,7 +512,15 @@ pub fn lib_field(
     if empty {
         ui::toast(&app, ToastKind::Warn, "标题不能为空", "保留原标题不变。");
     } else {
-        ui::toast(&app, ToastKind::Ok, "内容已更新", view.detail.as_ref().map(|d| d.title.clone()).unwrap_or_default());
+        ui::toast(
+            &app,
+            ToastKind::Ok,
+            "内容已更新",
+            view.detail
+                .as_ref()
+                .map(|d| d.title.clone())
+                .unwrap_or_default(),
+        );
     }
     publish(&app, kind);
     Ok(view)

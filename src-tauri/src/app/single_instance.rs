@@ -113,7 +113,7 @@ mod tests {
     use std::cell::Cell;
     use std::io;
 
-    use super::{SingletonBackend, MUTEX_NAME, claim};
+    use super::{MUTEX_NAME, SingletonBackend, claim};
 
     /// 返回预设结果的内存替身，记录被调用的次数与名字。
     #[derive(Default)]
@@ -191,6 +191,10 @@ mod tests {
         );
         let backend = super::SystemBackend;
         assert!(!backend.acquire(&name).expect("首次创建应成功"));
-        assert!(backend.acquire(&name).expect("第二次创建应成功但报告已存在"));
+        assert!(
+            backend
+                .acquire(&name)
+                .expect("第二次创建应成功但报告已存在")
+        );
     }
 }

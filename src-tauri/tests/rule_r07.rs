@@ -50,7 +50,10 @@ fn assert_open_card(effects: &[SessionEffect], label: &str, form: SessionForm) {
         } => got_label == label && *got_form == form,
         _ => false,
     });
-    assert!(found, "副作用里期望出现 OpenCard{{{label}, {form:?}}}，实际为 {effects:?}");
+    assert!(
+        found,
+        "副作用里期望出现 OpenCard{{{label}, {form:?}}}，实际为 {effects:?}"
+    );
 }
 
 /// R07-08：锁屏型提醒提前量大于零时，到点先弹角落卡。
@@ -65,7 +68,11 @@ fn rule_r07_08_prelock_fire_opens_corner_card() {
         session.open_from_fire(FirePlan::Prelock, &r1, &config, &library, &mut last_bg, NOW);
     let view = session.view(false);
 
-    assert_eq!(view.kind, SessionKind::Prelock, "预提醒到点应进入 prelock 会话");
+    assert_eq!(
+        view.kind,
+        SessionKind::Prelock,
+        "预提醒到点应进入 prelock 会话"
+    );
     assert_eq!(view.form, SessionForm::Corner, "到点默认是角落卡形态");
     assert!(view.card.is_some(), "角落卡会话必须带卡片数据");
     assert!(!view.preview, "到点打开的会话不是预览");
@@ -77,24 +84,32 @@ fn rule_r07_08_prelock_fire_opens_corner_card() {
 fn rule_r07_06_prelock_card_copy_and_countdown() {
     let (config, reminders, library) = seed();
     let r1 = reminder(&reminders, "r1");
-    assert_eq!(config.position, PopupPosition::BottomRight, "固件里落点应为右下角");
+    assert_eq!(
+        config.position,
+        PopupPosition::BottomRight,
+        "固件里落点应为右下角"
+    );
     let mut session = Session::default();
     let mut last_bg: Option<String> = None;
 
     session.open_from_fire(FirePlan::Prelock, &r1, &config, &library, &mut last_bg, NOW);
-    let card = session
-        .view(false)
-        .card
-        .expect("预提醒会话应带卡片");
+    let card = session.view(false).card.expect("预提醒会话应带卡片");
 
-    assert_eq!(card.countdown_sec, r1.advance, "卡片倒计时应等于提醒的提前量秒数");
+    assert_eq!(
+        card.countdown_sec, r1.advance,
+        "卡片倒计时应等于提醒的提前量秒数"
+    );
     assert_eq!(card.countdown_sec, 300, "r1 的提前量是 300 秒");
     assert!(
         !card.text.contains("{remaining}"),
         "正文占位符应已替换，实际为 {}",
         card.text
     );
-    assert!(card.text.contains("5 分钟"), "300 秒应格式化成「5 分钟」，实际为 {}", card.text);
+    assert!(
+        card.text.contains("5 分钟"),
+        "300 秒应格式化成「5 分钟」，实际为 {}",
+        card.text
+    );
     assert_eq!(card.kicker, "锁屏预提醒");
     assert_eq!(card.position_label, "桌面右下角");
 }
@@ -151,7 +166,11 @@ fn rule_r07_09_snooze_reschedules_and_closes() {
         Some("已稍后 5 分钟"),
         "稍后应给出对应提示条"
     );
-    assert_eq!(session.view(false).kind, SessionKind::None, "稍后应关闭当前卡片");
+    assert_eq!(
+        session.view(false).kind,
+        SessionKind::None,
+        "稍后应关闭当前卡片"
+    );
 }
 
 /// R07-10：取消本次锁屏后按原规则重排提醒。
@@ -176,7 +195,11 @@ fn rule_r07_10_cancel_lock_reschedules() {
         Some("本次锁屏已取消"),
         "取消锁屏应给出对应提示条"
     );
-    assert_eq!(session.view(false).kind, SessionKind::None, "取消后不应残留会话");
+    assert_eq!(
+        session.view(false).kind,
+        SessionKind::None,
+        "取消后不应残留会话"
+    );
 }
 
 /// R07-08：弹窗卡按停留时长自动收起。
@@ -197,7 +220,11 @@ fn rule_r07_08_popup_card_auto_closes() {
         Some("弹窗提醒已收起"),
         "停留时长归零应给出收起提示，实际为 {effects:?}"
     );
-    assert_eq!(session.view(false).kind, SessionKind::None, "自动收起后不应残留会话");
+    assert_eq!(
+        session.view(false).kind,
+        SessionKind::None,
+        "自动收起后不应残留会话"
+    );
 }
 
 /// R07-08：手动关闭弹窗卡。
@@ -216,7 +243,11 @@ fn rule_r07_08_dismiss_closes_popup_card() {
         Some("提示已关闭"),
         "手动关闭应给出提示条，实际为 {effects:?}"
     );
-    assert_eq!(session.view(false).kind, SessionKind::None, "关闭后不应残留会话");
+    assert_eq!(
+        session.view(false).kind,
+        SessionKind::None,
+        "关闭后不应残留会话"
+    );
     assert!(
         effects.contains(&SessionEffect::CloseCard {
             label: "popup".into()
@@ -244,7 +275,11 @@ fn rule_r07_08_preview_prelock_opens_fullscreen() {
     let view = session.view(false);
 
     assert_eq!(view.kind, SessionKind::Prelock);
-    assert_eq!(view.form, SessionForm::Fullscreen, "整屏预览页应为 fullscreen");
+    assert_eq!(
+        view.form,
+        SessionForm::Fullscreen,
+        "整屏预览页应为 fullscreen"
+    );
     assert!(view.preview, "open_preview 打开的会话是预览");
     assert_open_card(&effects, "prelock", SessionForm::Fullscreen);
     let card = view.card.expect("整屏预览页也应带卡片数据");

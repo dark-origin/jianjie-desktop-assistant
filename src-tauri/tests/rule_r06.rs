@@ -583,7 +583,9 @@ fn rule_r06_09_fixed_fires_once_per_minute() {
     scheduler.reschedule_all(&reminders, at(12, 0));
 
     assert!(
-        scheduler.tick(&reminders, at_sec(12, 29, 59), false).is_empty(),
+        scheduler
+            .tick(&reminders, at_sec(12, 29, 59), false)
+            .is_empty(),
         "12:29:59 还没到点"
     );
     assert_eq!(
@@ -600,7 +602,9 @@ fn rule_r06_09_fixed_fires_once_per_minute() {
         "当天只剩这一次，触发后应排到次日 12:30"
     );
     assert!(
-        scheduler.tick(&reminders, at_sec(12, 30, 30), false).is_empty(),
+        scheduler
+            .tick(&reminders, at_sec(12, 30, 30), false)
+            .is_empty(),
         "同一分钟内不应重复触发"
     );
     assert!(
@@ -647,7 +651,10 @@ fn rule_r06_09_stage_pause_layer_only() {
     let mut scheduler = Scheduler::default();
     assert!(scheduler.pause(PauseSource::Stage, &config));
     assert!(scheduler.resume(Some(PauseSource::Stage)));
-    assert!(!scheduler.is_paused(), "只暂停全屏一层时，退出全屏应回到运行中");
+    assert!(
+        !scheduler.is_paused(),
+        "只暂停全屏一层时，退出全屏应回到运行中"
+    );
 
     assert!(scheduler.pause(PauseSource::Manual, &config));
     assert!(
@@ -663,7 +670,10 @@ fn rule_r06_09_stage_pause_layer_only() {
         Some(PauseSource::Manual),
         "退出全屏后原因只剩手动"
     );
-    assert!(scheduler.resume(Some(PauseSource::Manual)), "手动恢复才解除暂停");
+    assert!(
+        scheduler.resume(Some(PauseSource::Manual)),
+        "手动恢复才解除暂停"
+    );
 }
 
 /// R06-08 / U-10：暂停时段支持跨夜，进出时段各发一次事件。
@@ -675,11 +685,26 @@ fn rule_r06_08_cross_midnight_window() {
     config.pause_from = "22:00".into();
     config.pause_to = "08:00".into();
 
-    assert!(Scheduler::in_pause_window(&config, at(23, 0)), "23:00 在跨夜时段内");
-    assert!(Scheduler::in_pause_window(&config, at(0, 0)), "00:00 在跨夜时段内");
-    assert!(Scheduler::in_pause_window(&config, at(7, 59)), "07:59 在跨夜时段内");
-    assert!(!Scheduler::in_pause_window(&config, at(8, 0)), "08:00 已离开时段");
-    assert!(!Scheduler::in_pause_window(&config, at(12, 0)), "12:00 不在时段内");
+    assert!(
+        Scheduler::in_pause_window(&config, at(23, 0)),
+        "23:00 在跨夜时段内"
+    );
+    assert!(
+        Scheduler::in_pause_window(&config, at(0, 0)),
+        "00:00 在跨夜时段内"
+    );
+    assert!(
+        Scheduler::in_pause_window(&config, at(7, 59)),
+        "07:59 在跨夜时段内"
+    );
+    assert!(
+        !Scheduler::in_pause_window(&config, at(8, 0)),
+        "08:00 已离开时段"
+    );
+    assert!(
+        !Scheduler::in_pause_window(&config, at(12, 0)),
+        "12:00 不在时段内"
+    );
 
     let mut scheduler = Scheduler::default();
     assert_eq!(
@@ -821,4 +846,3 @@ fn rule_r06_13_snooze_replaces_previous_target() {
         "第二次稍后应改成 12:38，前一个 12:28 被顶掉"
     );
 }
-

@@ -52,11 +52,7 @@ pub fn play_cue(config: &AppConfig, kind: CueKind) -> Result<(), String> {
 ///
 /// # Errors
 /// 音量合法时总会成功；保留 `Result` 是为了将来支持可失败的播放后端。
-pub fn play_cue_with(
-    config: &AppConfig,
-    kind: CueKind,
-    sink: &dyn CueSink,
-) -> Result<(), String> {
+pub fn play_cue_with(config: &AppConfig, kind: CueKind, sink: &dyn CueSink) -> Result<(), String> {
     let enabled = match kind {
         CueKind::Start => config.cue_start,
         CueKind::End => config.cue_end,
@@ -269,10 +265,7 @@ fn play_file(path: &std::path::Path, looping: bool) -> Result<(), String> {
 
     let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
     wide.push(0);
-    let flags = SND_FILENAME
-        | SND_ASYNC
-        | SND_NODEFAULT
-        | if looping { SND_LOOP } else { 0 };
+    let flags = SND_FILENAME | SND_ASYNC | SND_NODEFAULT | if looping { SND_LOOP } else { 0 };
     let ok = unsafe { PlaySoundW(wide.as_ptr(), std::ptr::null_mut(), flags) };
     if ok == 0 {
         return Err(format!("系统拒绝播放音频：{}", path.display()));

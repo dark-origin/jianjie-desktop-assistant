@@ -188,7 +188,12 @@ pub fn tick_once(app: &AppHandle) {
         (
             session_effects,
             scheduler_effects,
-            (session_view, scheduler_view, changed_session, changed_scheduler),
+            (
+                session_view,
+                scheduler_view,
+                changed_session,
+                changed_scheduler,
+            ),
             toasts_changed,
         )
     };
@@ -359,14 +364,10 @@ fn fire(app: &AppHandle, reminder_id: &str, plan: FirePlan, now: i64) {
             return;
         };
         let mut last_random = guard.scheduler.last_random_bg.clone();
-        let effects = guard.session.open_from_fire(
-            plan,
-            &reminder,
-            &config,
-            &lib,
-            &mut last_random,
-            now,
-        );
+        let effects =
+            guard
+                .session
+                .open_from_fire(plan, &reminder, &config, &lib, &mut last_random, now);
         guard.scheduler.last_random_bg = last_random;
         effects
     };
@@ -392,7 +393,9 @@ pub fn start_formal_lock(app: &AppHandle, reminder_id: Option<&str>) {
             .and_then(|id| list.iter().find(|entry| entry.id == id).cloned())
             .or_else(|| {
                 list.iter()
-                    .filter(|entry| entry.enabled && entry.kind == crate::domain::model::ReminderKind::Lock)
+                    .filter(|entry| {
+                        entry.enabled && entry.kind == crate::domain::model::ReminderKind::Lock
+                    })
                     .min_by(|left, right| left.id.cmp(&right.id))
                     .cloned()
             })
@@ -404,7 +407,10 @@ pub fn start_formal_lock(app: &AppHandle, reminder_id: Option<&str>) {
             reminder_id: None,
             item_id: None,
         };
-        match guard.session.open_preview(&request, &config, &list, &lib, now) {
+        match guard
+            .session
+            .open_preview(&request, &config, &list, &lib, now)
+        {
             Ok(effects) => effects,
             Err(err) => {
                 eprintln!("[engine] 打开锁屏失败：{}", err.message);
@@ -427,7 +433,9 @@ pub fn open_preview(app: &AppHandle, request: PreviewRequest) {
         let config = applied_config(&guard);
         let list = reminders(&guard);
         let lib = library(&guard);
-        guard.session.open_preview(&request, &config, &list, &lib, now)
+        guard
+            .session
+            .open_preview(&request, &config, &list, &lib, now)
     };
     match outcome {
         Ok(effects) => apply_session_effects(app, effects, now),
@@ -606,7 +614,8 @@ pub fn handle_hotkey(app: &AppHandle, key: &str) {
         (
             guard.session.is_locked(),
             config.exit_method == crate::domain::model::ExitMethod::Hotkey,
-            guard.session.is_card_open() && guard.session.view(false).form == SessionForm::Fullscreen,
+            guard.session.is_card_open()
+                && guard.session.view(false).form == SessionForm::Fullscreen,
         )
     };
     if locked {
@@ -695,7 +704,10 @@ pub fn after_data_changed(app: &AppHandle, changed: &[String]) {
             None => true,
         };
         guard.config_cache = Some(config.clone());
-        if changed.iter().any(|name| name == "reminders" || name == "settings") {
+        if changed
+            .iter()
+            .any(|name| name == "reminders" || name == "settings")
+        {
             let list = reminders(&guard);
             guard.scheduler.reschedule_all(&list, now_ms());
         }

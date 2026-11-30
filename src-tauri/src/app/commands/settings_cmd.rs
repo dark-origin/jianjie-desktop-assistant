@@ -18,7 +18,7 @@ use crate::app::state::{self, AppState};
 use crate::app::{engine, events};
 use crate::domain::error::DomainError;
 use crate::domain::model::{
-    AppConfig, CommandError, ExitMethod, Lang, PopupPosition, PauseSource, Reminder, ReminderKind,
+    AppConfig, CommandError, ExitMethod, Lang, PauseSource, PopupPosition, Reminder, ReminderKind,
     ThemeMode, ToastKind, TrayStyle,
 };
 use crate::domain::settings::{self, FlagKey, HotkeyKey, SettingValue};
@@ -141,11 +141,7 @@ pub mod rules {
     }
 
     /// 开始录入一组热键；返回视图与是否为合法热键项。
-    pub fn hotkey_begin(
-        state: &mut AppState,
-        ui: &mut UiState,
-        key: &str,
-    ) -> (SettingsView, bool) {
+    pub fn hotkey_begin(state: &mut AppState, ui: &mut UiState, key: &str) -> (SettingsView, bool) {
         ui::ensure(state, ui);
         let known = parse_hotkey(key).is_some();
         (ui::settings_view(state, ui), known)
@@ -525,7 +521,9 @@ pub mod rules {
             "trayStyle" => parse_enum(raw).map(SettingValue::TrayStyle),
             "position" => parse_enum(raw).map(SettingValue::Position),
             "exitMethod" => parse_enum(raw).map(SettingValue::ExitMethod),
-            "pauseFrom" => raw.as_str().map(|text| SettingValue::PauseFrom(text.into())),
+            "pauseFrom" => raw
+                .as_str()
+                .map(|text| SettingValue::PauseFrom(text.into())),
             "pauseTo" => raw.as_str().map(|text| SettingValue::PauseTo(text.into())),
             "duration" => raw.as_i64().map(SettingValue::Duration),
             "volume" => raw.as_i64().map(SettingValue::Volume),
@@ -653,12 +651,7 @@ pub fn settings_hotkey(
         rules::hotkey_begin(&mut guard, &mut ui, &key)
     };
     if known {
-        ui::toast(
-            &app,
-            ToastKind::Ok,
-            "请按下新的组合键",
-            "Esc 取消录入。",
-        );
+        ui::toast(&app, ToastKind::Ok, "请按下新的组合键", "Esc 取消录入。");
     }
     publish(&app);
     Ok(view)
@@ -675,12 +668,7 @@ pub fn settings_hotkey_set(
     let outcome = rules::hotkey_set(&mut state::lock(&state), &mut ui::lock_ui(), &key, &parts);
     match outcome {
         Ok(view) => {
-            ui::toast(
-                &app,
-                ToastKind::Ok,
-                "热键已更新",
-                parts.join(" + "),
-            );
+            ui::toast(&app, ToastKind::Ok, "热键已更新", parts.join(" + "));
             publish(&app);
             Ok(view)
         }
@@ -835,7 +823,12 @@ pub fn settings_snooze_reset(
     state: State<'_, Mutex<AppState>>,
 ) -> Result<SettingsView, CommandError> {
     let view = rules::snooze_reset(&mut state::lock(&state), &mut ui::lock_ui());
-    ui::toast(&app, ToastKind::Ok, "已恢复默认", "1 / 3 / 5 / 10 / 15 分钟");
+    ui::toast(
+        &app,
+        ToastKind::Ok,
+        "已恢复默认",
+        "1 / 3 / 5 / 10 / 15 分钟",
+    );
     publish(&app);
     Ok(view)
 }
@@ -1003,12 +996,7 @@ pub fn settings_export_copy(
     if ui::write_clipboard(&copy) {
         ui::toast(&app, ToastKind::Ok, "已复制", "内容已写入剪贴板。");
     } else {
-        ui::toast(
-            &app,
-            ToastKind::Warn,
-            "请手动复制",
-            "按 Ctrl+C 复制即可。",
-        );
+        ui::toast(&app, ToastKind::Warn, "请手动复制", "按 Ctrl+C 复制即可。");
     }
     publish(&app);
     Ok(view)

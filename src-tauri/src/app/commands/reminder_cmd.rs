@@ -87,10 +87,14 @@ pub mod rules {
     ///
     /// # Errors
     /// 找不到提醒返回 `reminder-not-found`。
-    pub fn time_add(state: &AppState, ui: &mut UiState, id: &str) -> Result<RemindersView, DomainError> {
+    pub fn time_add(
+        state: &AppState,
+        ui: &mut UiState,
+        id: &str,
+    ) -> Result<RemindersView, DomainError> {
         ui::ensure(state, ui);
-        let reminder = find_mut(ui, id)
-            .ok_or_else(|| DomainError::new("reminder-not-found", "提醒不存在"))?;
+        let reminder =
+            find_mut(ui, id).ok_or_else(|| DomainError::new("reminder-not-found", "提醒不存在"))?;
         reminder::add_time(reminder);
         Ok(ui::reminders_view(state, ui))
     }
@@ -106,8 +110,8 @@ pub mod rules {
         index: usize,
     ) -> Result<RemindersView, DomainError> {
         ui::ensure(state, ui);
-        let reminder = find_mut(ui, id)
-            .ok_or_else(|| DomainError::new("reminder-not-found", "提醒不存在"))?;
+        let reminder =
+            find_mut(ui, id).ok_or_else(|| DomainError::new("reminder-not-found", "提醒不存在"))?;
         reminder::remove_time(reminder, index)?;
         Ok(ui::reminders_view(state, ui))
     }
@@ -124,8 +128,8 @@ pub mod rules {
         value: &str,
     ) -> Result<RemindersView, DomainError> {
         ui::ensure(state, ui);
-        let reminder = find_mut(ui, id)
-            .ok_or_else(|| DomainError::new("reminder-not-found", "提醒不存在"))?;
+        let reminder =
+            find_mut(ui, id).ok_or_else(|| DomainError::new("reminder-not-found", "提醒不存在"))?;
         reminder::set_time(reminder, index, value)?;
         Ok(ui::reminders_view(state, ui))
     }
@@ -497,10 +501,7 @@ pub fn rem_lock_preview(
 }
 
 /// 执行一条提醒规则：拿锁、改状态、返回视图。
-fn run<T, F>(
-    state: &State<'_, Mutex<AppState>>,
-    apply: F,
-) -> Result<T, CommandError>
+fn run<T, F>(state: &State<'_, Mutex<AppState>>, apply: F) -> Result<T, CommandError>
 where
     F: FnOnce(&AppState, &mut UiState) -> Result<T, DomainError>,
 {

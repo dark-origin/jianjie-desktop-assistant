@@ -95,9 +95,8 @@ fn next_id(lib: &NoiseLibrary) -> String {
 /// `allowed_dir` 目录内，否则视为不可信数据丢弃。`default_id` 不在剩余条目里
 /// 时回退到第一条，列表为空则置空串。
 pub fn sanitize(lib: &mut NoiseLibrary, allowed_dir: &Path) {
-    lib.items.retain(|item| {
-        item.src.is_empty() || under_dir(Path::new(&item.src), allowed_dir)
-    });
+    lib.items
+        .retain(|item| item.src.is_empty() || under_dir(Path::new(&item.src), allowed_dir));
     if !lib.items.iter().any(|item| item.id == lib.default_id) {
         lib.default_id = lib
             .items
@@ -112,11 +111,10 @@ fn under_dir(path: &Path, dir: &Path) -> bool {
     let path = normalize(path);
     let dir = normalize(dir);
     let mut rest = path.components();
-    dir.components()
-        .all(|part| match rest.next() {
-            Some(found) => component_eq(found.as_os_str(), part.as_os_str()),
-            None => false,
-        })
+    dir.components().all(|part| match rest.next() {
+        Some(found) => component_eq(found.as_os_str(), part.as_os_str()),
+        None => false,
+    })
 }
 
 /// 消掉 `.` 与 `..` 分量，得到可直接比较的路径。

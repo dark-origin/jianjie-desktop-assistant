@@ -194,9 +194,7 @@ static PLAYER: LazyLock<Mutex<PlayerLocal>> = LazyLock::new(|| Mutex::new(Player
 
 /// 取播放偏好锁；锁中毒时继续用内部数据。
 fn player_local() -> std::sync::MutexGuard<'static, PlayerLocal> {
-    PLAYER
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
+    PLAYER.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
 /// 当前会话里的锁屏数据。
@@ -372,11 +370,7 @@ pub fn p_tasks_toggle(app: AppHandle, state: State<'_, Mutex<AppState>>) -> Play
 
 /// 勾选或取消一条今日任务，并同步今日窗口。
 #[tauri::command(rename = "p-task-toggle")]
-pub fn p_task_toggle(
-    app: AppHandle,
-    id: Id,
-    state: State<'_, Mutex<AppState>>,
-) -> PlayerView {
+pub fn p_task_toggle(app: AppHandle, id: Id, state: State<'_, Mutex<AppState>>) -> PlayerView {
     let view = {
         let guard = state::lock(&state);
         current(&guard)
@@ -390,11 +384,7 @@ pub fn p_task_toggle(
 
 /// 往今日清单末尾追加一条一级任务，并同步今日窗口。
 #[tauri::command(rename = "p-task-add")]
-pub fn p_task_add(
-    app: AppHandle,
-    title: String,
-    state: State<'_, Mutex<AppState>>,
-) -> PlayerView {
+pub fn p_task_add(app: AppHandle, title: String, state: State<'_, Mutex<AppState>>) -> PlayerView {
     let view = {
         let guard = state::lock(&state);
         current(&guard)
@@ -411,11 +401,7 @@ pub fn p_task_add(
 
 /// 删除一条今日任务及其子任务，并弹「已删除」提示条。
 #[tauri::command(rename = "p-task-del")]
-pub fn p_task_del(
-    app: AppHandle,
-    id: Id,
-    state: State<'_, Mutex<AppState>>,
-) -> PlayerView {
+pub fn p_task_del(app: AppHandle, id: Id, state: State<'_, Mutex<AppState>>) -> PlayerView {
     let view = {
         let guard = state::lock(&state);
         current(&guard)
@@ -446,11 +432,7 @@ pub fn p_task_del(
 
 /// 切换视频预览条上的当前视频。
 #[tauri::command(rename = "carousel-go")]
-pub fn carousel_go(
-    app: AppHandle,
-    index: i64,
-    state: State<'_, Mutex<AppState>>,
-) -> PlayerView {
+pub fn carousel_go(app: AppHandle, index: i64, state: State<'_, Mutex<AppState>>) -> PlayerView {
     let view = {
         let guard = state::lock(&state);
         if index >= 0 {
@@ -543,7 +525,9 @@ pub fn video_picker_pick(
     let view = {
         let guard = state::lock(&state);
         if index >= 0 {
-            mutate(&guard, |local, base| select_video(local, base, index as usize))
+            mutate(&guard, |local, base| {
+                select_video(local, base, index as usize)
+            })
         } else {
             current(&guard)
         }
@@ -589,7 +573,9 @@ pub fn player_volume(
     let view = {
         let guard = state::lock(&state);
         mutate(&guard, |local, base| {
-            let value = volume.filter(|value| value.is_finite()).unwrap_or(f64::from(base.volume));
+            let value = volume
+                .filter(|value| value.is_finite())
+                .unwrap_or(f64::from(base.volume));
             local.volume = value.clamp(0.0, 100.0).round() as u8;
             local.muted = local.volume == 0;
         })
@@ -610,9 +596,11 @@ pub fn player_seek(
     let now = engine::now_ms();
     let effects = {
         let mut guard = state::lock(&state);
-        let duration = guard.session.view(guard.scheduler.is_paused()).lock.map_or(0, |view| {
-            view.duration_sec
-        });
+        let duration = guard
+            .session
+            .view(guard.scheduler.is_paused())
+            .lock
+            .map_or(0, |view| view.duration_sec);
         let target = target_seconds(seconds, percent, duration);
         guard.session.lock_seek(target, now)
     };
@@ -675,14 +663,12 @@ pub fn player_noise_pick(
 ) -> PlayerView {
     let view = {
         let guard = state::lock(&state);
-        mutate(&guard, |local, _| {
-            match id.as_deref() {
-                None | Some("") => {
-                    local.noise_id = None;
-                    local.white_noise = false;
-                }
-                Some(picked) => local.noise_id = Some(picked.to_string()),
+        mutate(&guard, |local, _| match id.as_deref() {
+            None | Some("") => {
+                local.noise_id = None;
+                local.white_noise = false;
             }
+            Some(picked) => local.noise_id = Some(picked.to_string()),
         })
     };
     if !view.white_noise {
@@ -701,7 +687,10 @@ fn with_today<R>(
     apply: impl FnOnce(&mut Vec<task_shared::TaskItem>) -> Result<R, CommandError>,
 ) -> Result<R, CommandError> {
     let (result, items) = task_shared::update_domain(app, task_shared::Domain::Today, |value| {
-        let raw = value.get("items").cloned().unwrap_or_else(|| serde_json::json!([]));
+        let raw = value
+            .get("items")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!([]));
         let mut items = task_shared::parse_items(&raw)?;
         let result = apply(&mut items)?;
         value["items"] = serde_json::to_value(&items)

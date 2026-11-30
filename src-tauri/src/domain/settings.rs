@@ -237,8 +237,10 @@ pub fn write_value(
             draft.pause_to = text;
         }
         SettingValue::Duration(raw) => {
-            draft.duration =
-                raw.clamp(i64::from(MIN_DURATION_MINUTES), i64::from(MAX_DURATION_MINUTES)) as u32;
+            draft.duration = raw.clamp(
+                i64::from(MIN_DURATION_MINUTES),
+                i64::from(MAX_DURATION_MINUTES),
+            ) as u32;
         }
         SettingValue::Volume(raw) => draft.volume = snap_volume(raw),
         SettingValue::CueVolume(raw) => draft.cue_volume = snap_volume(raw),
@@ -305,10 +307,8 @@ pub fn snooze_set(config: &mut AppConfig, index: usize, minutes: i64) -> DomainR
     if index >= config.snooze.len() {
         return Err(DomainError::new("snooze-index", "稍后选项不存在"));
     }
-    config.snooze[index] = minutes.clamp(
-        i64::from(MIN_SNOOZE_MINUTES),
-        i64::from(MAX_SNOOZE_MINUTES),
-    ) as u32;
+    config.snooze[index] =
+        minutes.clamp(i64::from(MIN_SNOOZE_MINUTES), i64::from(MAX_SNOOZE_MINUTES)) as u32;
     Ok(())
 }
 
@@ -444,8 +444,9 @@ pub fn export_text(
 /// 文本不是合法 JSON 或字段缺失时返回 `invalid-import`；整形后仍有非法
 /// 热键、时段或提醒时返回对应业务错误，不静默改值。
 pub fn parse_import(text: &str) -> DomainResult<SettingsExport> {
-    let mut payload: SettingsExport = serde_json::from_str(text)
-        .map_err(|error| DomainError::new("invalid-import", format!("配置文本无法解析：{error}")))?;
+    let mut payload: SettingsExport = serde_json::from_str(text).map_err(|error| {
+        DomainError::new("invalid-import", format!("配置文本无法解析：{error}"))
+    })?;
     normalize_config(&mut payload.config);
     for reminder in &mut payload.reminders {
         reminder::normalize(reminder);
@@ -494,8 +495,7 @@ pub fn validate_config(config: &AppConfig) -> DomainResult<()> {
             "休息时长需在 1 到 180 分钟之间",
         ));
     }
-    if !config.volume.is_multiple_of(VOLUME_STEP)
-        || !config.cue_volume.is_multiple_of(VOLUME_STEP)
+    if !config.volume.is_multiple_of(VOLUME_STEP) || !config.cue_volume.is_multiple_of(VOLUME_STEP)
     {
         return Err(DomainError::new(
             "volume-step",
@@ -509,10 +509,7 @@ pub fn validate_config(config: &AppConfig) -> DomainResult<()> {
         ));
     }
     if config.snooze.len() < MIN_SNOOZE_OPTIONS || config.snooze.len() > MAX_SNOOZE_OPTIONS {
-        return Err(DomainError::new(
-            "snooze-count",
-            "稍后选项需保留 1 到 6 个",
-        ));
+        return Err(DomainError::new("snooze-count", "稍后选项需保留 1 到 6 个"));
     }
     let mut sorted = config.snooze.clone();
     sorted.sort_unstable();

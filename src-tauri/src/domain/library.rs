@@ -61,10 +61,7 @@ pub fn bind_video(library: &mut Library, id: &str) -> DomainResult<Id> {
     let item = find(library, id)
         .ok_or_else(|| DomainError::new("library-not-found", "内容不存在或已被删除"))?;
     if item.kind != LibraryKind::Video {
-        return Err(DomainError::new(
-            "not-a-video",
-            "只有视频可以设为锁屏视频",
-        ));
+        return Err(DomainError::new("not-a-video", "只有视频可以设为锁屏视频"));
     }
     library.default_video_id = Some(id.to_string());
     Ok(id.to_string())
@@ -88,8 +85,8 @@ pub fn delete(
         .ok_or_else(|| DomainError::new("library-not-found", "内容不存在或已被删除"))?;
     library.items.retain(|item| item.id != id);
 
-    let removed_default_video = kind == LibraryKind::Video
-        && library.default_video_id.as_deref() == Some(id);
+    let removed_default_video =
+        kind == LibraryKind::Video && library.default_video_id.as_deref() == Some(id);
     let mut new_default_video = None;
     if removed_default_video {
         new_default_video = library
@@ -138,7 +135,10 @@ pub fn delete(
 pub fn update_title(library: &mut Library, id: &str, title: &str) -> DomainResult<String> {
     let trimmed = title.trim();
     if trimmed.is_empty() {
-        return Err(DomainError::new("title-empty", "标题不能为空，已保留原标题"));
+        return Err(DomainError::new(
+            "title-empty",
+            "标题不能为空，已保留原标题",
+        ));
     }
     let item = library
         .items

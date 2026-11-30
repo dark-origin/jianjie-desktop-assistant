@@ -4,7 +4,7 @@ use chrono::{Days, Local, TimeZone};
 use jianjie_desktop_assistant_lib::domain::model::{
     DurationUnit, Reminder, ReminderKind, ReminderMode, SharedData,
 };
-use jianjie_desktop_assistant_lib::domain::reminder::{create, set_field, ReminderField};
+use jianjie_desktop_assistant_lib::domain::reminder::{ReminderField, create, set_field};
 use jianjie_desktop_assistant_lib::domain::scheduler::{FirePlan, Scheduler, SchedulerEvent};
 
 /// 基准固件，由 `tools/dump-seed.ts` 从 `createSeedState()` 导出。
@@ -56,7 +56,11 @@ fn rule_r03_06_gap_unit_boundaries() {
 
     reminder.gap = 120;
     set_field(&mut reminder, ReminderField::GapUnit(DurationUnit::Hour)).unwrap();
-    assert_eq!(reminder.gap_unit, Some(DurationUnit::Hour), "120 分钟可整除成小时");
+    assert_eq!(
+        reminder.gap_unit,
+        Some(DurationUnit::Hour),
+        "120 分钟可整除成小时"
+    );
     set_field(&mut reminder, ReminderField::Gap(1)).unwrap();
     assert_eq!(reminder.gap, 60, "1 小时应换算成 60 分钟");
 
@@ -83,7 +87,9 @@ fn rule_r03_07_interval_only_within_window() {
         "间隔 45 分钟应在 09:45 触发"
     );
     assert!(
-        before.tick(std::slice::from_ref(&r2), at(9, 0), false).is_empty(),
+        before
+            .tick(std::slice::from_ref(&r2), at(9, 0), false)
+            .is_empty(),
         "生效时段开始前不应触发"
     );
 
@@ -108,11 +114,15 @@ fn rule_r03_07_interval_only_within_window() {
         "时段外应把下一次触发顺延到次日 09:30"
     );
     assert!(
-        after.tick(std::slice::from_ref(&r2), at(18, 0), false).is_empty(),
+        after
+            .tick(std::slice::from_ref(&r2), at(18, 0), false)
+            .is_empty(),
         "18:00 是时段终点，不应触发"
     );
     assert!(
-        after.tick(std::slice::from_ref(&r2), at(18, 30), false).is_empty(),
+        after
+            .tick(std::slice::from_ref(&r2), at(18, 30), false)
+            .is_empty(),
         "18:30 已在时段外，不应触发"
     );
 }

@@ -7,7 +7,7 @@
 use crate::domain::error::DomainError;
 use crate::domain::model::{DurationUnit, Id, Reminder, ReminderKind, ReminderMode};
 use crate::domain::pick::{NO_VIDEO, RANDOM_CONTENT};
-use crate::domain::settings::{is_hhmm, DomainResult};
+use crate::domain::settings::{DomainResult, is_hhmm};
 
 /// 间隔分钟数下限，需求 R03-06。
 pub const MIN_GAP_MINUTES: u32 = 5;
@@ -222,8 +222,7 @@ pub fn set_gap_input(reminder: &mut Reminder, raw: u32) {
 /// 该字段只对锁屏提醒有意义；弹窗提醒即使带了值，界面也不展示。
 pub fn set_advance_input(reminder: &mut Reminder, raw: u32) {
     let unit = reminder.advance_unit.unwrap_or(DurationUnit::Min);
-    reminder.advance =
-        advance_seconds(unit, raw).clamp(0, i64::from(MAX_ADVANCE_SEC)) as u32;
+    reminder.advance = advance_seconds(unit, raw).clamp(0, i64::from(MAX_ADVANCE_SEC)) as u32;
 }
 
 /// 切换显示单位；选小时但当前值除不尽时回落到分钟，避免「每 0.75 小时」。
@@ -416,10 +415,16 @@ pub fn normalize(reminder: &mut Reminder) {
 /// 返回第一个不合法的字段，业务码见各分支。
 pub fn validate(reminder: &Reminder) -> DomainResult<()> {
     if !(MIN_GAP_MINUTES..=MAX_GAP_MINUTES).contains(&reminder.gap) {
-        return Err(DomainError::new("gap-out-of-range", "提醒间隔需在 5 到 180 分钟之间"));
+        return Err(DomainError::new(
+            "gap-out-of-range",
+            "提醒间隔需在 5 到 180 分钟之间",
+        ));
     }
     if reminder.advance > MAX_ADVANCE_SEC {
-        return Err(DomainError::new("advance-out-of-range", "提前时间需在 0 到 3600 秒之间"));
+        return Err(DomainError::new(
+            "advance-out-of-range",
+            "提前时间需在 0 到 3600 秒之间",
+        ));
     }
     if !POPUP_HOLD_OPTIONS.contains(&reminder.popup_hold) {
         return Err(DomainError::new(
@@ -442,7 +447,10 @@ pub fn validate(reminder: &Reminder) -> DomainResult<()> {
         return Err(DomainError::new("unit-mismatch", "间隔选小时时需为整小时"));
     }
     if reminder.advance_unit == Some(DurationUnit::Hour) && !reminder.advance.is_multiple_of(3600) {
-        return Err(DomainError::new("unit-mismatch", "提前时间选小时时需为整小时"));
+        return Err(DomainError::new(
+            "unit-mismatch",
+            "提前时间选小时时需为整小时",
+        ));
     }
     Ok(())
 }

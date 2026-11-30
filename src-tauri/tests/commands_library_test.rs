@@ -39,7 +39,10 @@ fn lib_search_filters_by_title_and_resets_selection() {
 fn lib_import_shows_file_picker_prompt() {
     let prompt = rules::import_prompt(LibraryKind::Image);
     assert_eq!(prompt.action_label, "模拟导入一张背景图");
-    assert_eq!(rules::import_args(LibraryKind::Video), serde_json::json!({ "kind": "video" }));
+    assert_eq!(
+        rules::import_args(LibraryKind::Video),
+        serde_json::json!({ "kind": "video" })
+    );
 }
 
 #[test]
@@ -119,7 +122,8 @@ fn lib_field_rewrites_title_and_rejects_empty() {
     let mut state = support::state();
     let mut ui = support::ui();
     rules::select(&state, &mut ui, "v2", LibraryKind::Video);
-    let (view, empty, changed) = rules::field(&mut state, &mut ui, "v2", "title", "  新标题  ").unwrap();
+    let (view, empty, changed) =
+        rules::field(&mut state, &mut ui, "v2", "title", "  新标题  ").unwrap();
     assert!(!empty);
     assert!(changed.contains(&"library".to_string()));
     assert_eq!(view.detail.unwrap().title, "新标题");

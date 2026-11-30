@@ -10,16 +10,13 @@
 
 use serde_json::{Value, json};
 
-use crate::domain::model::{
-    AppConfig, Library, Reminder, ReminderKind, ReminderMode, SharedData,
-};
+use crate::domain::model::{AppConfig, Library, Reminder, ReminderKind, ReminderMode, SharedData};
 
 /// 内容选择里表示「随机轮换」的特殊值。
 const RANDOM_CONTENT: &str = "random";
 
 /// 内容选择里表示「不显示视频」的特殊值。
 const NO_VIDEO: &str = "none";
-
 
 /// 看板分组默认宽度，与前端 `DEFAULT_LANE_WIDTH` 一致。
 const DEFAULT_LANE_WIDTH: u32 = 360;

@@ -20,13 +20,18 @@ fn restore_returns_previous_snapshot_after_failed_save() {
 
     let mut next = previous_data.clone().expect("初始化后有数据");
     next.config_saved.duration = 45;
-    let (snapshot, changed) = store.commit(previous_revision, next).expect("版本一致应提交成功");
+    let (snapshot, changed) = store
+        .commit(previous_revision, next)
+        .expect("版本一致应提交成功");
     assert_eq!(snapshot.revision, previous_revision + 1);
     assert!(changed.contains(&"settings".to_string()));
 
     store.restore(previous_data, previous_revision);
     let restored = store.snapshot();
-    assert_eq!(restored.revision, previous_revision, "回滚要连版本号一起退回");
+    assert_eq!(
+        restored.revision, previous_revision,
+        "回滚要连版本号一起退回"
+    );
     assert_eq!(restored.data, before.data, "回滚后共享数据与提交前一致");
     assert_eq!(
         store.data().map(|data| data.config_saved.duration),

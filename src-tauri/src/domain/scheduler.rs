@@ -195,10 +195,7 @@ impl Scheduler {
             .iter()
             .filter_map(|time| clock::next_daily_at(now, time))
             .collect();
-        candidates
-            .into_iter()
-            .min()
-            .unwrap_or(now + clock::DAY_MS)
+        candidates.into_iter().min().unwrap_or(now + clock::DAY_MS)
     }
 
     /// 间隔提醒的下一次触发：上次触发加间隔，落在生效时段内。
@@ -236,7 +233,9 @@ impl Scheduler {
             if !reminder.enabled {
                 continue;
             }
-            if reminder.mode == ReminderMode::Interval && !self.last_fired.contains_key(&reminder.id) {
+            if reminder.mode == ReminderMode::Interval
+                && !self.last_fired.contains_key(&reminder.id)
+            {
                 self.last_fired.insert(reminder.id.clone(), now);
             }
             let value = self.compute_next(reminder, now);
@@ -249,7 +248,8 @@ impl Scheduler {
             .filter(|reminder| reminder.enabled)
             .map(|reminder| reminder.id.as_str())
             .collect();
-        self.last_fired.retain(|id, _| enabled.contains(id.as_str()));
+        self.last_fired
+            .retain(|id, _| enabled.contains(id.as_str()));
     }
 
     /// 记录间隔取值，供下一次识别改动。
@@ -340,7 +340,12 @@ impl Scheduler {
     /// - `reminders`：全部提醒（含停用的）。
     /// - `now`：当前毫秒时间戳。
     /// - `card_open`：是否已有角落卡开着。
-    pub fn tick(&mut self, reminders: &[Reminder], now: i64, card_open: bool) -> Vec<SchedulerEvent> {
+    pub fn tick(
+        &mut self,
+        reminders: &[Reminder],
+        now: i64,
+        card_open: bool,
+    ) -> Vec<SchedulerEvent> {
         let mut events = Vec::new();
         let mut changed = false;
         for reminder in reminders {

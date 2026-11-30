@@ -4,8 +4,8 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::app::{engine, state};
 use crate::app::state::AppState;
+use crate::app::{engine, state};
 use crate::domain::model::SchedulerView;
 
 /// 读取调度视图。
@@ -35,5 +35,9 @@ pub fn scheduler_resume(app: AppHandle) -> Option<SchedulerView> {
 fn current(app: &AppHandle) -> Option<SchedulerView> {
     let manager = app.try_state::<Mutex<AppState>>()?;
     let guard = state::lock(&manager);
-    Some(guard.scheduler.view(&engine::config_of(&guard), engine::now_ms()))
+    Some(
+        guard
+            .scheduler
+            .view(&engine::config_of(&guard), engine::now_ms()),
+    )
 }

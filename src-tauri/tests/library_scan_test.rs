@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use jianjie_desktop_assistant_lib::app::library_scan::{
-    build_library, render_cover, scan_entries, ScannedItem,
+    ScannedItem, build_library, render_cover, scan_entries,
 };
 use jianjie_desktop_assistant_lib::domain::model::LibraryKind;
 
@@ -51,7 +51,10 @@ fn minimal_mp4() -> Vec<u8> {
     mvhd.extend_from_slice(&1000u32.to_be_bytes()); // timescale
     mvhd.extend_from_slice(&5000u32.to_be_bytes()); // duration
     let moov = box_bytes(b"moov", &box_bytes(b"mvhd", &mvhd));
-    box_bytes(b"ftyp", b"isom\0\0\0\0isommp41").into_iter().chain(moov).collect()
+    box_bytes(b"ftyp", b"isom\0\0\0\0isommp41")
+        .into_iter()
+        .chain(moov)
+        .collect()
 }
 
 #[test]

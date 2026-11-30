@@ -8,11 +8,11 @@ use jianjie_desktop_assistant_lib::domain::model::{
 };
 use jianjie_desktop_assistant_lib::domain::reminder;
 use jianjie_desktop_assistant_lib::domain::settings::{
-    apply, cancel, default_snooze, export_text, is_dirty, is_hhmm, normalize_config, parse_import,
-    reset, save, set_flag, set_hotkey, snooze_add, snooze_remove, snooze_reset, snooze_set,
-    snap_volume, sync_video_id, toggle_flag, validate_config, write_value, FlagKey, HotkeyKey,
-    SettingValue, SettingsExport, DEFAULT_DURATION_MINUTES, MAX_DURATION_MINUTES,
-    MAX_SNOOZE_OPTIONS, MIN_DURATION_MINUTES,
+    DEFAULT_DURATION_MINUTES, FlagKey, HotkeyKey, MAX_DURATION_MINUTES, MAX_SNOOZE_OPTIONS,
+    MIN_DURATION_MINUTES, SettingValue, SettingsExport, apply, cancel, default_snooze, export_text,
+    is_dirty, is_hhmm, normalize_config, parse_import, reset, save, set_flag, set_hotkey,
+    snap_volume, snooze_add, snooze_remove, snooze_reset, snooze_set, sync_video_id, toggle_flag,
+    validate_config, write_value,
 };
 use serde_json::Value;
 
@@ -244,7 +244,13 @@ fn save_records_draft_and_clears_dirty() {
     let reminders = vec![sample_reminder("r1")];
     let mut reminders_saved = Vec::new();
 
-    save(&draft, &mut saved, &mut applied, &reminders, &mut reminders_saved);
+    save(
+        &draft,
+        &mut saved,
+        &mut applied,
+        &reminders,
+        &mut reminders_saved,
+    );
     assert_eq!(saved.duration, 45);
     assert_eq!(applied.duration, 45);
     assert_eq!(reminders_saved, reminders);
@@ -276,7 +282,13 @@ fn cancel_restores_saved_config_and_reminders() {
     let reminders_saved = vec![sample_reminder("r1")];
     let mut reminders = Vec::new();
 
-    cancel(&saved, &mut draft, &mut applied, &reminders_saved, &mut reminders);
+    cancel(
+        &saved,
+        &mut draft,
+        &mut applied,
+        &reminders_saved,
+        &mut reminders,
+    );
     assert_eq!(draft, saved);
     assert_eq!(applied, saved);
     assert_eq!(reminders, reminders_saved);

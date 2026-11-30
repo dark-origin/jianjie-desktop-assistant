@@ -11,7 +11,7 @@ use tauri::{AppHandle, State};
 
 use crate::app::state::AppState;
 use crate::app::{engine, state};
-use crate::domain::model::{LibraryItem, LibraryKind, ToastConfig, ToastKind, ToastItem};
+use crate::domain::model::{LibraryItem, LibraryKind, ToastConfig, ToastItem, ToastKind};
 
 /// 视频弹窗状态变化事件，与前端 `EVENT_NAMES.videoModalChanged` 逐字一致。
 pub const VIDEO_CHANGED: &str = "video://changed";
@@ -78,9 +78,7 @@ static TICKING: AtomicBool = AtomicBool::new(false);
 
 /// 取视频弹窗锁；锁中毒时继续用内部数据。
 fn modal() -> std::sync::MutexGuard<'static, VideoModalView> {
-    MODAL
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
+    MODAL.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
 /// 读取当前弹窗视图。
@@ -165,11 +163,7 @@ pub fn toast_get(state: State<'_, Mutex<AppState>>) -> Vec<ToastItem> {
 
 /// 打开视频弹窗；找不到视频时提示并保持原状态。
 #[tauri::command(rename = "video-open")]
-pub fn video_open(
-    app: AppHandle,
-    id: String,
-    state: State<'_, Mutex<AppState>>,
-) -> VideoModalView {
+pub fn video_open(app: AppHandle, id: String, state: State<'_, Mutex<AppState>>) -> VideoModalView {
     let (found, default_volume) = {
         let guard = state::lock(&state);
         (find_video(&guard, &id), engine::config_of(&guard).volume)
@@ -277,7 +271,11 @@ pub fn vm_mute(
             guard.volume = volume;
             guard.muted = volume == 0;
         } else if guard.muted {
-            guard.volume = if guard.volume == 0 { fallback } else { guard.volume };
+            guard.volume = if guard.volume == 0 {
+                fallback
+            } else {
+                guard.volume
+            };
             guard.muted = false;
         } else {
             guard.muted = true;

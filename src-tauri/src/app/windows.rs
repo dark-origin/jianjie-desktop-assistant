@@ -203,12 +203,7 @@ pub fn show_card(
 }
 
 /// 设置窗口尺寸与位置；`position` 为 `None` 时贴工作区左上角（整屏形态）。
-fn place(
-    window: &WebviewWindow,
-    area: Rect,
-    size: (f64, f64),
-    position: Option<PopupPosition>,
-) {
+fn place(window: &WebviewWindow, area: Rect, size: (f64, f64), position: Option<PopupPosition>) {
     if let Err(err) = window.set_size(LogicalSize::new(size.0, size.1)) {
         eprintln!("[windows] 设置尺寸失败：{err}");
     }
@@ -283,12 +278,7 @@ pub fn show_lock(app: &AppHandle) {
 ///
 /// 右下与左下贴在卡片上方，右上与左上贴在卡片下方，居中跟在卡片底边下方；
 /// 没有卡片时按落点独立定位。
-pub fn show_toasts(
-    app: &AppHandle,
-    position: PopupPosition,
-    size: (f64, f64),
-    card: Option<Rect>,
-) {
+pub fn show_toasts(app: &AppHandle, position: PopupPosition, size: (f64, f64), card: Option<Rect>) {
     let Some(window) = app.get_webview_window(TOAST_LABEL) else {
         return;
     };

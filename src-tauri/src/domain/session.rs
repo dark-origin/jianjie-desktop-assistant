@@ -9,7 +9,7 @@ use crate::domain::model::{
     LockMode, LockSessionView, PopupPosition, PreviewRequest, Reminder, ReminderCardView,
     ReminderKind, SessionForm, SessionKind, SessionView, ToastKind,
 };
-use crate::domain::pick::{pick_content, Picked};
+use crate::domain::pick::{Picked, pick_content};
 use crate::domain::scheduler::FirePlan;
 use crate::domain::text;
 
@@ -312,12 +312,7 @@ fn order_videos(videos: &[LibraryItem], featured: Option<&LibraryItem>) -> Vec<L
         return videos.to_vec();
     };
     let mut ordered = vec![featured.clone()];
-    ordered.extend(
-        videos
-            .iter()
-            .filter(|item| item.id != featured.id)
-            .cloned(),
-    );
+    ordered.extend(videos.iter().filter(|item| item.id != featured.id).cloned());
     ordered
 }
 
@@ -363,7 +358,11 @@ fn build_lock(
         };
         return LockSessionView {
             preview,
-            mode: if is_video { LockMode::Video } else { LockMode::Image },
+            mode: if is_video {
+                LockMode::Video
+            } else {
+                LockMode::Image
+            },
             kicker: if is_video {
                 "内容管理试播".into()
             } else {
@@ -385,7 +384,11 @@ fn build_lock(
             } else {
                 item.src.clone()
             },
-            bg: if is_video { String::new() } else { item.src.clone() },
+            bg: if is_video {
+                String::new()
+            } else {
+                item.src.clone()
+            },
             alt: item.alt.clone(),
             media_title: item.title.clone(),
             duration_sec: duration,
@@ -400,7 +403,11 @@ fn build_lock(
             } else {
                 text::exit_hint(config)
             },
-            exit_button_text: if preview { "退出预览".into() } else { "退出".into() },
+            exit_button_text: if preview {
+                "退出预览".into()
+            } else {
+                "退出".into()
+            },
             videos: order_videos(&videos, featured.as_ref()),
             video_duration: featured.as_ref().map(|entry| entry.duration).unwrap_or(0),
             video_has_file: featured
@@ -480,7 +487,11 @@ fn build_lock(
             format!(
                 "视频 · {}",
                 text::fmt_clock(f64::from(
-                    content.video.as_ref().map(|entry| entry.duration).unwrap_or(0)
+                    content
+                        .video
+                        .as_ref()
+                        .map(|entry| entry.duration)
+                        .unwrap_or(0)
                 ))
             )
         },
@@ -496,7 +507,11 @@ fn build_lock(
         } else {
             content.cover()
         },
-        bg: content.bg.as_ref().map(|entry| entry.src.clone()).unwrap_or_default(),
+        bg: content
+            .bg
+            .as_ref()
+            .map(|entry| entry.src.clone())
+            .unwrap_or_default(),
         alt: content.alt(&chosen.title),
         media_title: content
             .video
@@ -516,13 +531,21 @@ fn build_lock(
         } else {
             text::exit_hint(config)
         },
-        exit_button_text: if preview { "退出预览".into() } else { "退出".into() },
+        exit_button_text: if preview {
+            "退出预览".into()
+        } else {
+            "退出".into()
+        },
         videos: if mode == LockMode::Video {
             order_videos(&videos, content.video.as_ref())
         } else {
             Vec::new()
         },
-        video_duration: content.video.as_ref().map(|entry| entry.duration).unwrap_or(0),
+        video_duration: content
+            .video
+            .as_ref()
+            .map(|entry| entry.duration)
+            .unwrap_or(0),
         video_has_file: content
             .video
             .as_ref()
@@ -561,7 +584,8 @@ impl Session {
 
         // 先关掉上一张卡片：同一时间只允许一个会话，旧卡片窗口不能残留。
         let mut effects = self.clear();
-        let (picked, next_random) = pick_content(reminder, config, library, last_random_bg.as_deref());
+        let (picked, next_random) =
+            pick_content(reminder, config, library, last_random_bg.as_deref());
         *last_random_bg = next_random;
         let content = Content::from_picked(picked);
         let card = if plan == FirePlan::Prelock {
@@ -617,9 +641,10 @@ impl Session {
                 stale: None,
             });
         }
-        let item = request.item_id.as_deref().and_then(|id| {
-            library.items.iter().find(|entry| entry.id == id)
-        });
+        let item = request
+            .item_id
+            .as_deref()
+            .and_then(|id| library.items.iter().find(|entry| entry.id == id));
 
         if request.kind == SessionKind::Lock || item.is_some() {
             let owned = request.reminder.clone();
@@ -799,7 +824,11 @@ impl Session {
         let reminder = reminders
             .iter()
             .find(|entry| entry.id == id)
-            .or_else(|| reminders.iter().find(|entry| entry.kind == ReminderKind::Lock))
+            .or_else(|| {
+                reminders
+                    .iter()
+                    .find(|entry| entry.kind == ReminderKind::Lock)
+            })
             .cloned();
         let mut effects = self.clear();
         effects.push(SessionEffect::Toast {
@@ -807,14 +836,7 @@ impl Session {
             title: "预提醒结束".into(),
             body: "倒计时归零，已进入健康锁屏。".into(),
         });
-        effects.extend(self.start_lock(
-            reminder.as_ref(),
-            None,
-            config,
-            library,
-            now,
-            false,
-        ));
+        effects.extend(self.start_lock(reminder.as_ref(), None, config, library, now, false));
         effects
     }
 
@@ -837,7 +859,11 @@ impl Session {
             let preview = view.preview;
             view.complete = true;
             view.playing = false;
-            view.complete_title = if preview { "预览结束".into() } else { "休息完成".into() };
+            view.complete_title = if preview {
+                "预览结束".into()
+            } else {
+                "休息完成".into()
+            };
             view.complete_text = if preview {
                 "这是一次预览，未计入休息时长。".into()
             } else {
@@ -1004,7 +1030,11 @@ impl Session {
         view.elapsed_sec = view.duration_sec;
         view.playing = false;
         view.complete = true;
-        view.complete_title = if preview { "预览结束".into() } else { "休息完成".into() };
+        view.complete_title = if preview {
+            "预览结束".into()
+        } else {
+            "休息完成".into()
+        };
         view.complete_text = if preview {
             "这是一次预览，未计入休息时长。".into()
         } else {
@@ -1097,5 +1127,3 @@ impl Session {
         }])
     }
 }
-
-

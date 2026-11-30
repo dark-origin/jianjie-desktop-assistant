@@ -6,7 +6,7 @@
 //! 因此往返转换后标题、层级与完成状态都不变（id 由调用方提供，不参与文本）。
 
 use crate::domain::model::Id;
-use crate::domain::task_tree::{Lane, TaskLevel, TaskNode, DEFAULT_LANE_COLOR, MAX_TASK_DEPTH};
+use crate::domain::task_tree::{DEFAULT_LANE_COLOR, Lane, MAX_TASK_DEPTH, TaskLevel, TaskNode};
 
 /// 每一级层级对应的缩进空格数。
 pub const INDENT_WIDTH: usize = 2;

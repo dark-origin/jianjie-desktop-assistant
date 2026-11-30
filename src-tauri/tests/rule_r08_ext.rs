@@ -2,8 +2,8 @@
 //! 视频文件标记、退出全屏先退全屏、五种退出方式各自生效。
 
 use jianjie_desktop_assistant_lib::domain::model::{
-    AppConfig, ExitMethod, ExitReason, Library, LockMode, PreviewRequest, Reminder,
-    SessionKind, SharedData,
+    AppConfig, ExitMethod, ExitReason, Library, LockMode, PreviewRequest, Reminder, SessionKind,
+    SharedData,
 };
 use jianjie_desktop_assistant_lib::domain::scheduler::FirePlan;
 use jianjie_desktop_assistant_lib::domain::session::{Session, SessionEffect};
@@ -71,7 +71,11 @@ fn rule_r08_03_preview_tick_ends_at_duration() {
         .open_preview(&video_request, &config, &reminders, &library, NOW)
         .expect("视频预览应能打开");
     assert_eq!(
-        video.view(false).lock.expect("预览应带锁屏数据").duration_sec,
+        video
+            .view(false)
+            .lock
+            .expect("预览应带锁屏数据")
+            .duration_sec,
         60,
         "视频预览固定 60 秒"
     );
@@ -98,7 +102,11 @@ fn rule_r08_03_preview_tick_ends_at_duration() {
         .open_preview(&image_request, &config, &reminders, &library, NOW)
         .expect("背景图预览应能打开");
     assert_eq!(
-        image.view(false).lock.expect("预览应带锁屏数据").duration_sec,
+        image
+            .view(false)
+            .lock
+            .expect("预览应带锁屏数据")
+            .duration_sec,
         45,
         "背景图预览固定 45 秒"
     );
@@ -119,7 +127,10 @@ fn rule_r08_11_video_controls_follow_content_file() {
     let (config, reminders, library) = seed();
     let formal = open_formal(&config, &library, &reminders);
     let lock = formal.view(false).lock.expect("正式锁屏应带锁屏数据");
-    assert!(lock.video_has_file, "v1 带真实视频文件，应有进度条与全屏按钮");
+    assert!(
+        lock.video_has_file,
+        "v1 带真实视频文件，应有进度条与全屏按钮"
+    );
     assert_eq!(
         lock.videos.first().map(|item| item.id.as_str()),
         Some("v1"),
@@ -137,7 +148,10 @@ fn rule_r08_11_video_controls_follow_content_file() {
     bare.open_preview(&request, &config, &reminders, &library, NOW)
         .expect("v2 应能试播");
     let lock = bare.view(false).lock.expect("试播应带锁屏数据");
-    assert!(!lock.video_has_file, "v2 只有封面，不应出现进度条与全屏入口");
+    assert!(
+        !lock.video_has_file,
+        "v2 只有封面，不应出现进度条与全屏入口"
+    );
     assert_eq!(lock.video_duration, 120, "v2 的固件时长是 120 秒");
 }
 
@@ -150,7 +164,11 @@ fn rule_r08_12_exit_fullscreen_before_lock() {
     let on = session.stage_fullscreen(true).expect("视频画面可以全屏");
     assert_eq!(on, vec![SessionEffect::PauseAll], "开全屏应暂停全部提醒");
     assert!(
-        session.view(false).lock.expect("锁屏应带数据").stage_fullscreen,
+        session
+            .view(false)
+            .lock
+            .expect("锁屏应带数据")
+            .stage_fullscreen,
         "全屏标记应为真"
     );
 

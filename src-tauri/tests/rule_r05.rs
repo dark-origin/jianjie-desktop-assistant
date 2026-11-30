@@ -58,7 +58,10 @@ fn rule_r05_07_template_markdown_roundtrip() {
         "卡片导出为「- 」开头的任务行，实际为 {text}"
     );
 
-    tpl_cmd::op_load_markdown(&mut template, "- 收集素材\n  - [x] 写提纲\n- 发布\n- 整理桌面\n");
+    tpl_cmd::op_load_markdown(
+        &mut template,
+        "- 收集素材\n  - [x] 写提纲\n- 发布\n- 整理桌面\n",
+    );
 
     assert_eq!(
         titles(&template.items),
@@ -110,7 +113,9 @@ fn rule_r05_05_capture_empty_today_returns_none() {
     assert!(made.is_none(), "今日清单为空时应返回 None");
     assert_eq!(templates.len(), before, "模板数量不应变化");
     assert!(
-        templates.iter().all(|template| template.name != "今日清单 0 条"),
+        templates
+            .iter()
+            .all(|template| template.name != "今日清单 0 条"),
         "不应生成「今日清单 0 条」这样的空模板"
     );
 }
@@ -122,7 +127,14 @@ fn rule_r05_13_all_duplicates_are_skipped() {
     let mut today: Vec<TaskItem> = template
         .items
         .iter()
-        .map(|item| TaskItem::new(format!("t-{}", item.id), item.title.clone(), item.depth(), false))
+        .map(|item| {
+            TaskItem::new(
+                format!("t-{}", item.id),
+                item.title.clone(),
+                item.depth(),
+                false,
+            )
+        })
         .collect();
     let before = today.len();
     let checked: BTreeSet<String> = template.items.iter().map(|item| item.id.clone()).collect();

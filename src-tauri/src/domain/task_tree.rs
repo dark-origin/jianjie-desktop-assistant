@@ -648,7 +648,14 @@ fn insert_beside(
         if node.id != *anchor && find_task(&node.children, anchor).is_none() {
             continue;
         }
-        return insert_beside(&mut node.children, subtree, anchor, before, level, depth + 1);
+        return insert_beside(
+            &mut node.children,
+            subtree,
+            anchor,
+            before,
+            level,
+            depth + 1,
+        );
     }
     false
 }

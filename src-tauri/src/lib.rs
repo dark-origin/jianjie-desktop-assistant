@@ -33,7 +33,9 @@ pub fn run() {
 
     app.run(|handle, event| match event {
         RunEvent::Resumed => app::engine::on_resume(handle),
-        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::ExitRequested {
+            api, code: None, ..
+        } => api.prevent_exit(),
         _ => {}
     });
 }

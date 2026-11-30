@@ -50,7 +50,11 @@ impl ToastQueue {
             action_act: cfg.action_act,
             action_args: cfg.action_args,
         };
-        let delay = if item.sticky { TOAST_STICKY_MS } else { TOAST_MS };
+        let delay = if item.sticky {
+            TOAST_STICKY_MS
+        } else {
+            TOAST_MS
+        };
         self.expires.insert(item.id.clone(), now + delay);
         self.items.push(item.clone());
         item

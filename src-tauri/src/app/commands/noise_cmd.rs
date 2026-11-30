@@ -127,8 +127,7 @@ fn import_file(
     let mut guard = state::lock(state);
     let mut next = guard.noise.clone();
     let mut item = noise::import_item(&next, &file_name, String::new(), size)?;
-    let target = noise_store::audio_dir(app)
-        .join(format!("{}.{}", item.id, extension_of(source)));
+    let target = noise_store::audio_dir(app).join(format!("{}.{}", item.id, extension_of(source)));
     if let Err(err) = fs::copy(source, &target) {
         let _ = fs::remove_file(&target);
         return Err(io_error("复制音频文件失败", &err));

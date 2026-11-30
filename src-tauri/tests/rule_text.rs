@@ -172,7 +172,10 @@ fn rule_r03_01_schedule_text_fixed() {
         text.starts_with("定时提醒 · "),
         "定时提醒说明应以「定时提醒 · 」开头，实际为 {text}"
     );
-    assert!(text.contains("12:30"), "说明里应包含时间点 12:30，实际为 {text}");
+    assert!(
+        text.contains("12:30"),
+        "说明里应包含时间点 12:30，实际为 {text}"
+    );
 }
 
 /// 规则 R03-09：一组时间都没有的定时提醒显示「定时提醒 · 未设置」。
@@ -198,7 +201,10 @@ fn rule_r03_06_schedule_text_hour_unit() {
         text, "间隔提醒 · 每 2 小时（09:30–18:00）",
         "120 分钟按小时单位应显示「每 2 小时」"
     );
-    assert!(!text.contains("2.00"), "换算结果不应出现 2.00，实际为 {text}");
+    assert!(
+        !text.contains("2.00"),
+        "换算结果不应出现 2.00，实际为 {text}"
+    );
 }
 
 /// 规则 R02-08：弹窗位置五个取值的中文名逐字固定。

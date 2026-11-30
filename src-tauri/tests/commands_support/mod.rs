@@ -3,8 +3,8 @@
 //! 直接构造六个共享域并调用 `SharedStore::init`，不依赖磁盘与 Tauri 运行时；
 //! 每个用例拿到的都是独立 `AppState` 与 `UiState`，互不干扰。
 
-use jianjie_desktop_assistant_lib::app::state::AppState;
 use jianjie_desktop_assistant_lib::app::commands::ui::UiState;
+use jianjie_desktop_assistant_lib::app::state::AppState;
 use jianjie_desktop_assistant_lib::domain::model::{
     AppConfig, Library, LibraryItem, LibraryKind, Reminder, ReminderKind, SharedData,
 };

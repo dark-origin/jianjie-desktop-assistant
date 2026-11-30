@@ -57,10 +57,7 @@ fn open_card(kind: SessionKind, reminder: Reminder) -> ReminderCardView {
     session
         .open_preview(&request, &config, &reminders, &library, NOW)
         .expect("预览卡片应能打开");
-    session
-        .view(false)
-        .card
-        .expect("预览必须有卡片数据")
+    session.view(false).card.expect("预览必须有卡片数据")
 }
 
 /// 默认库：三条内置声源，默认项为白噪音。
@@ -104,8 +101,8 @@ fn rule_noise_import_rejects_oversized_file() {
         .expect_err("超过 20MB 应被拒绝");
     assert_eq!(err.code, "too-large", "错误码应为 too-large");
 
-    let ok = import_item(&lib, "rain.mp3", String::new(), MAX_NOISE_BYTES)
-        .expect("恰好 20MB 应通过");
+    let ok =
+        import_item(&lib, "rain.mp3", String::new(), MAX_NOISE_BYTES).expect("恰好 20MB 应通过");
     assert_eq!(ok.size, MAX_NOISE_BYTES, "应保留文件大小");
 }
 
@@ -210,8 +207,13 @@ fn rule_noise_library_round_trips_through_yaml_file() {
         items: {
             let mut items = NoiseLibrary::default().items;
             items.push(
-                import_item(&NoiseLibrary::default(), "rain.mp3", "noise/noise-1.mp3".into(), 42)
-                    .expect("导入应成功"),
+                import_item(
+                    &NoiseLibrary::default(),
+                    "rain.mp3",
+                    "noise/noise-1.mp3".into(),
+                    42,
+                )
+                .expect("导入应成功"),
             );
             items
         },
@@ -223,9 +225,7 @@ fn rule_noise_library_round_trips_through_yaml_file() {
     assert!(text.contains("defaultId:"), "落盘字段名应为 camelCase");
     assert!(text.contains("builtin:"), "内置种类应落盘");
 
-    let restored: NoiseLibrary = read_yaml(&path)
-        .expect("读取应成功")
-        .expect("文件应存在");
+    let restored: NoiseLibrary = read_yaml(&path).expect("读取应成功").expect("文件应存在");
     assert_eq!(restored, lib, "读回内容应与写入一致");
     assert_eq!(
         restored.items.last().map(|item| item.src.as_str()),
@@ -351,10 +351,7 @@ fn rule_noise_lock_view_carries_reminder_noise() {
     let mut session = Session::default();
     let mut last_bg: Option<String> = None;
     session.open_from_fire(FirePlan::Lock, &on, &config, &library, &mut last_bg, NOW);
-    let lock = session
-        .view(false)
-        .lock
-        .expect("正式锁屏必须带锁屏数据");
+    let lock = session.view(false).lock.expect("正式锁屏必须带锁屏数据");
     assert!(lock.noise_enabled, "提醒开启白噪音时锁屏应播放白噪音");
     assert_eq!(lock.noise_id, "builtin-rain", "锁屏应透传提醒选的声源");
 
@@ -362,17 +359,17 @@ fn rule_noise_lock_view_carries_reminder_noise() {
     let mut session = Session::default();
     let mut last_bg: Option<String> = None;
     session.open_from_fire(FirePlan::Lock, &off, &config, &library, &mut last_bg, NOW);
-    let lock = session
-        .view(false)
-        .lock
-        .expect("正式锁屏必须带锁屏数据");
+    let lock = session.view(false).lock.expect("正式锁屏必须带锁屏数据");
     assert!(!lock.noise_enabled, "提醒关闭白噪音时锁屏不应播放");
 }
 
 /// 弹窗卡与预提醒卡都透传提醒的白噪音配置。
 #[test]
 fn rule_noise_popup_card_carries_reminder_noise() {
-    let popup = open_card(SessionKind::Popup, reminder_with_noise(true, "builtin-rain"));
+    let popup = open_card(
+        SessionKind::Popup,
+        reminder_with_noise(true, "builtin-rain"),
+    );
     assert!(popup.noise_enabled, "弹窗卡应透传白噪音开关");
     assert_eq!(popup.noise_id, "builtin-rain", "弹窗卡应透传声源 id");
 
