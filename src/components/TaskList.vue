@@ -105,6 +105,8 @@ function onRowPointerDown(task: TaskView, event: PointerEvent): void {
   const target = event.target as HTMLElement;
   if (target.closest('button, input, textarea, a')) return;
   pointerCandidate.value = { taskId: task.id, startX: event.clientX, startY: event.clientY };
+  // 任务卡不支持行内文字编辑；阻止默认选择行为，避免拖动时高亮标题文字。
+  event.preventDefault();
 }
 
 function onWindowPointerMove(event: PointerEvent): void {
@@ -287,7 +289,10 @@ function onMdInput(event: Event): void {
     <div
       ref="treeRef"
       class="task-tree"
-      :class="{ 'is-draggable-list': canDrag }"
+      :class="{
+        'is-draggable-list': canDrag,
+        'is-pointer-dragging': pointerCandidate !== null,
+      }"
     >
       <div
         v-for="task in tasks"
@@ -528,6 +533,11 @@ function onMdInput(event: Event): void {
 
 .task-tree.is-draggable-list .task {
   cursor: grab;
+}
+
+/* Pointer 拖拽期间禁止浏览器默认选中文本。 */
+.task-tree.is-pointer-dragging {
+  user-select: none;
 }
 
 .task-tree.is-draggable-list .task:active {

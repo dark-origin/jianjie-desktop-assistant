@@ -169,6 +169,7 @@ export const COMMAND_GROUPS = {
     'tpl-item-delete',
     'tpl-item-toggle',
     'tpl-item-level',
+    'tpl-item-reorder',
     'tpl-item-child',
     'tpl-append-open',
     'tpl-append-tpl',
