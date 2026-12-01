@@ -160,5 +160,8 @@ impl Default for AppState {
 
 /// 取状态锁；锁中毒时继续用内部数据，避免一处 panic 让整个应用失去响应。
 pub fn lock<'a>(state: &'a tauri::State<'_, Mutex<AppState>>) -> MutexGuard<'a, AppState> {
-    state.lock().unwrap_or_else(|poison| poison.into_inner())
+    state.lock().unwrap_or_else(|poison| {
+        eprintln!("[state] AppState 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }

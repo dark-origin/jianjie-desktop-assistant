@@ -18,16 +18,18 @@ static MARKDOWN_MODE: Mutex<bool> = Mutex::new(false);
 
 /// 读取 Markdown 视图开关。
 pub fn markdown_mode() -> bool {
-    *MARKDOWN_MODE
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
+    *MARKDOWN_MODE.lock().unwrap_or_else(|poison| {
+        eprintln!("[today] Markdown 视图锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 写入 Markdown 视图开关。
 fn set_markdown_mode(on: bool) {
-    *MARKDOWN_MODE
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner()) = on;
+    *MARKDOWN_MODE.lock().unwrap_or_else(|poison| {
+        eprintln!("[today] Markdown 视图锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    }) = on;
 }
 
 /// 读取今日清单；数据未初始化时返回空清单。

@@ -159,7 +159,10 @@ fn cue_path(kind: CueKind, volume: u8) -> PathBuf {
         CueKind::End => "cue-end",
     };
     let files = &CUE_FILES;
-    let mut guard = files.lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut guard = files.lock().unwrap_or_else(|poison| {
+        eprintln!("[audio] 提示音缓存锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    });
     let wanted = work_dir().join(format!("{name}-{volume}.wav"));
     if guard[index].as_ref() != Some(&wanted) {
         guard[index] = Some(wanted.clone());

@@ -367,7 +367,10 @@ pub fn not_initialized() -> DomainError {
 /// # Errors
 /// 结构不符合 `TaskItem` 时返回 [`CODE_INVALID_PAYLOAD`]。
 pub fn parse_items(value: &Value) -> Result<Vec<TaskItem>, DomainError> {
-    serde_json::from_value(value.clone()).map_err(|err| invalid_payload(&err.to_string()))
+    serde_json::from_value(value.clone()).map_err(|err| {
+        eprintln!("[tasks] 解析任务列表 JSON 失败：{err}");
+        invalid_payload(&err.to_string())
+    })
 }
 
 /// 把模板域 JSON 解析成模板列表。
@@ -375,7 +378,10 @@ pub fn parse_items(value: &Value) -> Result<Vec<TaskItem>, DomainError> {
 /// # Errors
 /// 结构不符合模板结构时返回 [`CODE_INVALID_PAYLOAD`]。
 pub fn parse_templates(value: &Value) -> Result<Vec<TemplateData>, DomainError> {
-    serde_json::from_value(value.clone()).map_err(|err| invalid_payload(&err.to_string()))
+    serde_json::from_value(value.clone()).map_err(|err| {
+        eprintln!("[templates] 解析模板 JSON 失败：{err}");
+        invalid_payload(&err.to_string())
+    })
 }
 
 /// 把看板域 JSON 解析成看板结构。
@@ -383,7 +389,10 @@ pub fn parse_templates(value: &Value) -> Result<Vec<TemplateData>, DomainError> 
 /// # Errors
 /// 结构不符合看板结构时返回 [`CODE_INVALID_PAYLOAD`]。
 pub fn parse_board(value: &Value) -> Result<BoardData, DomainError> {
-    serde_json::from_value(value.clone()).map_err(|err| invalid_payload(&err.to_string()))
+    serde_json::from_value(value.clone()).map_err(|err| {
+        eprintln!("[board] 解析看板 JSON 失败：{err}");
+        invalid_payload(&err.to_string())
+    })
 }
 
 /// 由扁平任务还原嵌套任务树，层级按顺序重新归一。

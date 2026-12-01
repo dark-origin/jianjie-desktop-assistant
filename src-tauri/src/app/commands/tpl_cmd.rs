@@ -47,7 +47,10 @@ static UI: Mutex<TplUi> = Mutex::new(TplUi::new());
 
 /// 读取界面状态。
 fn ui() -> std::sync::MutexGuard<'static, TplUi> {
-    UI.lock().unwrap_or_else(|poison| poison.into_inner())
+    UI.lock().unwrap_or_else(|poison| {
+        eprintln!("[templates] TplUi 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 读取模板列表；数据未初始化时为空。
@@ -60,8 +63,13 @@ fn load_templates(app: &AppHandle) -> Result<Vec<TemplateData>, CommandError> {
 
 /// 把模板列表写回共享域并提交。
 fn save_templates(app: &AppHandle, templates: &[TemplateData]) -> Result<(), CommandError> {
-    let payload = serde_json::to_value(templates)
-        .map_err(|err| CommandError::from(task_shared::invalid_payload(&err.to_string())))?;
+    let payload = serde_json::to_value(templates).map_err(|err| {
+        eprintln!(
+            "[templates] 序列化模板列表失败 count={}：{err}",
+            templates.len()
+        );
+        CommandError::from(task_shared::invalid_payload(&err.to_string()))
+    })?;
     task_shared::update_domain(app, Domain::Templates, |value| {
         *value = payload;
         Ok(())
@@ -79,8 +87,13 @@ fn load_today(app: &AppHandle) -> Result<Vec<TaskItem>, CommandError> {
 
 /// 把今日清单写回共享域并提交。
 fn save_today(app: &AppHandle, items: &[TaskItem]) -> Result<(), CommandError> {
-    let payload = serde_json::to_value(items)
-        .map_err(|err| CommandError::from(task_shared::invalid_payload(&err.to_string())))?;
+    let payload = serde_json::to_value(items).map_err(|err| {
+        eprintln!(
+            "[templates] 序列化今日任务失败 count={}：{err}",
+            items.len()
+        );
+        CommandError::from(task_shared::invalid_payload(&err.to_string()))
+    })?;
     task_shared::update_domain(app, Domain::Today, |value| {
         *value = json!({ "items": payload });
         Ok(())

@@ -93,7 +93,10 @@ static UI: LazyLock<Mutex<UiState>> = LazyLock::new(|| Mutex::new(UiState::defau
 
 /// 取界面态锁；锁中毒时继续用内部数据。
 pub fn lock_ui() -> MutexGuard<'static, UiState> {
-    UI.lock().unwrap_or_else(|poison| poison.into_inner())
+    UI.lock().unwrap_or_else(|poison| {
+        eprintln!("[ui] UiState 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 首次使用时从共享数据播种草稿。

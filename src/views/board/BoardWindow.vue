@@ -358,7 +358,12 @@ async function copyExport(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     await run('board-export', { copy: true });
-  } catch {
+  } catch (error) {
+    console.error('[board] 写入剪贴板失败，已退回手动复制', {
+      operation: 'navigator.clipboard.writeText',
+      textLength: text.length,
+      error,
+    });
     // 剪贴板不可用时退回全选，用户按 Ctrl+C 即可复制。
     exportRef.value?.selectAll();
   }

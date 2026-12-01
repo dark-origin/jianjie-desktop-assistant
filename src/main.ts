@@ -80,6 +80,30 @@ async function bootstrap(): Promise<void> {
   }
 
   const app = createApp(App, { label });
+  app.config.errorHandler = (error, instance, info) => {
+    console.error('[vue] 未处理组件异常', {
+      window: label ?? 'dev',
+      component: instance?.$options.__name ?? instance?.$options.name ?? 'anonymous',
+      info,
+      error,
+    });
+  };
+  window.addEventListener('error', (event) => {
+    console.error('[window] 未处理运行时异常', {
+      window: label ?? 'dev',
+      message: event.message,
+      source: event.filename,
+      line: event.lineno,
+      column: event.colno,
+      error: event.error,
+    });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    console.error('[window] 未处理 Promise rejection', {
+      window: label ?? 'dev',
+      reason: event.reason,
+    });
+  });
   app.use(createPinia());
   app.use(ElementPlus, { locale: zhCn });
   app.mount('#app');

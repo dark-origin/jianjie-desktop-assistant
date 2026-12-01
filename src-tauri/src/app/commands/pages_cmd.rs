@@ -78,7 +78,10 @@ static TICKING: AtomicBool = AtomicBool::new(false);
 
 /// 取视频弹窗锁；锁中毒时继续用内部数据。
 fn modal() -> std::sync::MutexGuard<'static, VideoModalView> {
-    MODAL.lock().unwrap_or_else(|poison| poison.into_inner())
+    MODAL.lock().unwrap_or_else(|poison| {
+        eprintln!("[pages] VideoModalView 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 读取当前弹窗视图。

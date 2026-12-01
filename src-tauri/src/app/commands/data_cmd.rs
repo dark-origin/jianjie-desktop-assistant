@@ -49,6 +49,9 @@ pub fn data_commit(
         let previous_revision = guard.store.snapshot().revision;
         let (snapshot, changed) = guard.store.commit(base_revision, data)?;
         if let Err(err) = guard.store.save_domains(&changed) {
+            eprintln!(
+                "[data] 提交共享数据落盘失败，已回滚内存快照 baseRevision={base_revision} changedDomains={changed:?}：{err}"
+            );
             guard.store.restore(previous, previous_revision);
             return Err(err.into());
         }

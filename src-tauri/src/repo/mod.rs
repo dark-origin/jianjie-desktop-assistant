@@ -37,9 +37,10 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainEr
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(io_error(path, &err)),
     };
-    serde_yaml_ng::from_str(&text)
-        .map(Some)
-        .map_err(|err| DomainError::storage(format!("YAML 解析失败：{err}"), path))
+    serde_yaml_ng::from_str(&text).map(Some).map_err(|err| {
+        eprintln!("[repo] 解析 YAML 失败 path={}：{err}", path.display());
+        DomainError::storage(format!("YAML 解析失败：{err}"), path)
+    })
 }
 
 /// 以原子方式把值写成 YAML 文件，覆盖同名旧文件。
@@ -50,8 +51,10 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainEr
 ///
 /// 序列化失败或临时文件写入、改名失败时返回 [`DomainError`]。
 pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> Result<(), DomainError> {
-    let text = serde_yaml_ng::to_string(value)
-        .map_err(|err| DomainError::storage(format!("YAML 序列化失败：{err}"), path))?;
+    let text = serde_yaml_ng::to_string(value).map_err(|err| {
+        eprintln!("[repo] 序列化 YAML 失败 path={}：{err}", path.display());
+        DomainError::storage(format!("YAML 序列化失败：{err}"), path)
+    })?;
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -101,7 +104,22 @@ pub fn read_yaml_with_recovery<T: DeserializeOwned>(path: &Path) -> Result<Optio
                     );
                     Ok(Some(value))
                 }
-                _ => Err(err),
+                Err(backup_err) => {
+                    eprintln!(
+                        "[repo] 主文件与备份均无法恢复 path={} backup={}：主错误={err}；备份错误={backup_err}",
+                        path.display(),
+                        backup.display()
+                    );
+                    Err(err)
+                }
+                Ok(None) => {
+                    eprintln!(
+                        "[repo] 主文件损坏且备份不存在 path={} backup={}：{err}",
+                        path.display(),
+                        backup.display()
+                    );
+                    Err(err)
+                }
             }
         }
         Err(err) => Err(err),

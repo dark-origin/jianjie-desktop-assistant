@@ -69,7 +69,14 @@ function syncSeek(): void {
   if (Math.abs(el.currentTime - target) <= SEEK_TOLERANCE_SEC) return;
   try {
     el.currentTime = target;
-  } catch {
+  } catch (error) {
+    console.error('[player] 同步视频播放位置失败，等待 canplay 后重试', {
+      operation: 'HTMLVideoElement.currentTime',
+      target,
+      currentTime: el.currentTime,
+      readyState: el.readyState,
+      error,
+    });
     // 元数据未就绪时浏览器可能拒绝设置播放位置，`canplay` 后会再次对齐。
   }
 }
@@ -89,7 +96,14 @@ async function syncVideo(): Promise<void> {
   await nextTick();
   try {
     await el.play();
-  } catch {
+  } catch (error) {
+    console.error('[player] 自动播放视频被浏览器拒绝', {
+      operation: 'HTMLVideoElement.play',
+      videoId: item.id,
+      source: item.src,
+      muted: el.muted,
+      error,
+    });
     // 浏览器可能在无用户手势时拒绝自动播放，画面仍显示封面，用户点一下即可播放。
   }
 }

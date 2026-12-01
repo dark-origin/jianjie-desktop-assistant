@@ -122,20 +122,49 @@ fn import_file(
 ) -> Result<NoiseLibrary, CommandError> {
     let file_name = file_name_of(source)?;
     let size = fs::metadata(source)
-        .map_err(|err| io_error("读取音频文件失败", &err))?
+        .map_err(|err| {
+            eprintln!(
+                "[noise] 读取导入音频元数据失败 source={}：{err}",
+                source.display()
+            );
+            io_error("读取音频文件失败", &err)
+        })?
         .len();
     let mut guard = state::lock(state);
     let mut next = guard.noise.clone();
     let mut item = noise::import_item(&next, &file_name, String::new(), size)?;
     let target = noise_store::audio_dir(app).join(format!("{}.{}", item.id, extension_of(source)));
     if let Err(err) = fs::copy(source, &target) {
-        let _ = fs::remove_file(&target);
+        eprintln!(
+            "[noise] 复制导入音频失败 source={} target={}：{err}",
+            source.display(),
+            target.display()
+        );
+        if let Err(cleanup_err) = fs::remove_file(&target)
+            && cleanup_err.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!(
+                "[noise] 清理失败的导入音频失败 target={}：{cleanup_err}",
+                target.display()
+            );
+        }
         return Err(io_error("复制音频文件失败", &err));
     }
     item.src = target.to_string_lossy().into_owned();
     next.items.push(item);
     if let Err(err) = noise_store::save(app, &next) {
-        let _ = fs::remove_file(&target);
+        eprintln!(
+            "[noise] 保存音频库失败，回滚导入文件 target={} code={} message={}",
+            target.display(),
+            err.code,
+            err.message
+        );
+        if let Err(cleanup_err) = fs::remove_file(&target) {
+            eprintln!(
+                "[noise] 清理未入库音频失败 target={}：{cleanup_err}",
+                target.display()
+            );
+        }
         return Err(err);
     }
     guard.noise = next.clone();

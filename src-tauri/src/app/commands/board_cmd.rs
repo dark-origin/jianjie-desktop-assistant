@@ -41,7 +41,10 @@ static UI: Mutex<BoardUi> = Mutex::new(BoardUi::new());
 
 /// 读取界面状态。
 fn ui() -> std::sync::MutexGuard<'static, BoardUi> {
-    UI.lock().unwrap_or_else(|poison| poison.into_inner())
+    UI.lock().unwrap_or_else(|poison| {
+        eprintln!("[board] BoardUi 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 读取看板；数据未初始化时返回默认结构。
@@ -54,8 +57,13 @@ fn load_board(app: &AppHandle) -> Result<BoardData, CommandError> {
 
 /// 看板结构序列化成共享域 JSON。
 fn board_payload(board: &BoardData) -> Result<Value, CommandError> {
-    serde_json::to_value(board)
-        .map_err(|err| CommandError::from(task_shared::invalid_payload(&err.to_string())))
+    serde_json::to_value(board).map_err(|err| {
+        eprintln!(
+            "[board] 序列化看板数据失败 lanes={}：{err}",
+            board.lanes.len()
+        );
+        CommandError::from(task_shared::invalid_payload(&err.to_string()))
+    })
 }
 
 /// 在状态锁内读取看板、执行改动并写回，再去落盘与广播。

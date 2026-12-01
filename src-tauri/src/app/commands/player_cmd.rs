@@ -194,7 +194,10 @@ static PLAYER: LazyLock<Mutex<PlayerLocal>> = LazyLock::new(|| Mutex::new(Player
 
 /// 取播放偏好锁；锁中毒时继续用内部数据。
 fn player_local() -> std::sync::MutexGuard<'static, PlayerLocal> {
-    PLAYER.lock().unwrap_or_else(|poison| poison.into_inner())
+    PLAYER.lock().unwrap_or_else(|poison| {
+        eprintln!("[player] PlayerLocal 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 当前会话里的锁屏数据。
@@ -693,8 +696,13 @@ fn with_today<R>(
             .unwrap_or_else(|| serde_json::json!([]));
         let mut items = task_shared::parse_items(&raw)?;
         let result = apply(&mut items)?;
-        value["items"] = serde_json::to_value(&items)
-            .map_err(|err| CommandError::from(task_shared::invalid_payload(&err.to_string())))?;
+        value["items"] = serde_json::to_value(&items).map_err(|err| {
+            eprintln!(
+                "[player] 序列化锁屏今日任务失败 count={}：{err}",
+                items.len()
+            );
+            CommandError::from(task_shared::invalid_payload(&err.to_string()))
+        })?;
         Ok((result, items))
     })?;
     let view = task_shared::today_view(&items, today_cmd::markdown_mode());

@@ -36,6 +36,9 @@ async function align(): Promise<void> {
     }
     console.warn('[data] 后端存档尚未初始化，界面继续用默认视图');
   } catch (error) {
-    console.warn('[data] 启动对齐失败，界面继续用默认视图', error);
+    console.error('[data] 启动共享数据对齐失败，界面继续用默认视图', {
+      operation: 'data_pull',
+      error,
+    });
   }
 }

@@ -54,6 +54,10 @@ function createContext(): AudioContext | null {
   const compat = window as unknown as { webkitAudioContext?: typeof AudioContext };
   const Ctor = window.AudioContext ?? compat.webkitAudioContext;
   if (!Ctor) {
+    console.error('[audio] 浏览器不支持 AudioContext，无法试听白噪音', {
+      audioContext: typeof window.AudioContext,
+      webkitAudioContext: typeof compat.webkitAudioContext,
+    });
     return null;
   }
   return new Ctor();
@@ -73,7 +77,10 @@ function ensureNoiseContext(): AudioContext | null {
   }
   if (noiseContext.state === 'suspended') {
     void noiseContext.resume().catch((error: unknown) => {
-      console.warn('噪声上下文恢复失败', error);
+      console.error('[audio] 恢复白噪音 AudioContext 失败', {
+        state: noiseContext?.state,
+        error,
+      });
     });
   }
   return noiseContext;
@@ -186,7 +193,10 @@ function stopSource(): void {
     try {
       noiseSource.stop();
     } catch (error) {
-      console.warn('噪声停止失败', error);
+      console.error('[audio] 停止白噪音节点失败', {
+        operation: 'AudioBufferSourceNode.stop',
+        error,
+      });
     }
     noiseSource.disconnect();
     noiseSource = null;
@@ -269,7 +279,11 @@ export function playNoiseItem(item: NoiseItem, volume: number): void {
       if (token !== noiseToken) {
         return;
       }
-      console.warn(`噪声加载失败：${item.src}`, error);
+      console.error('[audio] 加载或解码白噪音失败', {
+        itemId: item.id,
+        source: item.src,
+        error,
+      });
       stopNoisePlayer();
     });
 }
