@@ -26,15 +26,19 @@ interface CommandFailure {
 function toFailure(name: string, err: unknown): CommandFailure {
   if (typeof err === 'object' && err !== null && 'code' in err && 'message' in err) {
     const detail = err as { code: unknown; message: unknown; stale?: unknown };
-    return {
+    const failure: CommandFailure = {
       ok: false,
       code: String(detail.code),
       message: String(detail.message),
       stale: detail.stale,
     };
+    console.error('[ipc] Rust 命令失败', { command: name, code: failure.code, message: failure.message });
+    return failure;
   }
   const message = err instanceof Error ? err.message : String(err);
-  return { ok: false, code: 'transport', message: message || `命令失败：${name}` };
+  const failure: CommandFailure = { ok: false, code: 'transport', message: message || `命令失败：${name}` };
+  console.error('[ipc] Tauri 传输失败', { command: name, error: err, message: failure.message });
+  return failure;
 }
 
 /**
@@ -73,7 +77,11 @@ export async function callCommand<T>(
 
   let timer: number | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`命令超时：${name}`)), timeoutMs);
+    timer = setTimeout(() => {
+      const error = new Error(`命令超时：${name}`);
+      console.error('[ipc] 命令超时', { command: name, timeoutMs, error });
+      reject(error);
+    }, timeoutMs);
   });
 
   try {

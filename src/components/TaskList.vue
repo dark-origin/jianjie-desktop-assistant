@@ -33,6 +33,8 @@ const props = withDefaults(
   listId?: string;
   /** 是否隐藏编辑铅笔（模板等不提供逐条编辑的清单使用）。 */
   hideEdit?: boolean;
+  /** 是否显示「新增子任务」按钮；仅看板传入。 */
+  allowChild?: boolean;
   /** 是否渲染 Markdown 编辑区；为真时卡片清单与空态都不渲染。 */
   markdown?: boolean;
   /** Markdown 编辑区的文本（受控值，来自 Rust 视图或窗口的编辑缓冲）。 */
@@ -60,6 +62,8 @@ const emit = defineEmits<{
   delete: [id: string];
   /** 请求调整层级，参数为 ±1（1 降级、-1 升级）与任务 id。 */
   level: [delta: number, id: string];
+  /** 请求在当前任务下新增子任务。 */
+  child: [id: string];
   /** Markdown 文本变化，参数为当前全文。 */
   'md-input': [text: string];
 }>();
@@ -180,6 +184,38 @@ onBeforeUnmount(() => {
 
 /** 是否渲染为锁屏任务面板的紧凑行。 */
 const isRail = computed(() => props.variant === 'rail');
+/** 当前在卡片视图收起子树的父任务 id。 */
+const collapsedTaskIds = ref(new Set<string>());
+
+/** 有直接子任务时才显示收起与展开按钮。 */
+function hasChildren(task: TaskView): boolean {
+  return (task.children?.total ?? 0) > 0;
+}
+
+/** 某任务是否已收起子树。 */
+function isCollapsed(task: TaskView): boolean {
+  return collapsedTaskIds.value.has(task.id);
+}
+
+/** 切换一棵子树的收起状态；只控制当前组件的视觉展示。 */
+function toggleChildren(task: TaskView): void {
+  const next = new Set(collapsedTaskIds.value);
+  if (next.has(task.id)) next.delete(task.id);
+  else next.add(task.id);
+  collapsedTaskIds.value = next;
+}
+
+/** 上级任务收起时，隐藏其所有后代，但保留父任务本身。 */
+const hiddenTaskIds = computed<Set<string>>(() => {
+  const hidden = new Set<string>();
+  const ancestors: { level: number; collapsed: boolean }[] = [];
+  for (const task of props.tasks) {
+    while (ancestors.length && ancestors[ancestors.length - 1].level >= task.level) ancestors.pop();
+    if (ancestors.some((ancestor) => ancestor.collapsed)) hidden.add(task.id);
+    ancestors.push({ level: task.level, collapsed: isCollapsed(task) });
+  }
+  return hidden;
+});
 
 /** 子任务完成百分比，没有子任务时为 0；rail 形态不展示进度。 */
 function percentOf(task: TaskView): number {
@@ -300,6 +336,8 @@ function onMdInput(event: Event): void {
         class="task"
         :class="{ 'is-done': task.done, 'is-drag-source': isDragSource(task) }"
         :data-task="task.id"
+        :data-collapsed="isCollapsed(task) ? 'true' : undefined"
+        v-show="!hiddenTaskIds.has(task.id)"
         :data-level="task.level"
         :data-drop-side="dropSideOf(task) || undefined"
         :data-drop-child="dropChildOf(task) ? 'true' : undefined"
@@ -328,6 +366,29 @@ function onMdInput(event: Event): void {
             </span>
           </div>
         </div>
+        <button
+          v-if="hasChildren(task)"
+          type="button"
+          class="icon-btn task-child-toggle"
+          :aria-expanded="isCollapsed(task) ? 'false' : 'true'"
+          :aria-label="`${isCollapsed(task) ? '展开' : '折叠'}子任务：${task.title}`"
+          :title="isCollapsed(task) ? '展开子任务' : '折叠子任务'"
+          @click="toggleChildren(task)"
+        >
+          <AppIcon :name="isCollapsed(task) ? 'chevron' : 'down'" :size="13" />
+        </button>
+        <button
+          v-if="allowChild && task.level < 3"
+          type="button"
+          class="icon-btn task-add-child"
+          :data-act="'todo-child'"
+          :data-task="task.id"
+          :aria-label="`在${task.title}下新增子任务`"
+          title="新增子任务"
+          @click="emit('child', task.id)"
+        >
+          <AppIcon name="plus" :size="13" />
+        </button>
         <button
           v-if="!hideEdit"
           class="icon-btn task-more"
@@ -393,24 +454,38 @@ function onMdInput(event: Event): void {
   outline-offset: 1px;
 }
 
-/* 二三级缩进与层级连线 */
+/* 二三级缩进、层级标签与连线：让父子关系在密集任务中仍可一眼分辨。 */
 .task[data-level="2"] {
-  margin-left: 18px;
+  margin-left: 24px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
 .task[data-level="3"] {
-  margin-left: 36px;
+  margin-left: 48px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 65%, var(--border));
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent-soft));
 }
 
 .task[data-level="2"]::before,
 .task[data-level="3"]::before {
   content: "";
   position: absolute;
-  left: -11px;
-  top: -5px;
-  bottom: -5px;
+  left: -14px;
+  top: -7px;
+  bottom: -7px;
   width: 1px;
-  background: var(--border);
+  background: var(--border-strong);
+}
+
+.task[data-level="2"]::after,
+.task[data-level="3"]::after {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 20px;
+  width: 11px;
+  height: 1px;
+  background: var(--border-strong);
 }
 
 /* ---------- 勾选框 ---------- */
@@ -507,10 +582,23 @@ function onMdInput(event: Event): void {
 
 /* ---------- 操作按钮 ---------- */
 
+.task-child-toggle,
+.task-add-child,
 .task-more {
-  opacity: 0;
   width: 22px;
   height: 22px;
+}
+
+.task-child-toggle {
+  color: var(--muted);
+}
+
+.task-add-child {
+  color: var(--accent-text);
+}
+
+.task-more {
+  opacity: 0;
 }
 
 .task:hover .task-more,

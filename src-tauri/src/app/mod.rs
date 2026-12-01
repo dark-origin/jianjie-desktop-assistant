@@ -164,6 +164,7 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::board_cmd::todo_edit,
             commands::board_cmd::todo_delete,
             commands::board_cmd::todo_level,
+            commands::board_cmd::todo_child,
             commands::board_cmd::todo_move,
             commands::board_cmd::todo_reorder,
             commands::board_cmd::task_save,

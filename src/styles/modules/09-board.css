@@ -10,6 +10,32 @@
   color: var(--fg);
 }
 
+/* 仅影响当前看板窗口的展示缩放；缩放数值始终可见，便于恢复默认比例。 */
+.board-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.board-zoom .icon-btn {
+  width: 22px;
+  height: 22px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.board-zoom-label {
+  min-width: 38px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 隐藏已完成：只作用于卡片视图，Markdown 文本仍保留全部条目。 */
 .lanes[data-hide-done="true"] .task.is-done {
   display: none;

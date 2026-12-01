@@ -44,6 +44,7 @@ const unsubs: Unsubscribe[] = [];
 /** 把一个失败原因记入 `startErrors`。 */
 function recordError(scope: string, error: unknown): void {
   const reason = error instanceof Error ? error.message : String(error);
+  console.error('[stores] 启动步骤失败', { scope, error, reason });
   startErrors.value.push(`${scope}：${reason}`);
 }
 

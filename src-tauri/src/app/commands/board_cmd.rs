@@ -83,24 +83,27 @@ enum LaneDelete {
 }
 
 /// 把视图与附加字段合成命令返回值。
-fn with_extras(view: &BoardView, extras: Value) -> Value {
-    let mut base = serde_json::to_value(view).unwrap_or_else(|_| json!({}));
+fn with_extras(view: &BoardView, extras: Value) -> Result<Value, CommandError> {
+    let mut base = serde_json::to_value(view).map_err(|err| {
+        eprintln!("[board] 序列化看板视图失败：{err}");
+        CommandError::from(task_shared::invalid_payload(&err.to_string()))
+    })?;
     if let (Some(map), Value::Object(extra)) = (base.as_object_mut(), extras) {
         map.extend(extra);
     }
-    base
+    Ok(base)
 }
 
 /// 只读快照：不发事件，避免无谓重渲染。
 fn snapshot(app: &AppHandle, extras: Value) -> Result<Value, CommandError> {
     let board = load_board(app)?;
-    Ok(with_extras(&task_shared::board_view(&board), extras))
+    with_extras(&task_shared::board_view(&board), extras)
 }
 
 /// 拼装视图、广播任务树事件并返回。
 fn publish(app: &AppHandle, extras: Value) -> Result<Value, CommandError> {
     let board = load_board(app)?;
-    let payload = with_extras(&task_shared::board_view(&board), extras);
+    let payload = with_extras(&task_shared::board_view(&board), extras)?;
     engine::broadcast(app, events::TASK_TREE_CHANGED, &payload);
     Ok(payload)
 }
@@ -654,6 +657,34 @@ pub fn todo_level(
         return snapshot(&app, json!({}));
     };
     task_shared::toast(&app, None, "层级已调整", format!("第 {level} 级"));
+    publish(&app, json!({}))
+}
+
+/// 在指定任务下添加一条子任务；三级任务由领域规则拒绝。
+#[tauri::command]
+pub fn todo_child(
+    app: AppHandle,
+    lane_id: Option<String>,
+    task_id: String,
+) -> Result<Value, CommandError> {
+    let added = edit_board(&app, |board| {
+        let Some(index) = lane_of_task(board, lane_id.as_ref(), &task_id) else {
+            return Ok(None);
+        };
+        let lane = &mut board.lanes[index];
+        add_lane_task_child(lane, &task_id)?;
+        Ok(Some(lane.name.clone()))
+    })?;
+    let Some(lane_name) = added else {
+        eprintln!("[board] 新增子任务失败：未找到任务 taskId={task_id} laneId={lane_id:?}");
+        return snapshot(&app, json!({}));
+    };
+    task_shared::toast(
+        &app,
+        None,
+        "子任务已添加",
+        format!("{lane_name} · 新子任务"),
+    );
     publish(&app, json!({}))
 }
 

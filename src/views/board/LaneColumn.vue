@@ -92,6 +92,11 @@ function levelTask(taskId: string, delta: number): void {
   run('todo-level', { laneId: props.lane.id, taskId, delta });
 }
 
+/** 在当前任务下新增子任务。 */
+function addChildTask(taskId: string): void {
+  run('todo-child', { laneId: props.lane.id, taskId });
+}
+
 /** 删除任务：先确认再删。 */
 async function deleteTask(taskId: string): Promise<void> {
   const task = props.lane.tasks.find((item) => item.id === taskId);
@@ -290,6 +295,7 @@ onBeforeUnmount(stopResize);
         :md-label="`${lane.name}的 Markdown 清单`"
         :list-id="lane.id"
         :drag-controller="boardTask"
+        allow-child
         empty-text="这个分组还没有任务。切换到 Markdown 视图可以直接写清单。"
         empty-class="lane-empty"
         @md-input="onMdInput"
@@ -297,6 +303,7 @@ onBeforeUnmount(stopResize);
         @edit="(id) => emit('edit', id)"
         @delete="deleteTask"
         @level="(delta, id) => levelTask(id, delta)"
+        @child="addChildTask"
       />
     </div>
     <span class="lane-resize" :data-lane-resize="lane.id" role="separator" :aria-label="`拖动调整${lane.name}的宽度`" @pointerdown="startResize" />

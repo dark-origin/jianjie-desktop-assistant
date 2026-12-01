@@ -17,13 +17,14 @@ pub const SHELL_CHANGED: &str = "shell://changed";
 /// 可打开的三个主窗口。
 const WINDOWS: [&str; 3] = ["settings", "board", "today"];
 
-/// 设置中心七个页签，用于校验 `settings-tab` 入参。
-const TABS: [&str; 7] = [
+/// 设置中心八个页签，用于校验 `settings-tab` 入参。
+const TABS: [&str; 8] = [
     "general",
     "reminders",
     "lock",
     "video",
     "image",
+    "noise",
     "today",
     "data",
 ];
@@ -66,7 +67,10 @@ static SHELL: LazyLock<Mutex<ShellState>> = LazyLock::new(|| Mutex::new(ShellSta
 
 /// 取外壳状态锁；锁中毒时继续用内部数据。
 fn shell_state() -> std::sync::MutexGuard<'static, ShellState> {
-    SHELL.lock().unwrap_or_else(|poison| poison.into_inner())
+    SHELL.lock().unwrap_or_else(|poison| {
+        eprintln!("[shell] ShellState 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
 }
 
 /// 现取外壳视图。
@@ -176,11 +180,12 @@ mod tests {
         assert!(view_of(&state).win.is_none());
     }
 
-    /// 七个页签都被接受，未知页签不在表里。
+    /// 八个页签都被接受，未知页签不在表里。
     #[test]
     fn tab_list_matches_frontend() {
-        assert_eq!(TABS.len(), 7);
+        assert_eq!(TABS.len(), 8);
         assert!(TABS.contains(&"data"));
+        assert!(TABS.contains(&"noise"));
         assert!(!TABS.contains(&"unknown"));
     }
 }

@@ -7,7 +7,7 @@
  * DOM 结构与原型一致：`#lanes`、`article.lane[data-lane]`、`[data-act="board-add-lane"]` 等
  * 钩子供截图回归与界面用例使用。
  */
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import AppIcon from '../../components/AppIcon.vue';
 import WinFrame from '../../components/WinFrame.vue';
@@ -55,6 +55,11 @@ const exportOpen = ref(false);
 const exportText = ref('');
 /** 拖动中的分组 id。 */
 const dragging = ref('');
+/** 看板内容缩放百分比，仅属于当前窗口的展示偏好。 */
+const zoom = ref(100);
+const MIN_ZOOM = 75;
+const MAX_ZOOM = 150;
+const ZOOM_STEP = 10;
 
 /**
  * 当前落点提示。
@@ -204,7 +209,23 @@ async function run<T = BoardState>(name: string, args?: Record<string, unknown>)
   return board.dispatch<T>(name, args);
 }
 
-onBeforeUnmount(cancelDrag);
+/** 调整看板展示比例，限制在便于阅读且不破坏布局的范围。 */
+function changeZoom(delta: number): void {
+  zoom.value = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom.value + delta));
+}
+
+/** Ctrl + 滚轮缩放本窗口的看板，阻止浏览器/WebView 默认页面缩放。 */
+function onZoomWheel(event: WheelEvent): void {
+  if (!event.ctrlKey) return;
+  event.preventDefault();
+  changeZoom(event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
+}
+
+onMounted(() => window.addEventListener('wheel', onZoomWheel, { passive: false }));
+onBeforeUnmount(() => {
+  cancelDrag();
+  window.removeEventListener('wheel', onZoomWheel);
+});
 
 /** 分组在网格里的位置与主题色。 */
 function laneStyle(lane: LaneState): Record<string, string> {
@@ -363,12 +384,37 @@ async function copyExport(text: string): Promise<void> {
       </button>
     </template>
 
-    <div class="board">
+    <div class="board" :style="{ zoom: `${zoom}%` }">
       <div class="board-toolbar">
         <h2 class="board-title">计划任务</h2>
         <span class="progress-badge" id="board-progress"><i />完成 {{ view?.done ?? 0 }} / {{ view?.total ?? 0 }}</span>
         <div class="grow" />
         <span class="hint">看板宽度 <b id="lane-w-label">{{ view?.laneWidth ?? 360 }}</b> px · 拖动分组右边缘调整</span>
+        <div class="board-zoom" aria-label="看板缩放">
+          <button
+            type="button"
+            class="icon-btn"
+            data-act="board-zoom-out"
+            aria-label="缩小看板"
+            title="缩小看板"
+            :disabled="zoom <= MIN_ZOOM"
+            @click="changeZoom(-ZOOM_STEP)"
+          >
+            −
+          </button>
+          <span class="board-zoom-label">{{ zoom }}%</span>
+          <button
+            type="button"
+            class="icon-btn"
+            data-act="board-zoom-in"
+            aria-label="放大看板"
+            title="放大看板"
+            :disabled="zoom >= MAX_ZOOM"
+            @click="changeZoom(ZOOM_STEP)"
+          >
+            +
+          </button>
+        </div>
         <button
           type="button"
           class="btn btn-ghost btn-sm"
