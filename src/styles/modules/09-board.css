@@ -10,32 +10,6 @@
   color: var(--fg);
 }
 
-/* ============ 任务卡片间距 ============ */
-/* 任务列表容器原本没有行间距，相邻卡片贴在一起视觉上重叠；
-   这里只作用于看板分组列，不影响今日清单与模板的同名容器。 */
-.lane-body .task-tree {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* ============ 任务卡片跨分组拖动 ============ */
-/* 可拖卡片用抓手光标；拖动期间源卡片变淡。落点提示的通用样式在 styles/host.css，
-   今日清单与模板的组内拖拽共用同一套视觉。 */
-.task[draggable="true"] {
-  cursor: grab;
-}
-
-.task[draggable="true"]:active {
-  cursor: grabbing;
-}
-
-.task.is-drag-source {
-  opacity: .55;
-  border-style: dashed;
-  background: var(--accent-soft);
-}
-
 /* 隐藏已完成：只作用于卡片视图，Markdown 文本仍保留全部条目。 */
 .lanes[data-hide-done="true"] .task.is-done {
   display: none;

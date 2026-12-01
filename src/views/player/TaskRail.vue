@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue';
 
 import AppIcon from '../../components/AppIcon.vue';
-import TaskRow from '../../components/TaskRow.vue';
+import TaskList from '../../components/TaskList.vue';
 import { useConfirm } from '../../composables/useConfirm';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useTodayStore } from '../../stores/useTodayStore';
@@ -84,17 +84,14 @@ async function removeTask(id: string): Promise<void> {
       </button>
     </div>
     <div class="pl-tasks-body">
-      <ul class="pl-tasks-list" id="p-tasks-list">
-        <TaskRow
-          v-for="item in list?.items ?? []"
-          :key="item.id"
-          :task="item"
-          variant="rail"
-          @toggle="toggleTask"
-          @delete="removeTask"
-        />
-        <li v-if="!(list?.items ?? []).length" class="pl-task-empty">还没有任务。加一件今天最想完成的事。</li>
-      </ul>
+      <TaskList
+        :tasks="list?.items ?? []"
+        variant="rail"
+        empty-text="还没有任务。加一件今天最想完成的事。"
+        empty-class="pl-task-empty"
+        @toggle="toggleTask"
+        @delete="removeTask"
+      />
       <div class="pl-task-add">
         <input
           ref="inputEl"

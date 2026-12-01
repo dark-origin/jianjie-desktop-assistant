@@ -11,7 +11,7 @@ import { MAX_QUICK_TASK_LEN } from '../../api/contract';
 import type { TaskView, Template } from '../../api/types';
 import AppIcon from '../../components/AppIcon.vue';
 import TaskDetailDialog from '../../components/TaskDetailDialog.vue';
-import TaskTree from '../../components/TaskTree.vue';
+import TaskList from '../../components/TaskList.vue';
 import { confirm } from '../../composables/useConfirm';
 import { useTaskDrag } from '../../composables/useTaskDrag';
 import { useTemplatesStore } from '../../stores/useTemplatesStore';
@@ -95,8 +95,8 @@ function toggleMarkdown(): void {
 }
 
 /** Markdown 文本变化：整体回写条目，保留当前编辑缓冲。 */
-function onMarkdownInput(event: Event): void {
-  const text = (event.target as HTMLTextAreaElement).value;
+function onMarkdownInput(input: Event | string): void {
+  const text = typeof input === 'string' ? input : (input.target as HTMLTextAreaElement).value;
   mdDraft.value = text;
   void run('tpl-md', { text });
 }
@@ -221,17 +221,16 @@ function deleteFromDialog(): void {
       </button>
     </div>
 
-    <div v-if="markdownMode" class="md-wrap tpl-md">
-      <p class="md-hint">- 内容 或 - [ ] 内容 都算未完成，- [x] 表示已完成；缩进两格为下一级</p>
-      <textarea
-        class="md-editor"
-        :data-tpl-md="template.id"
-        :aria-label="`${template.name}的 Markdown 清单`"
-        spellcheck="false"
-        :value="mdDraft"
-        @input="onMarkdownInput"
-      ></textarea>
-    </div>
+    <TaskList
+      v-if="markdownMode"
+      :tasks="[]"
+      markdown
+      :md-text="mdDraft"
+      :md-attrs="{ 'data-tpl-md': template.id }"
+      :md-label="`${template.name}的 Markdown 清单`"
+      md-wrap-class="tpl-md"
+      @md-input="onMarkdownInput"
+    />
     <div
       v-else
       class="lane-body tpl-todo"
@@ -239,12 +238,12 @@ function deleteFromDialog(): void {
       data-task-list="tpl"
       @click="onListClick"
     >
-      <TaskTree
+      <TaskList
         :tasks="items"
         hide-edit
         empty-text="模板里还没有任务，先在下面加一条。"
         empty-class="hint"
-        :drag-controller="markdownMode ? undefined : taskDrag"
+        :drag-controller="taskDrag"
         @toggle="toggleItem"
         @edit="openEdit"
         @delete="deleteRow"

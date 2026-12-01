@@ -60,7 +60,7 @@ const CHILD_ZONE_RATIO = 0.62;
  *   计算走 `lanes`），保留参数以兼容既有单清单调用方。
  * @param commit 落点提交回调；释放时带上完整落点，null 表示无效落点。
  * @param lanes 多清单模式：清单列表的 getter（每次 dragover 实时调用）。
- * @returns 供视图与 TaskTree 绑定的状态与方法集。
+ * @returns 供视图与 TaskList 绑定的状态与方法集。
  */
 export function useTaskDrag(
   getTasks: () => TaskView[],
@@ -291,7 +291,7 @@ export function useTaskDrag(
     void commit(id, payload);
   }
 
-  /** 某行当前的落点横线方向；供 TaskTree 的 dropSideOf 使用。 */
+  /** 某行当前的落点横线方向；供 TaskList 的 dropSideOf 使用。 */
   function dropSideOf(taskId: string, laneId = ''): 'before' | 'after' | '' {
     const current = hint.value;
     if (!current || current.anchorId !== taskId || current.child) return '';
@@ -299,7 +299,7 @@ export function useTaskDrag(
     return current.side;
   }
 
-  /** 某行是否是「成为子任务」的落点；供 TaskTree 的 dropChildOf 使用。 */
+  /** 某行是否是「成为子任务」的落点；供 TaskList 的 dropChildOf 使用。 */
   function dropChildOf(taskId: string, laneId = ''): boolean {
     const current = hint.value;
     if (!current || current.anchorId !== taskId) return false;

@@ -65,31 +65,3 @@ body[data-host='tauri'][data-win='lock'] #player {
   height: 100vh;
 }
 
-/* ============ 任务行拖拽落点（看板/今日/模板共用） ============ */
-/* 落点横线：贴目标任务的上沿或下沿，宽度跟随卡片（含二三级缩进）。 */
-.task[data-drop-side="before"]::after,
-.task[data-drop-side="after"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent-deep);
-  pointer-events: none;
-  z-index: 5;
-}
-
-.task[data-drop-side="before"]::after {
-  top: -5px;
-}
-
-.task[data-drop-side="after"]::after {
-  bottom: -5px;
-}
-
-/* 落在任务行右侧：成为该行的子任务，用整行描边代替上/下横线。 */
-.task[data-drop-child="true"] {
-  outline: 2px solid var(--accent-deep);
-  outline-offset: 1px;
-}

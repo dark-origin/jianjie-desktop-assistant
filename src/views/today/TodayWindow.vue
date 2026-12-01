@@ -12,7 +12,7 @@ import { computed, ref, watch } from 'vue';
 import { MAX_QUICK_TASK_LEN } from '../../api/contract';
 import type { TodayView } from '../../api/types';
 import TaskDetailDialog from '../../components/TaskDetailDialog.vue';
-import TaskTree from '../../components/TaskTree.vue';
+import TaskList from '../../components/TaskList.vue';
 import WinFrame from '../../components/WinFrame.vue';
 import { confirm } from '../../composables/useConfirm';
 import { useTaskDrag } from '../../composables/useTaskDrag';
@@ -217,7 +217,7 @@ async function onAppended(): Promise<void> {
         aria-label="今日任务清单"
         @click="onListClick"
       >
-        <TaskTree
+        <TaskList
           :tasks="items"
           :markdown="markdownMode"
           :md-text="mdDraft"

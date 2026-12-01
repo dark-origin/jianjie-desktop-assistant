@@ -3,14 +3,14 @@
  * 看板单个分组：分组头、快速输入、任务卡或 Markdown 编辑区、右边缘调宽手柄。
  *
  * 结构与原型 `laneHtml()` 逐字对齐（`.lane`、`.lane-head`、`.lane-body`、
- * `.lane-composer`、`.lane-resize`），任务清单与 Markdown 编辑区复用 `TaskTree` 容器。所有操作都发看板命令，
+ * `.lane-composer`、`.lane-resize`），任务清单与 Markdown 编辑区复用 `TaskList` 容器。所有操作都发看板命令，
  * 折叠、切换视图、调宽、勾选与层级调整的规则都留在 Mock 里。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { LANE_DRAG_TYPE, MAX_QUICK_TASK_LEN, TASK_DRAG_TYPE } from '../../api/contract';
 import AppIcon from '../../components/AppIcon.vue';
-import TaskTree from '../../components/TaskTree.vue';
+import TaskList from '../../components/TaskList.vue';
 import { confirm } from '../../composables/useConfirm';
 import { useBoardStore } from '../../stores/useBoardStore';
 import type { LaneState } from './dialogTypes';
@@ -282,7 +282,7 @@ onBeforeUnmount(stopResize);
           v-model="quickTitle"
         />
       </form>
-      <TaskTree
+      <TaskList
         :tasks="lane.tasks"
         :markdown="lane.mode === 'md'"
         :md-text="mdText"

@@ -1,0 +1,548 @@
+<script setup lang="ts">
+/**
+ * 任务清单组件（自包含，唯一入口）。
+ *
+ * 把任务清单的全部能力收在一个文件里：任务行渲染（含锁屏紧凑形态）、
+ * 勾选/编辑/删除/层级调整与行内按键、Markdown 编辑区、空态提示，
+ * 以及内置的拖拽（组内排序 + 拖到行右侧调整层级；控制器为多清单版时，
+ * 配合 `listId` 还支持跨清单拖动，能力由传入的控制器决定）。
+ * 本组件不发任何命令，所有操作原样转出，模式状态由 Rust 视图持有（受控只读）。
+ */
+import { computed } from 'vue';
+
+import type { TaskView } from '../api/types';
+import type { useTaskDrag } from '../composables/useTaskDrag';
+import AppIcon from './AppIcon.vue';
+
+/** 拖拽控制器：[`useTaskDrag`](../composables/useTaskDrag.ts) 的返回值。 */
+type TaskDragController = ReturnType<typeof useTaskDrag>;
+
+const props = withDefaults(
+  defineProps<{
+  /** 要渲染的任务数组，顺序即显示顺序。 */
+  tasks: TaskView[];
+  /** 渲染形态：`board` 为标准列表行（看板/今日/模板），`rail` 为锁屏紧凑行。 */
+  variant?: 'board' | 'rail';
+  /**
+   * 拖拽控制器：传入后自动接管拖拽——组内排序、拖到行右侧成为子任务；
+   * 控制器为多清单版且传了 `listId` 时，还支持跨清单拖动。
+   * 不传则整份清单不可拖（锁屏、Markdown 视图等）。
+   */
+  dragController?: TaskDragController;
+  /** 多清单模式下本清单的 id；配合多清单控制器启用跨清单拖动。 */
+  listId?: string;
+  /** 是否隐藏编辑铅笔（模板等不提供逐条编辑的清单使用）。 */
+  hideEdit?: boolean;
+  /** 是否渲染 Markdown 编辑区；为真时卡片清单与空态都不渲染。 */
+  markdown?: boolean;
+  /** Markdown 编辑区的文本（受控值，来自 Rust 视图或窗口的编辑缓冲）。 */
+  mdText?: string;
+  /** Markdown 编辑区的无障碍描述。 */
+  mdLabel?: string;
+  /** Markdown 编辑区上的数据钩子，如 `{ 'data-today-md': '1' }`。 */
+  mdAttrs?: Record<string, string>;
+  /** Markdown 外层的额外 class（`today-md`、`tpl-md` 等）。 */
+  mdWrapClass?: string;
+  /** 清单为空时的提示文案；不传则不显示空态。 */
+  emptyText?: string;
+  /** 空态元素的 class，用于各场景的既有样式钩子。 */
+  emptyClass?: string;
+}>(),
+  {},
+);
+
+const emit = defineEmits<{
+  /** 请求切换完成状态，参数为任务 id。 */
+  toggle: [id: string];
+  /** 请求编辑标题，参数为任务 id。 */
+  edit: [id: string];
+  /** 请求删除任务，参数为任务 id。 */
+  delete: [id: string];
+  /** 请求调整层级，参数为 ±1（1 降级、-1 升级）与任务 id。 */
+  level: [delta: number, id: string];
+  /** Markdown 文本变化，参数为当前全文。 */
+  'md-input': [text: string];
+}>();
+
+/* ------------------------------------------------------------------ */
+/* 拖拽接线：全由控制器完成，本组件只转发调用                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 生效中的控制器；为空表示本清单不可拖。
+ * 用 computed 而非一次性取值：今日窗口按 markdownMode 条件传入控制器，
+ * 切换视图时 prop 会从 undefined 变为控制器对象，必须响应式跟踪。
+ */
+const drag = computed(() => props.dragController);
+/** 本清单的 id（多清单模式）；透传给控制器调用。 */
+const listId = computed(() => props.listId ?? '');
+/** 标准行是否允许拖动：有控制器且不是锁屏紧凑形态。 */
+const canDrag = computed(() => props.variant !== 'rail' && Boolean(drag.value));
+
+/** 指针在清单区移动：行上算前后/子任务落点，空白区算末尾追加。 */
+function onAreaDragOver(event: DragEvent): void {
+  if (!drag.value) return;
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
+  const taskId = row?.dataset.task;
+  const laneId = listId.value;
+  if (taskId) {
+    drag.value.hoverRow(taskId, event, laneId);
+  } else {
+    drag.value.hoverBlank(event, laneId);
+  }
+}
+
+/** 在清单区释放：交给控制器的提交回调。 */
+function onAreaDrop(event: DragEvent): void {
+  if (!drag.value) return;
+  event.preventDefault();
+  drag.value.drop();
+}
+
+/* ------------------------------------------------------------------ */
+/* 行渲染辅助（board 与 rail 两种形态共用一套逻辑）                      */
+/* ------------------------------------------------------------------ */
+
+/** 是否渲染为锁屏任务面板的紧凑行。 */
+const isRail = computed(() => props.variant === 'rail');
+
+/** 子任务完成百分比，没有子任务时为 0；rail 形态不展示进度。 */
+function percentOf(task: TaskView): number {
+  if (!task.children || task.children.total === 0) return 0;
+  return Math.round((task.children.done / task.children.total) * 100);
+}
+
+/** 行的无障碍描述，与原型保持一致；rail 形态的行不可聚焦。 */
+function rowLabel(task: TaskView): string {
+  return `${task.title}，第 ${task.level} 级`;
+}
+
+/** 勾选按钮的两态描述，两种形态共用同一文案。 */
+function toggleLabel(task: TaskView): string {
+  return `${task.done ? '取消完成' : '标记完成'}：${task.title}`;
+}
+
+/** 某行是否是拖动源（拖动中变淡）。 */
+function isDragSource(task: TaskView): boolean {
+  return (drag.value?.draggingId ?? '') === task.id;
+}
+
+/** 某行当前的落点横线方向；返回空串表示该行没有落点横线。 */
+function dropSideOf(task: TaskView): 'before' | 'after' | '' {
+  return drag.value ? drag.value.dropSideOf(task.id, listId.value) : '';
+}
+
+/** 某行是否是「成为子任务」的落点；为真时整行描边。 */
+function dropChildOf(task: TaskView): boolean {
+  return drag.value ? drag.value.dropChildOf(task.id, listId.value) : false;
+}
+
+/** 行内按键：只在行本身聚焦时响应，避免抢走按钮的空格/回车。 */
+function onRowKeydown(task: TaskView, event: KeyboardEvent): void {
+  if (event.target !== event.currentTarget) return;
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    emit('level', event.shiftKey ? -1 : 1, task.id);
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    emit('edit', task.id);
+    return;
+  }
+  if (event.key === ' ' || event.key === 'Spacebar') {
+    event.preventDefault();
+    emit('toggle', task.id);
+  }
+}
+
+/** 行拖动开始：交给控制器写拖拽数据。 */
+function onRowDragStart(task: TaskView, event: DragEvent): void {
+  if (!canDrag.value) return;
+  drag.value?.start(task.id, event, listId.value);
+}
+
+/** 行拖动结束（含取消）：清控制器状态。 */
+function onRowDragEnd(): void {
+  if (!canDrag.value) return;
+  drag.value?.end();
+}
+
+/** 转出 Markdown 输入，文本由父层决定何时回写命令。 */
+function onMdInput(event: Event): void {
+  emit('md-input', (event.target as HTMLTextAreaElement).value);
+}
+</script>
+
+<template>
+  <template v-if="markdown">
+    <div class="md-wrap" :class="mdWrapClass">
+      <p class="md-hint">- 内容 或 - [ ] 内容 都算未完成，- [x] 表示已完成；缩进两格为下一级</p>
+      <textarea
+        v-bind="mdAttrs"
+        class="md-editor"
+        :aria-label="mdLabel"
+        spellcheck="false"
+        :value="mdText"
+        @input="onMdInput"
+      />
+    </div>
+  </template>
+  <template v-else-if="isRail">
+    <!-- 锁屏紧凑清单：li 行、无拖拽、无层级按键 -->
+    <ul class="pl-tasks-list">
+      <li
+        v-for="task in tasks"
+        :key="task.id"
+        class="pl-task"
+        :data-id="task.id"
+      >
+        <button
+          class="check"
+          data-act="p-task-toggle"
+          :data-id="task.id"
+          :aria-pressed="task.done ? 'true' : 'false'"
+          :aria-label="toggleLabel(task)"
+          @click="emit('toggle', task.id)"
+        >
+          <AppIcon name="check" :size="10" />
+        </button>
+        <span :class="{ 'is-done': task.done }">{{ task.title }}</span>
+        <button
+          class="pl-del"
+          data-act="p-task-del"
+          :data-id="task.id"
+          :aria-label="`移除${task.title}`"
+          @click="emit('delete', task.id)"
+        >
+          <AppIcon name="close" :size="11" />
+        </button>
+      </li>
+      <li v-if="tasks.length === 0 && emptyText" :class="emptyClass">{{ emptyText }}</li>
+    </ul>
+  </template>
+  <template v-else>
+    <div
+      class="task-tree"
+      :class="{ 'is-draggable-list': canDrag }"
+      @dragover="onAreaDragOver"
+      @drop="onAreaDrop"
+    >
+      <div
+        v-for="task in tasks"
+        :key="task.id"
+        class="task"
+        :class="{ 'is-done': task.done, 'is-drag-source': isDragSource(task) }"
+        :data-task="task.id"
+        :data-level="task.level"
+        :data-drop-side="dropSideOf(task) || undefined"
+        :data-drop-child="dropChildOf(task) ? 'true' : undefined"
+        :draggable="canDrag ? 'true' : undefined"
+        tabindex="0"
+        :aria-label="rowLabel(task)"
+        @keydown="onRowKeydown(task, $event)"
+        @dragstart="onRowDragStart(task, $event)"
+        @dragend="onRowDragEnd"
+      >
+        <button
+          class="check"
+          data-act="todo-toggle"
+          :data-task="task.id"
+          :aria-pressed="task.done ? 'true' : 'false'"
+          :aria-label="toggleLabel(task)"
+          @click="emit('toggle', task.id)"
+        >
+          <AppIcon name="check" :size="11" />
+        </button>
+        <div class="task-main">
+          <p class="task-title">{{ task.title }}</p>
+          <div v-if="task.children" class="task-meta">
+            <span class="subprog">
+              <span class="bar"><i :style="{ width: `${percentOf(task)}%` }"></i></span>
+              {{ task.children.done }}/{{ task.children.total }}
+            </span>
+          </div>
+        </div>
+        <button
+          v-if="!hideEdit"
+          class="icon-btn task-more"
+          data-act="todo-edit"
+          :data-task="task.id"
+          :aria-label="`编辑任务：${task.title}`"
+          @click="emit('edit', task.id)"
+        >
+          <AppIcon name="edit" :size="13" />
+        </button>
+        <button
+          class="icon-btn task-del"
+          data-act="todo-delete"
+          :data-task="task.id"
+          :aria-label="`删除任务：${task.title}`"
+          @click="emit('delete', task.id)"
+        >
+          <AppIcon name="close" :size="13" />
+        </button>
+      </div>
+      <p v-if="tasks.length === 0 && emptyText" :class="emptyClass">{{ emptyText }}</p>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+/* ==================================================================== */
+/* 任务行样式：组件自持，所有使用方（看板/今日/模板）视觉完全一致。       */
+/* 来源：原 styles/board.css（行主体）、styles/host.css（落点提示）、     */
+/* styles/modules/09-board.css（拖拽光标与容器间距），属性原样迁移。     */
+/* ==================================================================== */
+
+/* 清单容器：统一行间距（原仅看板分组列有，现在今日/模板也一致） */
+.task-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- 行主体 ---------- */
+
+.task {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: start;
+  padding: 8px 8px 8px 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: default;
+  transition: border-color 140ms, background 140ms, box-shadow 140ms;
+}
+
+.task:hover {
+  border-color: var(--border-strong);
+  background: var(--panel);
+}
+
+.task:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 1px;
+}
+
+/* 二三级缩进与层级连线 */
+.task[data-level="2"] {
+  margin-left: 18px;
+}
+
+.task[data-level="3"] {
+  margin-left: 36px;
+}
+
+.task[data-level="2"]::before,
+.task[data-level="3"]::before {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: -5px;
+  bottom: -5px;
+  width: 1px;
+  background: var(--border);
+}
+
+/* ---------- 勾选框 ---------- */
+
+.check {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: transparent;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+  transition: background 140ms, border-color 140ms;
+}
+
+.check svg {
+  opacity: 0;
+  transition: opacity 140ms;
+}
+
+.task:hover .check svg {
+  opacity: 0.35;
+  color: var(--muted);
+}
+
+.task.is-done .check {
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+}
+
+.task.is-done .check svg {
+  opacity: 1;
+  color: #fff;
+}
+
+/* ---------- 标题与子任务进度 ---------- */
+
+.task-main {
+  min-width: 0;
+}
+
+.task-title {
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.task.is-done .task-title {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--fg);
+  font-weight: 600;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.subprog {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.subprog .bar {
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+  display: block;
+}
+
+.subprog .bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* ---------- 操作按钮 ---------- */
+
+.task-more {
+  opacity: 0;
+  width: 22px;
+  height: 22px;
+}
+
+.task:hover .task-more,
+.task:focus-within .task-more {
+  opacity: 1;
+}
+
+.task-del {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+
+.task-del:hover {
+  color: #c0392b;
+  background: rgba(192, 57, 43, 0.1);
+}
+
+/* ---------- 拖拽：抓手光标、拖动源变淡 ---------- */
+
+.task-tree.is-draggable-list .task {
+  cursor: grab;
+}
+
+.task-tree.is-draggable-list .task:active {
+  cursor: grabbing;
+}
+
+.task.is-drag-source {
+  opacity: 0.55;
+  border-style: dashed;
+  background: var(--accent-soft);
+}
+
+/* ---------- 拖拽落点提示 ---------- */
+
+/* 落点横线：贴目标任务的上沿或下沿，宽度跟随卡片（含二三级缩进）。 */
+.task[data-drop-side="before"]::after,
+.task[data-drop-side="after"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent-deep);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.task[data-drop-side="before"]::after {
+  top: -5px;
+}
+
+.task[data-drop-side="after"]::after {
+  bottom: -5px;
+}
+
+/* 落在任务行右侧：成为该行的子任务，用整行描边代替上/下横线。 */
+.task[data-drop-child="true"] {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 1px;
+}
+
+/* ---------- Markdown 编辑区 ---------- */
+
+.md-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 180px;
+}
+
+.md-hint {
+  font-size: 10.5px;
+  color: var(--soft);
+  line-height: 1.5;
+}
+
+.md-editor {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.75;
+  padding: 9px 10px;
+  resize: none;
+}
+
+.md-editor:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 1px;
+}
+</style>
