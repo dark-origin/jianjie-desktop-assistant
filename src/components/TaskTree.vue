@@ -6,6 +6,8 @@
  * 与卡片清单的二选一。行的渲染与按键逻辑在 `TaskRow` 里；本组件不发任何命令，
  * 所有操作原样转出，模式状态由 Rust 视图持有（受控只读）。
  */
+import { computed } from 'vue';
+
 import type { TaskView } from '../api/types';
 import type { useTaskDrag } from '../composables/useTaskDrag';
 import TaskRow from './TaskRow.vue';
@@ -49,12 +51,16 @@ const props = withDefaults(
   mdAttrs?: Record<string, string>;
   /** Markdown 外层的额外 class（`today-md`、`tpl-md` 等）。 */
   mdWrapClass?: string;
+  /** 多清单模式下本清单的 id；传入后控制器调用都限定在该清单内。 */
+  listId?: string;
 }>(),
   {},
 );
 
 /** 生效中的控制器：优先内置拖拽，回落到视图手工接线。 */
 const drag = props.dragController;
+/** 本清单的 id（多清单模式）；透传给控制器调用。 */
+const listId = computed(() => props.listId ?? '');
 
 const emit = defineEmits<{
   /** 请求切换完成状态，参数为任务 id。 */
@@ -78,10 +84,11 @@ function onAreaDragOver(event: DragEvent): void {
   if (!drag) return;
   const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
   const taskId = row?.dataset.task;
+  const laneId = listId.value;
   if (taskId) {
-    drag.hoverRow(taskId, event);
+    drag.hoverRow(taskId, event, laneId);
   } else {
-    drag.hoverBlank(event);
+    drag.hoverBlank(event, laneId);
   }
 }
 
@@ -125,14 +132,14 @@ function onMdInput(event: Event): void {
         :hide-edit="hideEdit"
         :draggable="draggable || Boolean(drag)"
         :drag-source="(drag?.draggingId ?? draggingId ?? '') === task.id"
-        :drop-side="drag ? drag.dropSideOf(task.id) : dropSideOf ? dropSideOf(task.id) : ''"
-        :drop-child="drag ? drag.dropChildOf(task.id) : dropChildOf ? dropChildOf(task.id) : false"
+        :drop-side="drag ? drag.dropSideOf(task.id, listId) : dropSideOf ? dropSideOf(task.id) : ''"
+        :drop-child="drag ? drag.dropChildOf(task.id, listId) : dropChildOf ? dropChildOf(task.id) : false"
         variant="board"
         @toggle="emit('toggle', $event)"
         @edit="emit('edit', $event)"
         @delete="emit('delete', $event)"
         @level="(delta, id) => emit('level', delta, id)"
-        @dragstart="(id, event) => drag ? drag.start(id, event) : emit('dragstart', id, event)"
+        @dragstart="(id, event) => drag ? drag.start(id, event, listId) : emit('dragstart', id, event)"
         @dragend="drag ? drag.end() : emit('dragend', $event)"
       />
       <p v-if="tasks.length === 0 && emptyText" :class="emptyClass">{{ emptyText }}</p>
