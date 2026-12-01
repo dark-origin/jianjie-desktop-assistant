@@ -218,6 +218,7 @@ export const COMMAND_GROUPS = {
     'today-edit',
     'today-delete',
     'today-level',
+    'today-reorder',
     'today-task-save',
     'today-child',
     'today-task-delete',

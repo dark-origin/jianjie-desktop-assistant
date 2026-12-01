@@ -29,14 +29,19 @@ const items = computed(() => view.value?.items ?? []);
 /** 清单内拖拽重排：落点计算由共享控制器完成，释放提交 `today-reorder`。 */
 const taskDrag = useTaskDrag(
   () => items.value,
-  (taskId, hint) => {
+  async (taskId, hint) => {
     if (!hint || !hint.anchorId) return;
-    void store.dispatch('today-reorder', {
+    const args = {
       taskId,
       anchorId: hint.anchorId,
       before: hint.side === 'before',
       level: hint.level,
-    });
+    };
+    const result = await store.dispatch<unknown>('today-reorder', args);
+    // 命令失败时保留旧视图，但输出真实后端错误，避免重排再次静默失败。
+    if (isFailure(result)) {
+      console.warn(`今日任务重排失败（${result.message}）`, args);
+    }
   },
 );
 /** 顶部日期文案。 */

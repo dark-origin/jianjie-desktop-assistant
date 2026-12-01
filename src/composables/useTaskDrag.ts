@@ -7,7 +7,7 @@
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { MAX_TASK_DEPTH, TASK_DRAG_TYPE } from '../api/contract';
+import { MAX_TASK_DEPTH } from '../api/contract';
 import type { TaskView } from '../api/types';
 
 /** 落点提示：横线贴在哪条任务的哪一侧，或成为该行的子任务。 */
@@ -78,7 +78,7 @@ export function useTaskDrag(
   /** 跨清单落点：目标清单一级任务里的插入下标；组内落点为 -1。 */
   const crossIndex = ref(-1);
 
-  /** 拖动中按 Esc 取消：清状态，不提交。 */
+/** 拖动中按 Esc 取消：清状态，不提交。 */
   function onDragKey(event: KeyboardEvent): void {
     if (event.key === 'Escape') end();
   }
@@ -166,8 +166,6 @@ export function useTaskDrag(
     crossIndex.value = -1;
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData(TASK_DRAG_TYPE, taskId);
-      event.dataTransfer.setData('text/plain', taskId);
     }
   }
 
@@ -181,7 +179,7 @@ export function useTaskDrag(
   }
 
   /** 指针落在某条任务行上：按上/下半区与左右区域算落点。 */
-  function hoverRow(taskId: string, event: DragEvent, laneId = ''): void {
+  function hoverRow(taskId: string, event: DragEvent, laneId = '', rowElement?: HTMLElement): void {
     const drag = draggingId.value;
     if (!drag) return;
     const target = laneOf(laneId);
@@ -192,7 +190,7 @@ export function useTaskDrag(
     const tasks = laneId ? target?.tasks ?? getTasks() : getTasks();
     const hovered = tasks.findIndex((task) => task.id === taskId);
     const rowTask = tasks[hovered];
-    const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
+    const row = rowElement ?? (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
     const rect = row?.getBoundingClientRect();
     if (!rect || !rowTask) return;
 
@@ -278,7 +276,8 @@ export function useTaskDrag(
     const index = crossIndex.value;
     end();
     if (!id) return;
-    if (!current || !to) {
+    // 用 null 精确判断「没有落点」：单清单模式的清单 id 是空串，不能当 falsy 丢弃。
+    if (current === null || to === null) {
       void commit(id, null);
       return;
     }

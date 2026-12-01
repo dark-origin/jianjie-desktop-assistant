@@ -8,7 +8,7 @@
  * 配合 `listId` 还支持跨清单拖动，能力由传入的控制器决定）。
  * 本组件不发任何命令，所有操作原样转出，模式状态由 Rust 视图持有（受控只读）。
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import type { TaskView } from '../api/types';
 import type { useTaskDrag } from '../composables/useTaskDrag';
@@ -74,30 +74,103 @@ const emit = defineEmits<{
  * 切换视图时 prop 会从 undefined 变为控制器对象，必须响应式跟踪。
  */
 const drag = computed(() => props.dragController);
+/** 本组件的卡片清单 DOM 节点；供 WebView 拖放捕获层限定作用范围。 */
+const treeRef = ref<HTMLElement | null>(null);
+/** Pointer Events 拖拽源：仅在移动超过阈值后才真正启动排序，避免普通点击被当成拖动。 */
+const pointerCandidate = ref<{ taskId: string; startX: number; startY: number } | null>(null);
+/** 最小有效移动距离（像素），避免点击任务卡时误启动拖拽。 */
+const POINTER_DRAG_THRESHOLD = 4;
 /** 本清单的 id（多清单模式）；透传给控制器调用。 */
 const listId = computed(() => props.listId ?? '');
 /** 标准行是否允许拖动：有控制器且不是锁屏紧凑形态。 */
 const canDrag = computed(() => props.variant !== 'rail' && Boolean(drag.value));
 
-/** 指针在清单区移动：行上算前后/子任务落点，空白区算末尾追加。 */
-function onAreaDragOver(event: DragEvent): void {
-  if (!drag.value) return;
-  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('.task');
-  const taskId = row?.dataset.task;
-  const laneId = listId.value;
-  if (taskId) {
-    drag.value.hoverRow(taskId, event, laneId);
-  } else {
-    drag.value.hoverBlank(event, laneId);
+/**
+ * Pointer Events 拖拽入口。Windows WebView 对 HTML5 DnD 只发起始/结束事件，
+ * 不派发投放事件；本实现把稳定的指针坐标交给原控制器，规则仍不在组件内。
+ */
+function taskAtPointer(event: PointerEvent): HTMLElement | null {
+  const element = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+  const task = element?.closest<HTMLElement>('.task') ?? null;
+  return task && treeRef.value?.contains(task) ? task : null;
+}
+
+function pointerIsInsideTree(event: PointerEvent): boolean {
+  const element = document.elementFromPoint(event.clientX, event.clientY);
+  return Boolean(element && treeRef.value?.contains(element));
+}
+
+function onRowPointerDown(task: TaskView, event: PointerEvent): void {
+  if (!canDrag.value || event.button !== 0) return;
+  const target = event.target as HTMLElement;
+  if (target.closest('button, input, textarea, a')) return;
+  pointerCandidate.value = { taskId: task.id, startX: event.clientX, startY: event.clientY };
+}
+
+function onWindowPointerMove(event: PointerEvent): void {
+  const controller = drag.value;
+  if (!controller || !canDrag.value) return;
+  const candidate = pointerCandidate.value;
+  if (candidate && !controller.draggingId.value) {
+    const distance = Math.hypot(event.clientX - candidate.startX, event.clientY - candidate.startY);
+    if (distance < POINTER_DRAG_THRESHOLD) return;
+    controller.start(candidate.taskId, event as unknown as DragEvent, listId.value);
+  }
+  if (!controller.draggingId.value) return;
+  const task = taskAtPointer(event);
+  if (task?.dataset.task) {
+    event.preventDefault();
+    controller.hoverRow(task.dataset.task, event as unknown as DragEvent, listId.value, task);
+    return;
+  }
+  if (pointerIsInsideTree(event)) {
+    event.preventDefault();
+    controller.hoverBlank(event as unknown as DragEvent, listId.value);
   }
 }
 
-/** 在清单区释放：交给控制器的提交回调。 */
-function onAreaDrop(event: DragEvent): void {
-  if (!drag.value) return;
-  event.preventDefault();
-  drag.value.drop();
+function onWindowPointerUp(event: PointerEvent): void {
+  const controller = drag.value;
+  if (!controller) return;
+  const candidate = pointerCandidate.value;
+  const task = taskAtPointer(event);
+  if (controller.draggingId.value && (task || pointerIsInsideTree(event))) {
+    if (task?.dataset.task) {
+      controller.hoverRow(task.dataset.task, event as unknown as DragEvent, listId.value, task);
+    } else {
+      controller.hoverBlank(event as unknown as DragEvent, listId.value);
+    }
+    event.preventDefault();
+    controller.drop();
+  }
+  if (candidate) {
+    pointerCandidate.value = null;
+    queueMicrotask(() => {
+      if (controller.draggingId.value) {
+        controller.end();
+      }
+    });
+  }
 }
+
+function onWindowPointerCancel(): void {
+  if (pointerCandidate.value || drag.value?.draggingId.value) {
+    pointerCandidate.value = null;
+    drag.value?.end();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('pointermove', onWindowPointerMove, { capture: true });
+  window.addEventListener('pointerup', onWindowPointerUp, { capture: true });
+  window.addEventListener('pointercancel', onWindowPointerCancel, { capture: true });
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointermove', onWindowPointerMove, { capture: true });
+  window.removeEventListener('pointerup', onWindowPointerUp, { capture: true });
+  window.removeEventListener('pointercancel', onWindowPointerCancel, { capture: true });
+});
 
 /* ------------------------------------------------------------------ */
 /* 行渲染辅助（board 与 rail 两种形态共用一套逻辑）                      */
@@ -124,7 +197,8 @@ function toggleLabel(task: TaskView): string {
 
 /** 某行是否是拖动源（拖动中变淡）。 */
 function isDragSource(task: TaskView): boolean {
-  return (drag.value?.draggingId ?? '') === task.id;
+  // draggingId 是 Ref（useTaskDrag 返回普通对象，ref 不自动解包），必须 .value 取值。
+  return (drag.value?.draggingId?.value ?? '') === task.id;
 }
 
 /** 某行当前的落点横线方向；返回空串表示该行没有落点横线。 */
@@ -154,18 +228,6 @@ function onRowKeydown(task: TaskView, event: KeyboardEvent): void {
     event.preventDefault();
     emit('toggle', task.id);
   }
-}
-
-/** 行拖动开始：交给控制器写拖拽数据。 */
-function onRowDragStart(task: TaskView, event: DragEvent): void {
-  if (!canDrag.value) return;
-  drag.value?.start(task.id, event, listId.value);
-}
-
-/** 行拖动结束（含取消）：清控制器状态。 */
-function onRowDragEnd(): void {
-  if (!canDrag.value) return;
-  drag.value?.end();
 }
 
 /** 转出 Markdown 输入，文本由父层决定何时回写命令。 */
@@ -223,10 +285,9 @@ function onMdInput(event: Event): void {
   </template>
   <template v-else>
     <div
+      ref="treeRef"
       class="task-tree"
       :class="{ 'is-draggable-list': canDrag }"
-      @dragover="onAreaDragOver"
-      @drop="onAreaDrop"
     >
       <div
         v-for="task in tasks"
@@ -237,12 +298,11 @@ function onMdInput(event: Event): void {
         :data-level="task.level"
         :data-drop-side="dropSideOf(task) || undefined"
         :data-drop-child="dropChildOf(task) ? 'true' : undefined"
-        :draggable="canDrag ? 'true' : undefined"
+        :draggable="undefined"
         tabindex="0"
         :aria-label="rowLabel(task)"
+        @pointerdown="onRowPointerDown(task, $event)"
         @keydown="onRowKeydown(task, $event)"
-        @dragstart="onRowDragStart(task, $event)"
-        @dragend="onRowDragEnd"
       >
         <button
           class="check"
