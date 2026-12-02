@@ -333,3 +333,10 @@
   background: var(--border);
   margin: 6px 8px
 }
+
+/* 设置导航底部的分组说明文字（如「内容库」）。 */
+.nav-note {
+  padding: 6px 10px 2px;
+  font-size: 10.5px;
+  color: var(--soft);
+}

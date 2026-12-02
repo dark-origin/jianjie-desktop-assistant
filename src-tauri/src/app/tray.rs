@@ -30,8 +30,8 @@ const DOT_GREEN: [u8; 3] = [0x07, 0xC1, 0x60];
 /// 圆点颜色：提醒中。
 const DOT_ORANGE: [u8; 3] = [0xE8, 0xA3, 0x3D];
 
-/// 圆点颜色：暂停。
-const DOT_GRAY: [u8; 3] = [0x9A, 0xA0, 0x9C];
+/// 暂停态禁止符号的颜色（红）。
+const DOT_FORBID: [u8; 3] = [0xE0, 0x4F, 0x3F];
 
 /// 护眼光环的像素宽度。
 const HALO_WIDTH: i32 = 2;
@@ -253,7 +253,7 @@ fn to_gray(rgba: &mut [u8]) {
     }
 }
 
-/// 在图标右下角画状态圆点；护眼态在圆点外多加一圈半透明绿环。
+/// 在图标右下角画状态标记；护眼态圆点带光晕，暂停态画禁止符号（红圈+斜杠）。
 fn draw_dot(rgba: &mut [u8], width: u32, height: u32, dot: TrayDotState) {
     let side = width.min(height) as i32;
     if side <= 0 {
@@ -267,12 +267,14 @@ fn draw_dot(rgba: &mut [u8], width: u32, height: u32, dot: TrayDotState) {
     let (color, halo) = match dot {
         TrayDotState::Normal => (DOT_GREEN, false),
         TrayDotState::Reminding => (DOT_ORANGE, false),
-        TrayDotState::Paused => (DOT_GRAY, false),
+        TrayDotState::Paused => (DOT_FORBID, false),
         TrayDotState::Eyecare => (DOT_GREEN, true),
     };
     let outer = if halo { radius + HALO_WIDTH } else { radius };
     let outer_sq = outer * outer;
     let inner_sq = radius * radius;
+    // 禁止符号的斜杠：45 度线段，线宽随半径缩放。
+    let slash_half = radius / 3;
     for y in 0..height as i32 {
         for x in 0..width as i32 {
             let dx = x - cx;
@@ -281,16 +283,25 @@ fn draw_dot(rgba: &mut [u8], width: u32, height: u32, dot: TrayDotState) {
             if distance > outer_sq {
                 continue;
             }
-            let alpha = if distance <= inner_sq {
-                255
+            let mut alpha = None;
+            if distance <= inner_sq {
+                // 暂停态在圆内沿对角线画一条斜杠，其余透明（露出灰化底图）。
+                if dot == TrayDotState::Paused {
+                    let cross = (dx + dy).abs();
+                    if cross <= slash_half {
+                        alpha = Some(255u8);
+                    }
+                } else {
+                    alpha = Some(255u8);
+                }
             } else if halo {
-                HALO_ALPHA
-            } else {
-                continue;
-            };
-            let index = ((y as u32 * width + x as u32) * 4) as usize;
-            if index + 3 < rgba.len() {
-                paint(&mut rgba[index..index + 4], color, alpha);
+                alpha = Some(HALO_ALPHA);
+            }
+            if let Some(a) = alpha {
+                let index = ((y as u32 * width + x as u32) * 4) as usize;
+                if index + 3 < rgba.len() {
+                    paint(&mut rgba[index..index + 4], color, a);
+                }
             }
         }
     }

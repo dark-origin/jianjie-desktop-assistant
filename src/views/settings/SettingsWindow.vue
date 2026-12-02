@@ -23,16 +23,19 @@ import TabReminders from './TabReminders.vue';
 import TabTodayTpl from './TabTodayTpl.vue';
 import TabVideo from './TabVideo.vue';
 
-/** 左侧分类项，顺序与原型一致。 */
+/** 左侧分类项：核心设置，顺序与原型一致。 */
 const NAV: readonly { id: SettingsTab; label: string; icon: IconName }[] = [
   { id: 'general', label: '常规', icon: 'sliders' },
   { id: 'reminders', label: '提醒管理', icon: 'bell' },
   { id: 'lock', label: '锁屏设置', icon: 'lock' },
-  { id: 'today', label: '今日任务模板', icon: 'box' },
+  { id: 'data', label: '数据', icon: 'data' },
+];
+
+/** 内容库三项：在导航底部、分割线与今日任务模板之后集中展示。 */
+const NAV_CONTENT: readonly { id: SettingsTab; label: string; icon: IconName }[] = [
   { id: 'video', label: '视频管理', icon: 'video' },
   { id: 'image', label: '背景管理', icon: 'image' },
   { id: 'noise', label: '白噪音管理', icon: 'wave' },
-  { id: 'data', label: '数据', icon: 'data' },
 ];
 
 const settings = useSettingsStore();
@@ -116,10 +119,28 @@ function save(): void {
           <AppIcon name="columns" :size="16" />
           <span>计划看板</span>
         </button>
-        <div class="nav-sep" role="separator" />
         <button type="button" class="nav-item" data-act="open-window" data-win="tasks" aria-current="false" @click="openToday">
           <AppIcon name="list" :size="16" />
           <span>今日任务</span>
+        </button>
+        <div class="nav-sep" role="separator" />
+        <button type="button" class="nav-item" data-act="settings-tab" data-tab="today" :aria-current="tab === 'today' ? 'true' : 'false'" @click="selectTab('today')">
+          <AppIcon name="box" :size="16" />
+          <span>今日任务模板</span>
+        </button>
+        <div class="nav-note">内容库</div>
+        <button
+          v-for="item in NAV_CONTENT"
+          :key="item.id"
+          type="button"
+          class="nav-item"
+          data-act="settings-tab"
+          :data-tab="item.id"
+          :aria-current="tab === item.id ? 'true' : 'false'"
+          @click="selectTab(item.id)"
+        >
+          <AppIcon :name="item.icon" :size="16" />
+          <span>{{ item.label }}</span>
         </button>
       </nav>
       <div class="set-main">
