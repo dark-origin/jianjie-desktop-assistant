@@ -26,11 +26,21 @@ export function bootstrapSharedData(): Promise<void> {
   return pending;
 }
 
+/** 未初始化快照的重试间隔与次数：窗口启动竞态下短暂等待后端恢复完成。 */
+const PULL_RETRY_MS = 200;
+const PULL_RETRY_MAX = 15;
+
 /** 真正执行对齐。 */
 async function align(): Promise<void> {
   if (!isTauri()) return;
   try {
-    const snapshot = await callCommand<Snapshot | null>('data_pull');
+    let snapshot = await callCommand<Snapshot | null>('data_pull');
+    // 后端在 setup 前段恢复存档，但窗口 WebView 与它并行；拿到的快照可能
+    // 还是未初始化状态，短暂重试等恢复完成，重试耗尽再按空视图渲染。
+    for (let attempt = 1; snapshot?.initialized === false && attempt <= PULL_RETRY_MAX; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, PULL_RETRY_MS));
+      snapshot = await callCommand<Snapshot | null>('data_pull');
+    }
     if (!snapshot || typeof snapshot !== 'object' || 'ok' in snapshot || snapshot.initialized) {
       return;
     }

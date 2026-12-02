@@ -84,9 +84,8 @@ pub fn library_of(state: &AppState) -> Library {
         })
 }
 
-/// 启动心跳：先恢复磁盘存档，再开始每秒推进。
+/// 启动心跳：存档已在 `setup` 前段恢复，这里只做开机自启同步、内容扫描与每秒推进。
 pub fn start(app: &AppHandle) {
-    restore_from_disk(app);
     // 开机自启以磁盘里的已生效设置为准：删档后由默认种子恢复时同样按种子设置
     // 同步，避免拿运行期默认值擅改用户注册表。
     if let Some(manager) = app.try_state::<Mutex<AppState>>() {
@@ -113,8 +112,14 @@ pub fn start(app: &AppHandle) {
 
 /// 从配置目录（`<root>/config`）恢复六个共享域。
 ///
+/// 从配置目录（`config/`）恢复六个共享域，供 `setup` 前段调用。
+///
 /// 没有完整存档时用 [`crate::domain::seed`] 的默认数据播种并立即落盘，保证首次
 /// 启动就有存档；恢复成功后按最新设置重绑热键、重排提醒，并刷新托盘。
+pub fn restore_shared(app: &AppHandle) {
+    restore_from_disk(app);
+}
+
 fn restore_from_disk(app: &AppHandle) {
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
         return;

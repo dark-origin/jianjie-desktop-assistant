@@ -69,6 +69,7 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::window_cmd::window_open,
             commands::window_cmd::window_close,
             commands::window_cmd::window_toggle_maximize,
+            commands::window_cmd::window_always_on_top,
             commands::window_cmd::window_get_state,
             commands::toast_cmd::toast_push,
             commands::toast_cmd::toast_dismiss,
@@ -231,6 +232,9 @@ pub fn build() -> Builder<tauri::Wry> {
         .setup(|app| {
             // 先确定运行根目录并建好 config/data/cache，后续落盘统一走 repo::paths。
             crate::repo::paths::init_dirs();
+            // 存档恢复（含首启播种）必须先于托盘与热键：窗口 WebView 在 setup 之前
+            // 已开始跑 JS，任何命令都可能先到这里拉快照，晚恢复会让前端拿到空数据。
+            engine::restore_shared(app.handle());
             // 音频在便携根的 data/noise 下，静态 conf 表达不了 exe 同级目录，运行期放行。
             use tauri::Manager;
             if let Err(err) = app

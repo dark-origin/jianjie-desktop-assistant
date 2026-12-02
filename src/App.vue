@@ -5,7 +5,7 @@
  * 窗口标识由 `main.ts` 从地址读出来后再传进来；联调台只在开发构建里存在，
  * 生产构建与桌面窗口都不包含它。
  */
-import { onMounted, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import { applyTheme } from './composables/useTheme';
@@ -25,6 +25,8 @@ const props = defineProps<{
 }>();
 
 const settings = useSettingsStore();
+/** 当前窗口所需视图加载完成后再渲染内容，避免看板首次打开短暂读取到空快照。 */
+const storesReady = ref(false);
 
 /**
  * 已生效配色同步到本窗口。
@@ -40,14 +42,15 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => {
-  void startStores(props.label ?? 'dev');
+onMounted(async () => {
+  await startStores(props.label ?? 'dev');
+  storesReady.value = true;
 });
 </script>
 
 <template>
-  <DevStage v-if="!props.label" />
-  <template v-else>
+  <DevStage v-if="!props.label && storesReady" />
+  <template v-else-if="storesReady">
     <div class="window-root" :data-win-root="props.label">
       <SettingsWindow v-if="props.label === 'settings'" />
       <BoardWindow v-else-if="props.label === 'board'" />
