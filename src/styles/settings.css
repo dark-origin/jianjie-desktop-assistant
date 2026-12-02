@@ -360,3 +360,8 @@
   width: 100%;
   display: block;
 }
+
+/* 整行控件里的文本域撑满可用宽度，高度仍由 rows 决定。 */
+.set-row-stack .set-control-full .textarea {
+  width: 100%;
+}

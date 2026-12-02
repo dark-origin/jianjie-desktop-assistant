@@ -858,6 +858,28 @@ fn board_hide_done_roundtrips_and_reports_in_view() {
     );
 }
 
+/// 「标题只显示一行」是看板视图开关：JSON 往返保留，视图据此下发 `foldTitle`。
+#[test]
+fn board_fold_title_roundtrips_and_reports_in_view() {
+    let mut board = board_of(&json!({
+        "lanes": [{
+            "id": "l1",
+            "name": "本周交付",
+            "color": "#576B95",
+            "tasks": [{ "id": "a", "title": "甲", "level": 1, "done": false }]
+        }],
+        "laneWidth": 360
+    }));
+    assert!(!board.fold_title, "缺字段时默认不折叠标题");
+    assert!(!task_shared::board_view(&board).fold_title);
+
+    board.fold_title = true;
+    let value = serde_json::to_value(&board).expect("看板应能序列化");
+    let view = task_shared::board_view(&board_of(&value));
+
+    assert!(view.fold_title, "开关随存档往返");
+}
+
 /// 拖拽重排共享规则：插到锚点前成为同级。
 #[test]
 fn reorder_to_anchor_places_beside_anchor() {

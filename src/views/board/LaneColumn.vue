@@ -28,6 +28,8 @@ const props = defineProps<{
   dropSide?: 'before' | 'after' | '';
   /** 落点是否在本行末尾的空白区域（竖线仍在右侧）。 */
   dropTail?: boolean;
+  /** 是否把超出一行的任务标题折叠成单行省略号。 */
+  foldTitle?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -311,6 +313,7 @@ onBeforeUnmount(stopResize);
         :md-label="`${lane.name}的 Markdown 清单`"
         :list-id="lane.id"
         :drag-controller="boardTask"
+        :fold-title="foldTitle"
         allow-child
         empty-text="这个分组还没有任务。切换到 Markdown 视图可以直接写清单。"
         empty-class="lane-empty"

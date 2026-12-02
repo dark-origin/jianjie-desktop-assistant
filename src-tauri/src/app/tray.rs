@@ -190,7 +190,7 @@ fn visual_of(state: &AppState, now: i64) -> TrayVisual {
 /// 任一菜单项或分隔线创建失败时返回该错误。
 fn build_menu(app: &AppHandle, visual: &TrayVisual) -> tauri::Result<Menu<Wry>> {
     let settings = MenuItem::with_id(app, "settings", "打开设置中心", true, None::<&str>)?;
-    let board = MenuItem::with_id(app, "board", "打开计划任务看板", true, None::<&str>)?;
+    let board = MenuItem::with_id(app, "board", "打开任务看板", true, None::<&str>)?;
     let today = MenuItem::with_id(app, "today", "打开今日任务", true, None::<&str>)?;
     let lock = MenuItem::with_id(app, "lock", "开始健康锁屏", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", pause_label(visual), true, None::<&str>)?;

@@ -150,15 +150,14 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::tpl_cmd::tpl_append_all,
             commands::tpl_cmd::tpl_append_none,
             commands::tpl_cmd::tpl_append_ok,
-            // board 组（29）
+            // board 组（30）
             commands::board_cmd::board_get,
-            commands::board_cmd::board_add_lane,
-            commands::board_cmd::lane_create,
             commands::board_cmd::lane_del,
             commands::board_cmd::lane_fold,
             commands::board_cmd::lane_mode,
             commands::board_cmd::lane_resize,
             commands::board_cmd::board_hide_done,
+            commands::board_cmd::board_fold_title,
             commands::board_cmd::lane_move,
             commands::board_cmd::lane_task_add,
             commands::board_cmd::todo_toggle,

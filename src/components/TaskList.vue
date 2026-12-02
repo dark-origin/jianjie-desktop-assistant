@@ -33,6 +33,8 @@ const props = withDefaults(
   listId?: string;
   /** 是否显示「新增子任务」按钮；仅看板传入。 */
   allowChild?: boolean;
+  /** 是否把超出一行的任务标题折叠成单行省略号；仅看板按窗口开关传入。 */
+  foldTitle?: boolean;
   /** 是否渲染 Markdown 编辑区；为真时卡片清单与空态都不渲染。 */
   markdown?: boolean;
   /** Markdown 编辑区的文本（受控值，来自 Rust 视图或窗口的编辑缓冲）。 */
@@ -327,6 +329,7 @@ function onMdInput(event: Event): void {
         'is-draggable-list': canDrag,
         'is-pointer-dragging': pointerCandidate !== null,
       }"
+      :data-fold-title="foldTitle ? 'true' : undefined"
     >
       <div
         v-for="task in tasks"
@@ -543,6 +546,14 @@ function onMdInput(event: Event): void {
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* 看板可选：标题只占一行，超出部分用省略号，卡片高度因此固定。 */
+.task-tree[data-fold-title="true"] .task-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .task.is-done .task-title {

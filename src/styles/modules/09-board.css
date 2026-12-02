@@ -67,3 +67,37 @@
 .lanes[data-hide-done="true"] .task.is-done {
   display: none;
 }
+
+/* 工具栏的两个单选开关：标签在左，开关在右，二者同组换行。 */
+.board-switches {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.board-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.board-switch:hover {
+  color: var(--fg);
+}
+
+/* 任务弹窗里的「连续创建」选项：单选框与说明同一行，说明自动换行。 */
+.task-continuous {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.task-continuous .hint {
+  flex: 1 1 auto;
+  line-height: 1.5;
+}

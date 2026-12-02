@@ -4,8 +4,7 @@
  *
  * 分组固定单行排列，宽度、分组名与任务树的规则都在后端。
  * 本组件只保存纯界面状态：哪个弹窗开着、编辑中的任务标题、导入方式与拖动中的分组。
- * DOM 结构与原型一致：`#lanes`、`article.lane[data-lane]`、`[data-act="board-add-lane"]` 等
- * 钩子供截图回归与界面用例使用。
+ * DOM 结构与原型一致：`#lanes`、`article.lane[data-lane]` 等钩子供截图回归与界面用例使用。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
@@ -16,7 +15,6 @@ import { useBoardStore } from '../../stores/useBoardStore';
 import type { BoardLaneState, BoardState, GroupRow, LaneState } from './dialogTypes';
 import GroupDialog from './GroupDialog.vue';
 import LaneColumn from './LaneColumn.vue';
-import LaneDialog from './LaneDialog.vue';
 import MdExportDialog from './MdExportDialog.vue';
 import MdImportDialog from './MdImportDialog.vue';
 import TaskEditDialog from './TaskEditDialog.vue';
@@ -39,7 +37,6 @@ const columnCount = computed(() => Math.max(1, lanes.value.length));
 const groupRows = computed<GroupRow[]>(() => view.value?.groupDraft ?? []);
 
 const taskRef = ref<InstanceType<typeof TaskEditDialog> | null>(null);
-const laneRef = ref<InstanceType<typeof LaneDialog> | null>(null);
 const exportRef = ref<InstanceType<typeof MdExportDialog> | null>(null);
 
 const taskOpen = ref(false);
@@ -48,8 +45,6 @@ const taskLaneId = ref('');
 const taskTitle = ref('');
 /** 新建子任务时的父任务 id；空串表示编辑已有任务。 */
 const parentTaskId = ref('');
-const laneOpen = ref(false);
-const laneColor = ref('#07C160');
 const groupOpen = ref(false);
 const mdOpen = ref(false);
 const mdMode = ref<'replace' | 'append'>('replace');
@@ -277,21 +272,9 @@ function toggleHideDone(): void {
   void run('board-hide-done');
 }
 
-/** 打开新增分组弹窗，配色由命令给出。 */
-async function openLaneDialog(): Promise<void> {
-  const result = await run<BoardState>('board-add-lane');
-  laneColor.value = result.laneDraft?.color ?? '#07C160';
-  laneOpen.value = true;
-}
-
-/** 创建分组：名称为空时保持弹窗并重新聚焦。 */
-async function createLane(payload: { name: string; color: string }): Promise<void> {
-  const result = await run<{ ok?: boolean }>('lane-create', payload);
-  if (result.ok === false) {
-    laneRef.value?.focusName();
-    return;
-  }
-  laneOpen.value = false;
+/** 切换「标题只显示一行」：开关状态由看板视图持有。 */
+function toggleFoldTitle(): void {
+  void run('board-fold-title');
 }
 
 /** 打开任务编辑弹窗。 */
@@ -317,8 +300,8 @@ function openChildTaskEditor(parentId: string): void {
   taskOpen.value = true;
 }
 
-/** 保存任务标题：为空时保持弹窗打开并聚焦。 */
-async function saveTask(title: string): Promise<void> {
+/** 保存任务标题：为空时保持弹窗打开并聚焦；连续创建时清空标题等下一次输入。 */
+async function saveTask(title: string, continuous: boolean): Promise<void> {
   const result = parentTaskId.value
     ? await run<{ ok?: boolean }>('todo-child', {
         laneId: taskLaneId.value,
@@ -332,6 +315,11 @@ async function saveTask(title: string): Promise<void> {
       });
   if (result.ok === false) {
     taskRef.value?.focusTitle();
+    return;
+  }
+  if (continuous) {
+    taskTitle.value = '';
+    await taskRef.value?.resetForNext();
     return;
   }
   taskOpen.value = false;
@@ -454,7 +442,7 @@ async function copyExport(text: string): Promise<void> {
 
     <div class="board" :style="{ zoom: `${zoom}%` }">
       <div class="board-toolbar">
-        <h2 class="board-title">计划任务</h2>
+        <h2 class="board-title">任务看板</h2>
         <span class="progress-badge" id="board-progress"><i />完成 {{ view?.done ?? 0 }} / {{ view?.total ?? 0 }}</span>
         <div class="grow" />
         <span class="hint">看板宽度 <b id="lane-w-label">{{ view?.laneWidth ?? 360 }}</b> px · 拖动分组右边缘调整</span>
@@ -483,20 +471,35 @@ async function copyExport(text: string): Promise<void> {
             +
           </button>
         </div>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          data-act="board-hide-done"
-          :aria-pressed="view?.hideDone ? 'true' : 'false'"
-          :title="view?.hideDone ? '显示已完成的卡片' : '隐藏已完成的卡片'"
-          @click="toggleHideDone"
-        >
-          {{ view?.hideDone ? '显示已完成' : '隐藏已完成' }}
-        </button>
+        <div class="board-switches">
+          <div class="board-switch">
+            <span>隐藏已完成</span>
+            <button
+              type="button"
+              class="switch"
+              role="switch"
+              data-act="board-hide-done"
+              :aria-checked="view?.hideDone ? 'true' : 'false'"
+              aria-label="隐藏已完成任务"
+              @click="toggleHideDone"
+            />
+          </div>
+          <div class="board-switch">
+            <span>标题只显示一行</span>
+            <button
+              type="button"
+              class="switch"
+              role="switch"
+              data-act="board-fold-title"
+              :aria-checked="view?.foldTitle ? 'true' : 'false'"
+              aria-label="折叠超出一行的任务标题"
+              @click="toggleFoldTitle"
+            />
+          </div>
+        </div>
         <button type="button" class="icon-btn" data-act="group-open" aria-label="分组管理" title="分组管理" @click="openGroupDialog">
           <AppIcon name="sliders" :size="15" />
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-act="board-add-lane" @click="openLaneDialog">＋ 新增分组</button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="board-import" @click="openImport">导入 Markdown</button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="board-export" @click="openExport">导出 Markdown</button>
       </div>
@@ -505,6 +508,7 @@ async function copyExport(text: string): Promise<void> {
         id="lanes"
         aria-label="任务分组泳道"
         :data-hide-done="view?.hideDone ? 'true' : 'false'"
+        :data-fold-title="view?.foldTitle ? 'true' : 'false'"
         :data-drop-index="dropHint ? String(dropHint.index) : undefined"
         :style="{ '--lane-cols': String(columnCount), '--lane-w': `${view?.laneWidth ?? 360}px` }"
         @dragover="onLanesDragOver"
@@ -519,6 +523,7 @@ async function copyExport(text: string): Promise<void> {
           :dragging="dragging === lane.id"
           :drop-side="dropSideOf(lane.id)"
           :drop-tail="isDropTail(lane.id)"
+          :fold-title="view?.foldTitle"
           @edit="openTaskEditor"
           @child="openChildTaskEditor"
           @dragstart="startDrag"
@@ -538,7 +543,6 @@ async function copyExport(text: string): Promise<void> {
       @save="saveTask"
       @delete="deleteTask"
     />
-    <LaneDialog ref="laneRef" :open="laneOpen" :default-color="laneColor" @close="laneOpen = false" @create="createLane" />
     <GroupDialog
       :open="groupOpen"
       :rows="groupRows"

@@ -18,8 +18,6 @@ export interface GroupRow {
 
 /** 看板视图的附加字段，只在对应弹窗的命令返回值里出现。 */
 export interface BoardExtras {
-  /** 新增分组弹窗的默认配色。 */
-  laneDraft?: { color: string };
   /** 分组管理草稿。 */
   groupDraft?: GroupRow[];
   /** 导入弹窗的默认方式。 */

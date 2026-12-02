@@ -433,47 +433,13 @@ pub fn board_get(app: AppHandle) -> Result<Value, CommandError> {
     snapshot(&app, json!({}))
 }
 
-/// 点「新增分组」：只返回默认配色，弹窗由界面打开。
+/// 折叠或展开「标题只显示一行」：只影响卡片视图的标题高度。
 #[tauri::command]
-pub fn board_add_lane(app: AppHandle) -> Result<Value, CommandError> {
-    let board = load_board(&app)?;
-    let color = LANE_COLORS[board.lanes.len() % LANE_COLORS.len()];
-    snapshot(&app, json!({ "laneDraft": { "color": color } }))
-}
-
-/// 创建分组；名称为空时返回失败，弹窗保持打开。
-#[tauri::command]
-pub fn lane_create(app: AppHandle, name: String, color: String) -> Result<Value, CommandError> {
-    let name = match task_tree::normalize_lane_name(&name) {
-        Ok(name) => name,
-        Err(err) => {
-            task_shared::toast(
-                &app,
-                Some(ToastKind::Warn),
-                "先给分组起个名字",
-                &err.message,
-            );
-            return Err(err.into());
-        }
-    };
-    let total = edit_board(&app, |board| {
-        let color = if color.trim().is_empty() {
-            LANE_COLORS[board.lanes.len() % LANE_COLORS.len()].to_string()
-        } else {
-            color
-        };
-        task_tree::validate_lane_color(&color)?;
-        board
-            .lanes
-            .push(LaneData::empty(task_shared::new_id("l"), &name, color));
-        Ok(board.lanes.len())
+pub fn board_fold_title(app: AppHandle) -> Result<Value, CommandError> {
+    edit_board(&app, |board| {
+        board.fold_title = !board.fold_title;
+        Ok(())
     })?;
-    task_shared::toast(
-        &app,
-        None,
-        "分组已创建",
-        format!("{name} · 共 {total} 个分组"),
-    );
     publish(&app, json!({}))
 }
 

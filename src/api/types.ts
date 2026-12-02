@@ -422,6 +422,8 @@ export interface BoardView {
   total: number;
   /** 卡片视图是否隐藏已完成任务。 */
   hideDone: boolean;
+  /** 卡片视图是否把超出一行的标题折叠成单行省略号。 */
+  foldTitle: boolean;
 }
 
 /** 今日任务窗口的视图。 */

@@ -184,6 +184,9 @@ pub struct BoardData {
     /// 卡片视图是否隐藏已完成任务；只影响显示，数据与计数不变。
     #[serde(default)]
     pub hide_done: bool,
+    /// 卡片视图是否把超出一行的标题折叠成单行省略号；只影响显示。
+    #[serde(default)]
+    pub fold_title: bool,
 }
 
 impl Default for BoardData {
@@ -192,6 +195,7 @@ impl Default for BoardData {
             lanes: Vec::new(),
             lane_width: DEFAULT_LANE_WIDTH,
             hide_done: false,
+            fold_title: false,
         }
     }
 }
@@ -328,6 +332,8 @@ pub struct BoardView {
     pub total: usize,
     /// 卡片视图是否隐藏已完成任务。
     pub hide_done: bool,
+    /// 卡片视图是否折叠超出一行的任务标题。
+    pub fold_title: bool,
 }
 
 /// 分组管理弹窗里的一行草稿。
@@ -662,6 +668,7 @@ pub fn board_view(board: &BoardData) -> BoardView {
         done,
         total,
         hide_done: board.hide_done,
+        fold_title: board.fold_title,
     }
 }
 

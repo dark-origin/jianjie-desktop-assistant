@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 任务编辑弹窗：渲染原型的 `#dlg-task`，只负责标题输入与三个按钮。
+ * 任务编辑弹窗：渲染原型的 `#dlg-task`，只负责标题输入、连续创建选项与三个按钮。
  *
  * 标题校验、任务增删由看板命令完成；标题为空时父组件保持弹窗打开并让输入框重新聚焦。
  */
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { useBackdropClose } from '../../composables/useBackdropClose';
 
@@ -20,17 +20,29 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 请求关闭弹窗。 */
   close: [];
-  /** 提交标题。 */
-  save: [title: string];
+  /** 提交标题；`continuous` 为真表示保存后继续新建同层级任务。 */
+  save: [title: string, continuous: boolean];
   /** 请求删除当前任务。 */
   delete: [];
 }>();
 
-/** Ctrl+Enter 是保存任务的键盘快捷方式；普通 Enter 保留为多行输入。 */
+/** 是否为新增模式：只有新增时提供「连续创建」。 */
+const creating = computed(() => !props.canDelete);
+
+/** 是否勾选了「连续创建」。 */
+const continuous = ref(false);
+
+/** 提交当前草稿；`continuous` 为真表示本次保存后继续新建同级任务。 */
+function submit(continuousNow: boolean): void {
+  const keep = creating.value && (continuousNow || continuous.value);
+  emit('save', draft.value, keep);
+}
+
+/** Ctrl+Enter 是保存并连续新建的快捷方式；普通 Enter 保留为多行输入。 */
 function onTitleKeydown(event: KeyboardEvent): void {
   if (event.ctrlKey && event.key === 'Enter') {
     event.preventDefault();
-    emit('save', draft.value);
+    submit(true);
   }
 }
 
@@ -51,6 +63,7 @@ watch(
     if (!dialog) return;
     if (open) {
       draft.value = props.title;
+      continuous.value = false;
       if (!dialog.open) dialog.showModal();
       await nextTick();
       titleRef.value?.select();
@@ -76,7 +89,14 @@ function focusTitle(): void {
   titleRef.value?.focus();
 }
 
-defineExpose({ focusTitle });
+/** 清空标题并重新聚焦，供「连续创建」保存成功后调用。 */
+async function resetForNext(): Promise<void> {
+  draft.value = '';
+  await nextTick();
+  titleRef.value?.focus();
+}
+
+defineExpose({ focusTitle, resetForNext });
 </script>
 
 <template>
@@ -108,6 +128,10 @@ defineExpose({ focusTitle });
         <button type="button" class="task-time-label" data-act="task-insert-current-time" @click="appendCurrentTime">当前时间</button>
       </div>
       <p class="hint">层级在卡片上按 Tab / Shift+Tab 调整，最多三级；父任务进度由子任务自动汇总，勾选父任务会连带完成它的所有子任务。</p>
+      <label v-if="creating" class="task-continuous">
+        <el-checkbox v-model="continuous" data-act="task-continuous">连续创建</el-checkbox>
+        <span class="hint">保存后不关弹窗，继续在当前层级新增任务；Ctrl + 回车同效</span>
+      </label>
     </div>
     <div class="dlg-foot">
       <button v-if="canDelete" type="button" class="btn btn-danger btn-sm" data-act="task-delete" id="te-delete" @click="emit('delete')">
@@ -115,7 +139,7 @@ defineExpose({ focusTitle });
       </button>
       <div class="grow"></div>
       <button type="button" class="btn btn-quiet" data-act="dlg-close" @click="emit('close')">取消</button>
-      <button type="button" class="btn btn-primary" data-act="task-save" @click="emit('save', draft)">保存</button>
+      <button type="button" class="btn btn-primary" data-act="task-save" @click="submit(false)">保存</button>
     </div>
   </dialog>
 </template>
