@@ -500,21 +500,26 @@ pub fn lib_rescan(app: AppHandle) {
 
 /// 在系统文件管理器里打开当前页签对应的内容目录。
 ///
-/// # Errors
-///
-/// 创建目录或调用系统打开失败时返回 `io`。
+/// 打开动作在后台线程执行；目录创建失败时返回 `io`，资源管理器启动失败
+/// 只写日志（用户侧表现为没有窗口弹出）。
 #[tauri::command]
-pub fn lib_open_dir(kind: Option<String>, app: AppHandle) -> Result<(), CommandError> {
+pub async fn lib_open_dir(kind: Option<String>, app: AppHandle) -> Result<(), CommandError> {
     let kind = ui::kind_arg(kind.as_deref());
     let dir = crate::app::library_scan::content_dir(&app, kind);
     std::fs::create_dir_all(&dir)
         .map_err(|err| DomainError::new("io", format!("创建内容目录失败：{err}")))?;
-    use tauri_plugin_opener::OpenerExt;
-    if let Err(err) = app.opener().open_path(dir.to_string_lossy(), None::<&str>) {
-        eprintln!("[library] 打开内容目录失败 {}：{err}", dir.display());
-        return Err(DomainError::new("io", format!("打开目录失败：{err}")).into());
-    }
-    eprintln!("[library] 已打开内容目录 {}", dir.display());
+    // open_path 在 Windows 上会阻塞到资源管理器响应，必须放后台线程执行，
+    // 否则会堵死主线程命令队列，导致后续所有同步命令超时。
+    let open_app = app.clone();
+    let open_dir = dir.to_string_lossy().into_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_opener::OpenerExt;
+        if let Err(err) = open_app.opener().open_path(&open_dir, None::<&str>) {
+            eprintln!("[library] 打开内容目录失败 {open_dir}：{err}");
+        } else {
+            eprintln!("[library] 已打开内容目录 {open_dir}");
+        }
+    });
     Ok(())
 }
 
