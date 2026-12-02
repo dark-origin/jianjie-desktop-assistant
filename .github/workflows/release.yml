@@ -87,7 +87,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
-          releaseName: '简颉桌面助手 ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}'
+          releaseName: "简颉桌面助手 ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
           releaseBody: |
             | 平台 | 产物 |
             |---|---|
