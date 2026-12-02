@@ -107,7 +107,7 @@ fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(file_name)
 }
 
-/// 音频文件目录（`<root>/data/noise`），不存在时创建。
+/// 音频文件目录（`<root>/data/Audio`），不存在时创建。
 ///
 /// 参数 `_app` 只为保持命令层调用签名；目录已由 [`repo::paths`] 按运行根目录
 /// 决定，与 Tauri 的应用数据目录无关。

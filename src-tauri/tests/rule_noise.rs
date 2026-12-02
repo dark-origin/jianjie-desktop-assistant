@@ -60,25 +60,13 @@ fn open_card(kind: SessionKind, reminder: Reminder) -> ReminderCardView {
     session.view(false).card.expect("预览必须有卡片数据")
 }
 
-/// 默认库：三条内置声源，默认项为白噪音。
+/// 默认库：不再保留任何内置声源，列表与默认项都为空。
 #[test]
-fn rule_noise_default_library_has_three_builtins() {
+fn rule_noise_default_library_is_empty() {
     let lib = NoiseLibrary::default();
 
-    let ids: Vec<&str> = lib.items.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        ["builtin-white", "builtin-pink", "builtin-rain"],
-        "内置声源应有固定三条"
-    );
-    let names: Vec<&str> = lib.items.iter().map(|item| item.name.as_str()).collect();
-    assert_eq!(names, ["白噪音", "粉红噪音", "雨声"], "内置名称应固定");
-    assert_eq!(lib.default_id, "builtin-white", "默认声源应为白噪音");
-    for item in &lib.items {
-        assert!(item.src.is_empty(), "内置声源不应有文件地址");
-        assert_eq!(item.size, 0, "内置声源不应有文件大小");
-        assert!(item.builtin.is_some(), "内置声源应标记种类");
-    }
+    assert!(lib.items.is_empty(), "不应有任何内置声源");
+    assert_eq!(lib.default_id, "", "默认声源应为空串");
     assert_eq!(ALLOWED_EXT, ["mp3", "wav", "ogg", "m4a", "flac"]);
 }
 
@@ -112,12 +100,12 @@ fn rule_noise_import_dedupes_names_and_increments_ids() {
     let mut lib = NoiseLibrary::default();
 
     let first = import_item(&lib, "雨声.mp3", "a".into(), 10).expect("首次导入应成功");
-    assert_eq!(first.name, "雨声 (2)", "与内置重名时应追加计数后缀");
+    assert_eq!(first.name, "雨声", "没有重名条目时沿用文件主名");
     assert_eq!(first.id, "noise-1", "首个导入 id 应为 noise-1");
     lib.items.push(first);
 
     let second = import_item(&lib, "雨声.mp3", "b".into(), 10).expect("再次导入应成功");
-    assert_eq!(second.name, "雨声 (3)", "再次重名应继续递增后缀");
+    assert_eq!(second.name, "雨声 (2)", "再次重名应追加计数后缀");
     assert_eq!(second.id, "noise-2", "id 应在最大编号上加一");
     lib.items.push(second);
 
@@ -137,14 +125,14 @@ fn rule_noise_delete_default_falls_back() {
 
     let removed = delete(&mut lib, "noise-1").expect("删除导入声源应成功");
     assert_eq!(removed.as_deref(), Some("rain-src"), "应返回被删声源地址");
-    assert_eq!(lib.default_id, "builtin-white", "默认项应回落到第一条");
+    assert_eq!(lib.default_id, "", "删空后默认项应为空串");
 
     let item = import_item(&lib, "wind.wav", "wind-src".into(), 10).expect("导入应成功");
     let second_id = item.id.clone();
     lib.items.push(item);
     lib.default_id = second_id.clone();
     delete(&mut lib, &second_id).expect("删除最后一个导入声源应成功");
-    assert_eq!(lib.default_id, "builtin-white", "剩余内置项时回落到第一条");
+    assert_eq!(lib.default_id, "", "剩余为空时默认 id 应为空串");
 }
 
 /// 只有一条声源时删掉它，默认 id 置空串。
@@ -163,15 +151,14 @@ fn rule_noise_delete_last_item_clears_default() {
     assert_eq!(lib.default_id, "", "剩余为空时默认 id 应为空串");
 }
 
-/// 内置声源不能删除。
+/// 空库删除任何声源都返回 not-found。
 #[test]
-fn rule_noise_delete_builtin_rejected() {
+fn rule_noise_delete_empty_library_rejected() {
     let mut lib = NoiseLibrary::default();
-    let err = delete(&mut lib, "builtin-pink").expect_err("内置声源应被拒绝");
+    let err = delete(&mut lib, "noise-1").expect_err("空库删除应被拒绝");
 
-    assert_eq!(err.code, "builtin", "错误码应为 builtin");
-    assert_eq!(err.message, "内置声源不能删除。", "错误消息应与契约一致");
-    assert_eq!(lib.items.len(), 3, "失败时列表不应变化");
+    assert_eq!(err.code, "not-found", "错误码应为 not-found");
+    assert!(lib.items.is_empty(), "失败时列表不应变化");
 }
 
 /// 删除不存在的声源返回 not-found。
@@ -188,12 +175,16 @@ fn rule_noise_delete_missing_rejected() {
 fn rule_noise_set_default_checks_existence() {
     let mut lib = NoiseLibrary::default();
 
-    set_default(&mut lib, "builtin-rain").expect("内置声源可设为默认");
-    assert_eq!(lib.default_id, "builtin-rain", "默认项应被更新");
+    let item = import_item(&lib, "rain.mp3", "src".into(), 10).expect("导入应成功");
+    let id = item.id.clone();
+    lib.items.push(item);
+
+    set_default(&mut lib, &id).expect("导入声源可设为默认");
+    assert_eq!(lib.default_id, "noise-1", "默认项应被更新");
 
     let err = set_default(&mut lib, "noise-99").expect_err("不存在的声源应被拒绝");
     assert_eq!(err.code, "not-found", "错误码应为 not-found");
-    assert_eq!(lib.default_id, "builtin-rain", "失败时默认项不应变化");
+    assert_eq!(lib.default_id, "noise-1", "失败时默认项不应变化");
 }
 
 /// noise.yml 写读往返：字段名按 camelCase 落盘，读回后完全相等。
@@ -203,27 +194,15 @@ fn rule_noise_library_round_trips_through_yaml_file() {
     std::fs::create_dir_all(&dir).expect("应能创建临时目录");
     let path = dir.join("noise.yml");
 
-    let lib = NoiseLibrary {
-        items: {
-            let mut items = NoiseLibrary::default().items;
-            items.push(
-                import_item(
-                    &NoiseLibrary::default(),
-                    "rain.mp3",
-                    "noise/noise-1.mp3".into(),
-                    42,
-                )
-                .expect("导入应成功"),
-            );
-            items
-        },
-        default_id: "noise-1".into(),
-    };
+    let mut lib = NoiseLibrary::default();
+    lib.items
+        .push(import_item(&lib, "rain.mp3", "noise/noise-1.mp3".into(), 42).expect("导入应成功"));
+    lib.default_id = "noise-1".into();
     write_yaml(&path, &lib).expect("写入应成功");
 
     let text = std::fs::read_to_string(&path).expect("应能读回文件");
     assert!(text.contains("defaultId:"), "落盘字段名应为 camelCase");
-    assert!(text.contains("builtin:"), "内置种类应落盘");
+    assert!(!text.contains("builtin:"), "内置种类已移除，不应再落盘");
 
     let restored: NoiseLibrary = read_yaml(&path).expect("读取应成功").expect("文件应存在");
     assert_eq!(restored, lib, "读回内容应与写入一致");
@@ -274,12 +253,8 @@ fn rule_noise_sanitize_drops_outside_src_and_fixes_default() {
     sanitize(&mut lib, &allowed);
 
     let ids: Vec<&str> = lib.items.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        ["builtin-white", "builtin-pink", "builtin-rain", "noise-1"],
-        "越界地址与 `..` 绕行的条目都应被移除"
-    );
-    assert_eq!(lib.default_id, "builtin-white", "无效默认应回落到第一条");
+    assert_eq!(ids, ["noise-1"], "越界地址与 `..` 绕行的条目都应被移除");
+    assert_eq!(lib.default_id, "noise-1", "无效默认应回落到剩余第一条");
 
     let mut empty = NoiseLibrary {
         items: Vec::new(),
@@ -337,7 +312,8 @@ fn rule_noise_backup_recovers_corrupt_file() {
 
     std::fs::write(&path, "items: [坏掉的 YAML").expect("应能写坏主文件");
     let restored = load_at(&path, &dir);
-    assert_eq!(restored, lib, "主文件损坏时应从备份恢复出原库");
+    assert_eq!(restored.items.len(), 1, "主文件损坏时应从备份恢复出导入项");
+    assert_eq!(restored.default_id, "noise-1", "默认项应随备份恢复");
 
     std::fs::remove_dir_all(&dir).expect("应能清理临时目录");
 }

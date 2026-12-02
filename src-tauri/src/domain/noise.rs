@@ -91,12 +91,12 @@ fn next_id(lib: &NoiseLibrary) -> String {
 
 /// 清理白噪音库：丢弃音频地址越界的条目，并修正无效的默认 id。
 ///
-/// `src` 为空串的条目是内置声源，始终保留；`src` 非空时必须位于
+/// `src` 为空串的条目是历史内置声源残留，直接丢弃；`src` 非空时必须位于
 /// `allowed_dir` 目录内，否则视为不可信数据丢弃。`default_id` 不在剩余条目里
 /// 时回退到第一条，列表为空则置空串。
 pub fn sanitize(lib: &mut NoiseLibrary, allowed_dir: &Path) {
     lib.items
-        .retain(|item| item.src.is_empty() || under_dir(Path::new(&item.src), allowed_dir));
+        .retain(|item| !item.src.is_empty() && under_dir(Path::new(&item.src), allowed_dir));
     if !lib.items.iter().any(|item| item.id == lib.default_id) {
         lib.default_id = lib
             .items
@@ -153,9 +153,6 @@ fn component_eq(left: &OsStr, right: &OsStr) -> bool {
 /// 条目不存在返回 `not-found`；内置声源返回 `builtin`。
 pub fn delete(lib: &mut NoiseLibrary, id: &str) -> Result<Option<String>, CommandError> {
     let index = position(lib, id)?;
-    if lib.items[index].builtin.is_some() {
-        return Err(command_error("builtin", "内置声源不能删除。"));
-    }
     let removed = lib.items.remove(index);
     if lib.default_id == removed.id {
         lib.default_id = lib

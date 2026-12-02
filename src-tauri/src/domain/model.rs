@@ -310,47 +310,23 @@ pub struct NoiseItem {
     pub id: Id,
     /// 显示名称。
     pub name: String,
-    /// 音频文件地址，内置声源为空串。
+    /// 音频文件地址。
     pub src: String,
-    /// 内置声源种类，导入的声源为 `None`。
-    #[serde(default)]
+    /// 历史遗留字段：早期有内置声源，现已全部移除，反序列化时兼容旧配置。
+    #[serde(default, skip_serializing)]
     pub builtin: Option<NoiseBuiltin>,
-    /// 文件字节数，内置声源为 0。
+    /// 文件字节数。
     pub size: u64,
 }
 
-/// 白噪音库。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// 白噪音库：不再保留任何内置声源，全部条目来自用户导入。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoiseLibrary {
-    /// 全部声源，内置三条在前。
+    /// 全部声源，全部来自用户导入。
     pub items: Vec<NoiseItem>,
     /// 默认声源 id。
     pub default_id: Id,
-}
-
-impl Default for NoiseLibrary {
-    fn default() -> Self {
-        Self {
-            items: vec![
-                builtin_noise("builtin-white", "白噪音", NoiseBuiltin::White),
-                builtin_noise("builtin-pink", "粉红噪音", NoiseBuiltin::Pink),
-                builtin_noise("builtin-rain", "雨声", NoiseBuiltin::Rain),
-            ],
-            default_id: "builtin-white".into(),
-        }
-    }
-}
-
-/// 拼一条内置声源：`src` 为空串、`size` 为 0。
-fn builtin_noise(id: &str, name: &str, builtin: NoiseBuiltin) -> NoiseItem {
-    NoiseItem {
-        id: id.into(),
-        name: name.into(),
-        src: String::new(),
-        builtin: Some(builtin),
-        size: 0,
-    }
 }
 
 /// 一条提醒的完整定义。
