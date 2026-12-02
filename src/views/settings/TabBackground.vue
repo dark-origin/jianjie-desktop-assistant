@@ -1,8 +1,6 @@
 <script setup lang="ts">
 /**
- * 背景管理页签：内容库背景图列表与详情。
- *
- * 与视频页签共用 `LibraryPanel`，差异只在页签参数与 Mock 下发的文案。
+ * 图片管理页签：内容库图片全列表，双击弹窗预览（可缩放）。
  */
 import LibraryPanel from './LibraryPanel.vue';
 </script>

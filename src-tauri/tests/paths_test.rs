@@ -70,13 +70,16 @@ fn init_dirs_creates_base_dirs_under_home_override() {
 fn child_dirs_are_created_and_nested_under_data() {
     with_home("children", |home| {
         let noise = paths::noise_audio_dir();
-        let library = paths::library_media_dir();
+        let video = paths::video_dir();
+        let picture = paths::picture_dir();
         let data = home.join("data");
 
-        assert_eq!(noise, data.join("noise"));
-        assert_eq!(library, data.join("library"));
+        assert_eq!(noise, data.join("Audio"));
+        assert_eq!(video, data.join("video"));
+        assert_eq!(picture, data.join("picture"));
         assert!(noise.is_dir(), "音频目录应由调用创建");
-        assert!(library.is_dir(), "媒体目录应由调用创建");
+        assert!(video.is_dir(), "视频目录应由调用创建");
+        assert!(picture.is_dir(), "图片目录应由调用创建");
         assert!(paths::config_dir().is_dir(), "配置目录应由调用创建");
     });
 }

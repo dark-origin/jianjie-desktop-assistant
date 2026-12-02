@@ -48,14 +48,19 @@ pub fn cache_dir() -> PathBuf {
     ensure(root_dir().join("cache"))
 }
 
-/// 白噪音音频目录 `<root>/data/noise`，不存在时创建。
+/// 音频目录 `<root>/data/Audio`，不存在时创建。
 pub fn noise_audio_dir() -> PathBuf {
-    ensure(data_dir().join("noise"))
+    ensure(data_dir().join("Audio"))
 }
 
-/// 内容库媒体目录 `<root>/data/library`，不存在时创建。
-pub fn library_media_dir() -> PathBuf {
-    ensure(data_dir().join("library"))
+/// 视频目录 `<root>/data/video`，不存在时创建。
+pub fn video_dir() -> PathBuf {
+    ensure(data_dir().join("video"))
+}
+
+/// 图片目录 `<root>/data/picture`，不存在时创建。
+pub fn picture_dir() -> PathBuf {
+    ensure(data_dir().join("picture"))
 }
 
 /// 启动期一次性建立 config/data/cache 三个基础目录。

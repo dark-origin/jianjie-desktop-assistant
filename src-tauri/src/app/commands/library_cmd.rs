@@ -3,10 +3,12 @@
 //! 内容库与默认锁屏视频属于共享数据，绑定与删除会立即提交并同步三份设置副本；
 //! 搜索词与选中项是纯界面状态，存在 [`crate::app::commands::ui::UiState`]。
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-use serde_json::json;
 use tauri::{AppHandle, Manager, State};
+
+use tauri_plugin_dialog::DialogExt;
 
 use crate::app::commands::ui::{self, LibraryResultView, UiState};
 use crate::app::state::{self, AppState};
@@ -14,13 +16,10 @@ use crate::app::{engine, events};
 use crate::domain::error::DomainError;
 use crate::domain::library as lib_rules;
 use crate::domain::model::{
-    CommandError, Id, LibraryItem, LibraryKind, PreviewRequest, Reminder, SessionKind, ToastKind,
+    CommandError, LibraryKind, PreviewRequest, Reminder, SessionKind, ToastKind,
 };
 use crate::domain::pick::RANDOM_CONTENT;
 use crate::domain::settings;
-
-/// 演示导入的固定封面，与 Mock 一致。
-const IMPORT_COVER: &str = "/assets/stock/tea.jpg";
 
 /// 导入提示条的三个文案。
 pub struct ImportPrompt {
@@ -74,40 +73,15 @@ pub mod rules {
         }
     }
 
-    /// 导入提示条的文案。
-    pub fn import_prompt(kind: LibraryKind) -> ImportPrompt {
-        ImportPrompt {
-            title: "选择要导入的文件",
-            body: "支持 MP4、WebM、JPG、PNG；导入后自动生成封面。",
-            action_label: match kind {
-                LibraryKind::Video => "模拟导入一条视频",
-                LibraryKind::Image => "模拟导入一张背景图",
-            },
-        }
-    }
-
-    /// 导入提示条按钮要执行的命令入参。
-    pub fn import_args(kind: LibraryKind) -> serde_json::Value {
-        json!({ "kind": kind_text(kind) })
-    }
-
-    /// 按页签加一条示例内容，放在列表最前并选中。
+    /// 按页签的导入文件过滤器；扩展名与内容扫描保持一致。
     ///
     /// # Errors
-    /// 编号重复或内容不合法时返回领域错误。
-    pub fn import_done(
-        state: &mut AppState,
-        ui: &mut UiState,
-        kind: LibraryKind,
-    ) -> Result<(LibraryResultView, Vec<String>), CommandError> {
-        let id = ui.next_id(if kind == LibraryKind::Video { "v" } else { "b" });
-        let item = demo_item(kind, id);
-        let mut lib = ui::library(state);
-        lib_rules::import(&mut lib, item.clone())?;
-        let changed = ui::update_store(state, |data| data.library = lib)?;
-        *ui::query_of_mut(ui, kind) = String::new();
-        *ui::selection_of_mut(ui, kind) = item.id;
-        Ok((ui::library_view(state, ui, kind), changed))
+    /// 不认识的页签返回 `bad-kind`。
+    pub fn import_filter(kind: LibraryKind) -> (&'static str, Vec<&'static str>) {
+        match kind {
+            LibraryKind::Video => ("视频文件", vec!["mp4", "webm"]),
+            LibraryKind::Image => ("图片文件", vec!["jpg", "jpeg", "png"]),
+        }
     }
 
     /// 把一条视频设为默认锁屏视频，并同步三份设置副本。
@@ -201,6 +175,59 @@ pub mod rules {
         Ok((ui::library_view(state, ui, kind), false, changed))
     }
 
+    /// 重命名内容：校验新名后更新标题与条目 id，并给出新旧文件路径供命令层改名。
+    ///
+    /// 名字取文件主名（去扩展名）；不合法字符替换成下划线。条目 id 与标题
+    /// 一起改，保证「标题 = 文件名」的约定在重扫后依然成立。
+    ///
+    /// # Errors
+    /// 内容不存在返回 `library-not-found`；新名为空返回 `title-empty`。
+    #[allow(clippy::type_complexity)]
+    pub fn rename(
+        state: &mut AppState,
+        ui: &mut UiState,
+        id: &str,
+        value: &str,
+        old_path: Option<PathBuf>,
+    ) -> Result<
+        (
+            LibraryResultView,
+            Vec<String>,
+            Option<PathBuf>,
+            Option<PathBuf>,
+        ),
+        CommandError,
+    > {
+        let name = sanitize_name(value);
+        if name.is_empty() {
+            return Err(DomainError::new("title-empty", "名称不能为空").into());
+        }
+        let (new_path, kind) = {
+            let lib = ui::library(state);
+            let item = lib_rules::find(&lib, id)
+                .ok_or_else(|| DomainError::new("library-not-found", "内容不存在或已被删除"))?;
+            let ext = old_path
+                .as_ref()
+                .and_then(|path| path.extension().map(|ext| ext.to_os_string()))
+                .unwrap_or_default();
+            let new_path = old_path
+                .as_ref()
+                .map(|path| path.with_file_name(format!("{name}.{}", ext.to_string_lossy())));
+            (new_path, item.kind)
+        };
+        let mut lib = ui::library(state);
+        let new_id = name.clone();
+        lib_rules::rename_entry(&mut lib, id, &new_id, &name)?;
+        let changed = ui::update_store(state, |data| data.library = lib)?;
+        *ui::query_of_mut(ui, kind) = String::new();
+        Ok((
+            ui::library_view(state, ui, kind),
+            changed,
+            old_path,
+            new_path,
+        ))
+    }
+
     /// 组装内容预览请求。
     pub fn preview_request(state: &AppState, id: &str) -> Option<(LibraryKind, PreviewRequest)> {
         let lib = ui::library(state);
@@ -225,30 +252,14 @@ pub mod rules {
         }
     }
 
-    /// 按页签构造演示导入条目。
-    fn demo_item(kind: LibraryKind, id: Id) -> LibraryItem {
-        match kind {
-            LibraryKind::Video => LibraryItem {
-                id,
-                kind,
-                title: "新导入的视频".to_string(),
-                cover: IMPORT_COVER.to_string(),
-                src: String::new(),
-                duration: 240,
-                tip: "刚刚导入的内容，先看一遍再绑定到提醒".to_string(),
-                alt: "视频封面占位图".to_string(),
-            },
-            LibraryKind::Image => LibraryItem {
-                id,
-                kind,
-                title: "新导入的背景图".to_string(),
-                cover: IMPORT_COVER.to_string(),
-                src: IMPORT_COVER.to_string(),
-                duration: 0,
-                tip: String::new(),
-                alt: "背景图占位图".to_string(),
-            },
-        }
+    /// 清洗文件名：去首尾空白，替换 Windows 非法字符；结果可能为空。
+    fn sanitize_name(value: &str) -> String {
+        const ILLEGAL: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+        value
+            .trim()
+            .chars()
+            .map(|ch| if ILLEGAL.contains(&ch) { '_' } else { ch })
+            .collect::<String>()
     }
 
     /// 把一批提醒里指向被删内容的选择回落到随机轮换，需求 R04-11。
@@ -332,54 +343,179 @@ pub fn lib_select(
     Ok(view)
 }
 
-/// 弹出演示导入提示条。
+/// 弹系统文件对话框多选导入；真实复制进内容目录后触发重扫。
+///
+/// 复制完成的清单由 [`crate::app::library_scan`] 后台扫描回填，广播
+/// `data://changed` 与 `library://changed` 后各窗口自动刷新。取消选择时
+/// 返回现状。
+///
+/// # Errors
+///
+/// 打开文件对话框失败或创建内容目录失败时返回对应错误。
 #[tauri::command]
-pub fn lib_import(
+pub async fn lib_import(
     kind: Option<String>,
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<LibraryResultView, CommandError> {
     let kind = ui::kind_arg(kind.as_deref());
-    let prompt = rules::import_prompt(kind);
+    let pick_app = app.clone();
+    let (_filter, sources) = tauri::async_runtime::spawn_blocking(move || {
+        let filter = rules::import_filter(kind);
+        let picked = pick_files(&pick_app, filter.clone());
+        (filter, picked)
+    })
+    .await
+    .map_err(|err| DomainError::new("io", format!("打开文件对话框失败：{err}")))?;
     let view = {
         let guard = state::lock(&state);
         let mut ui = ui::lock_ui();
         rules::view(&guard, &mut ui, kind)
     };
-    ui::toast_action(
-        &app,
-        ToastKind::Warn,
-        prompt.title,
-        prompt.body,
-        prompt.action_label,
-        "lib-import-done",
-        rules::import_args(kind),
+    if sources.is_empty() {
+        return Ok(view);
+    }
+    let dir = crate::app::library_scan::content_dir(&app, kind);
+    std::fs::create_dir_all(&dir)
+        .map_err(|err| DomainError::new("io", format!("创建内容目录失败：{err}")))?;
+    let mut copied = 0usize;
+    let mut skipped = 0usize;
+    for source in &sources {
+        match copy_into(&dir, source) {
+            Ok(()) => copied += 1,
+            Err(message) => {
+                eprintln!("[library] 导入跳过 {}：{message}", source.display());
+                skipped += 1;
+            }
+        }
+    }
+    eprintln!(
+        "[library] 导入完成 copied={copied} skipped={skipped} total={}",
+        sources.len()
     );
+    // 内容库由扫描式填充：复制完成后重扫一次，条目、时长与封面随之更新。
+    crate::app::library_scan::spawn(&app);
+    let (title, body) = if skipped == 0 {
+        (
+            format!("已导入 {copied} 个文件"),
+            format!("内容目录：{}", dir.display()),
+        )
+    } else {
+        (
+            format!("已导入 {copied} 个，跳过 {skipped} 个"),
+            "不支持的扩展名或复制失败，详见运行日志".to_string(),
+        )
+    };
+    ui::toast(&app, ToastKind::Ok, &title, &body);
     Ok(view)
 }
 
-/// 完成演示导入：加一条示例内容并选中。
+/// 弹系统文件对话框多选文件；取消时返回空清单。
+///
+/// 会阻塞当前线程，必须由 [`tauri::async_runtime::spawn_blocking`] 调用。
+fn pick_files(app: &AppHandle, filter: (&str, Vec<&str>)) -> Vec<PathBuf> {
+    app.dialog()
+        .file()
+        .set_title(filter.0)
+        .add_filter(filter.0, &filter.1)
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|path| path.into_path().ok())
+        .collect()
+}
+
+/// 把一个文件复制进内容目录；扩展名不合法或同名冲突时返回错误消息。
+fn copy_into(dir: &std::path::Path, source: &std::path::Path) -> Result<(), String> {
+    let Some(name) = source.file_name().map(|name| name.to_os_string()) else {
+        return Err("无法读取文件名".into());
+    };
+    let ext = source
+        .extension()
+        .map(|value| value.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    const IMPORT_EXTS: [&str; 5] = ["mp4", "webm", "jpg", "jpeg", "png"];
+    if !IMPORT_EXTS.contains(&ext.as_str()) {
+        return Err(format!("不支持的扩展名：{ext}"));
+    }
+    let target = dir.join(name);
+    if target.exists() {
+        return Err("内容目录里已有同名文件".into());
+    }
+    std::fs::copy(source, &target).map_err(|err| format!("复制失败：{err}"))?;
+    Ok(())
+}
+
+/// 重命名内容：同时更新内存标题与物理文件名。
 #[tauri::command]
-pub fn lib_import_done(
-    kind: Option<String>,
+pub fn lib_rename(
+    id: String,
+    value: String,
     app: AppHandle,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<LibraryResultView, CommandError> {
-    let kind = ui::kind_arg(kind.as_deref());
-    let (view, changed) = {
+    let old_path = crate::app::library_scan::find_entry_file(&app, &id);
+    let outcome = {
         let mut guard = state::lock(&state);
         let mut ui = ui::lock_ui();
-        rules::import_done(&mut guard, &mut ui, kind)?
+        rules::rename(&mut guard, &mut ui, &id, &value, old_path)
+    };
+    let (view, changed, old_path, new_path) = match outcome {
+        Ok(result) => result,
+        Err(err) => {
+            ui::toast(&app, ToastKind::Warn, "重命名失败", err.message.clone());
+            publish(&app, LibraryKind::Video);
+            return Err(err);
+        }
     };
     ui::finish(&app, &changed)?;
-    publish(&app, kind);
-    let (title, body) = if kind == LibraryKind::Video {
-        ("已导入 1 个视频", "新导入的视频 · 04:00")
-    } else {
-        ("已导入 1 张背景图", "新导入的背景图")
-    };
-    ui::toast(&app, ToastKind::Ok, title, body);
+    if let (Some(old_path), Some(new_path)) = (old_path, new_path) {
+        if let Err(err) = std::fs::rename(&old_path, &new_path) {
+            eprintln!(
+                "[library] 重命名文件失败 {} → {}：{err}",
+                old_path.display(),
+                new_path.display()
+            );
+            ui::toast(
+                &app,
+                ToastKind::Warn,
+                "标题已更新，重命名文件失败",
+                err.to_string(),
+            );
+        } else {
+            // 文件名变了，条目 id 跟着变；重扫后清单与封面缓存重新对齐。
+            crate::app::library_scan::spawn(&app);
+        }
+    }
+    publish(&app, view.kind);
     Ok(view)
+}
+
+/// 触发一次内容目录重扫：读取目录下所有文件，符合规范的重新入列表。
+#[tauri::command]
+pub fn lib_rescan(app: AppHandle) {
+    eprintln!("[library] 手动触发内容目录重扫");
+    crate::app::library_scan::spawn(&app);
+}
+
+/// 在系统文件管理器里打开当前页签对应的内容目录。
+///
+/// # Errors
+///
+/// 创建目录或调用系统打开失败时返回 `io`。
+#[tauri::command]
+pub fn lib_open_dir(kind: Option<String>, app: AppHandle) -> Result<(), CommandError> {
+    let kind = ui::kind_arg(kind.as_deref());
+    let dir = crate::app::library_scan::content_dir(&app, kind);
+    std::fs::create_dir_all(&dir)
+        .map_err(|err| DomainError::new("io", format!("创建内容目录失败：{err}")))?;
+    use tauri_plugin_opener::OpenerExt;
+    if let Err(err) = app.opener().open_path(dir.to_string_lossy(), None::<&str>) {
+        eprintln!("[library] 打开内容目录失败 {}：{err}", dir.display());
+        return Err(DomainError::new("io", format!("打开目录失败：{err}")).into());
+    }
+    eprintln!("[library] 已打开内容目录 {}", dir.display());
+    Ok(())
 }
 
 /// 预览一条内容：进入锁屏预览。

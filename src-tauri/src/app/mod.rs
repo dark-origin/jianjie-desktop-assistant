@@ -123,12 +123,14 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::library_cmd::library_get,
             commands::library_cmd::lib_search,
             commands::library_cmd::lib_import,
-            commands::library_cmd::lib_import_done,
+            commands::library_cmd::lib_rename,
             commands::library_cmd::lib_select,
             commands::library_cmd::lib_preview,
             commands::library_cmd::lib_bind,
             commands::library_cmd::lib_delete,
             commands::library_cmd::lib_field,
+            commands::library_cmd::lib_open_dir,
+            commands::library_cmd::lib_rescan,
             // templates 组（19）
             commands::tpl_cmd::templates_get,
             commands::tpl_cmd::tpl_select,
@@ -234,7 +236,7 @@ pub fn build() -> Builder<tauri::Wry> {
             // 存档恢复（含首启播种）必须先于托盘与热键：窗口 WebView 在 setup 之前
             // 已开始跑 JS，任何命令都可能先到这里拉快照，晚恢复会让前端拿到空数据。
             engine::restore_shared(app.handle());
-            // 音频在便携根的 data/noise 下，静态 conf 表达不了 exe 同级目录，运行期放行。
+            // 音频在便携根的 data/Audio 下，静态 conf 表达不了 exe 同级目录，运行期放行。
             use tauri::Manager;
             if let Err(err) = app
                 .asset_protocol_scope()

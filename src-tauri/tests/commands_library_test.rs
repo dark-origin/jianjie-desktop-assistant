@@ -36,26 +36,57 @@ fn lib_search_filters_by_title_and_resets_selection() {
 }
 
 #[test]
-fn lib_import_shows_file_picker_prompt() {
-    let prompt = rules::import_prompt(LibraryKind::Image);
-    assert_eq!(prompt.action_label, "模拟导入一张背景图");
-    assert_eq!(
-        rules::import_args(LibraryKind::Video),
-        serde_json::json!({ "kind": "video" })
-    );
+fn lib_import_filter_matches_tab_kind() {
+    let (name, video_exts) = rules::import_filter(LibraryKind::Video);
+    assert_eq!(name, "视频文件");
+    assert!(video_exts.contains(&"mp4"));
+    assert!(video_exts.contains(&"webm"));
+    let (name, image_exts) = rules::import_filter(LibraryKind::Image);
+    assert_eq!(name, "图片文件");
+    assert!(image_exts.contains(&"jpg"));
+    assert!(image_exts.contains(&"png"));
 }
 
 #[test]
-fn lib_import_done_adds_demo_item_and_commits() {
+fn lib_rename_updates_id_title_and_migrates_default_video() {
     let mut state = support::state();
     let mut ui = support::ui();
-    let (view, changed) = rules::import_done(&mut state, &mut ui, LibraryKind::Video).unwrap();
-    assert_eq!(view.items.len(), 3);
+    // 测试环境没有真实文件，把内容目录指向临时目录并放一个对应文件。
+    let dir = std::env::temp_dir().join(format!("jianjie-lib-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let old = dir.join("v1.mp4");
+    std::fs::write(&old, b"x").unwrap();
+
+    let (view, changed, old_path, new_path) =
+        rules::rename(&mut state, &mut ui, "v1", "  新名字  ", Some(old.clone())).unwrap();
     assert!(changed.contains(&"library".to_string()));
-    let added = view.items.first().unwrap();
-    assert_eq!(added.title, "新导入的视频");
-    assert_eq!(view.selected_id, added.id);
-    assert_eq!(state.store.data().unwrap().library.items.len(), 5);
+    assert_eq!(view.kind, LibraryKind::Video);
+    assert_eq!(old_path.unwrap(), old);
+    assert_eq!(new_path.unwrap(), dir.join("新名字.mp4"));
+    let lib = &state.store.data().unwrap().library;
+    assert!(
+        lib.items
+            .iter()
+            .any(|item| item.id == "新名字" && item.title == "新名字")
+    );
+    assert_eq!(
+        lib.default_video_id.as_deref(),
+        Some("新名字"),
+        "默认视频 id 应随重命名迁移"
+    );
+    assert_eq!(
+        rules::rename(&mut state, &mut ui, "missing", "x", None)
+            .unwrap_err()
+            .code,
+        "library-not-found"
+    );
+    assert_eq!(
+        rules::rename(&mut state, &mut ui, "新名字", "   ", None)
+            .unwrap_err()
+            .code,
+        "title-empty"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

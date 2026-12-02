@@ -149,6 +149,44 @@ pub fn update_title(library: &mut Library, id: &str, title: &str) -> DomainResul
     Ok(item.title.clone())
 }
 
+/// 重命名内容：同时改条目 id 与标题，保持「标题 = 文件名」的约定。
+///
+/// 引用该条目的默认视频 id 一并迁移；提醒里的内容引用由调用方在重扫后校正。
+///
+/// # Errors
+/// 内容不存在返回 `library-not-found`；新名为空返回 `title-empty`；
+/// 新 id 与其它条目冲突返回 `duplicate-id`。
+pub fn rename_entry(
+    library: &mut Library,
+    id: &str,
+    new_id: &str,
+    new_title: &str,
+) -> DomainResult<String> {
+    let trimmed = new_title.trim();
+    if trimmed.is_empty() {
+        return Err(DomainError::new("title-empty", "名称不能为空"));
+    }
+    if library
+        .items
+        .iter()
+        .any(|entry| entry.id == new_id && entry.id != id)
+    {
+        return Err(DomainError::new("duplicate-id", "已有同名内容"));
+    }
+    let item = library
+        .items
+        .iter_mut()
+        .find(|item| item.id == id)
+        .ok_or_else(|| DomainError::new("library-not-found", "内容不存在或已被删除"))?;
+    item.id = new_id.to_string();
+    item.title = trimmed.to_string();
+    item.alt = trimmed.to_string();
+    if library.default_video_id.as_deref() == Some(id) {
+        library.default_video_id = Some(new_id.to_string());
+    }
+    Ok(item.title.clone())
+}
+
 /// 导入一条内容：校验后放到列表最前，需求 R04-03。
 ///
 /// # Errors

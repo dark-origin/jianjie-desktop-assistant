@@ -37,8 +37,13 @@ export const useLibraryStore = defineStore('library', () => {
    * @param args 命令入参。
    * @returns 命令原始返回值，调用方按命令签名收窄。
    */
-  async function dispatch<T = unknown>(name: string, args?: Record<string, unknown>): Promise<T> {
-    const result = await callCommand<unknown>(name, args);
+  async function dispatch<T = unknown>(
+    name: string,
+    args?: Record<string, unknown>,
+    timeoutMs?: number,
+  ): Promise<T> {
+    // 导入会弹出系统文件对话框，可能停留很久，不设超时；其它命令走默认超时。
+    const result = await callCommand<unknown>(name, args, name === 'lib-import' ? 0 : timeoutMs);
     const decoded = decodeCommandResult(result);
     if (decoded) {
       applyAlsoViews(decoded.also);
@@ -56,5 +61,10 @@ export const useLibraryStore = defineStore('library', () => {
     return subscribe<LibraryView>(EVENT_NAMES.libraryChanged, setView);
   }
 
-  return { state, setView, load, dispatch, onEvent };
+  /** 触发一次内容目录重扫；扫描完成后由 `library://changed` 刷新列表。 */
+  async function rescan(): Promise<void> {
+    await callCommand('lib-rescan');
+  }
+
+  return { state, setView, load, dispatch, onEvent, rescan };
 });

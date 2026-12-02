@@ -34,8 +34,8 @@ const NAV: readonly { id: SettingsTab; label: string; icon: IconName }[] = [
 /** 内容库三项：在导航底部、分割线与今日任务模板之后集中展示。 */
 const NAV_CONTENT: readonly { id: SettingsTab; label: string; icon: IconName }[] = [
   { id: 'video', label: '视频管理', icon: 'video' },
-  { id: 'image', label: '背景管理', icon: 'image' },
-  { id: 'noise', label: '白噪音管理', icon: 'wave' },
+  { id: 'image', label: '图片管理', icon: 'image' },
+  { id: 'noise', label: '音频管理', icon: 'wave' },
 ];
 
 const settings = useSettingsStore();
@@ -157,7 +157,7 @@ function save(): void {
           <TabGeneral v-else />
         </div>
         <div class="set-actions">
-          <span v-show="dirty" class="dirty" id="dirty"><i />有未保存的修改</span>
+          <span class="dirty" :class="{ 'is-hidden': !dirty }" id="dirty"><i />有未保存的修改</span>
           <button type="button" class="btn btn-quiet" data-act="settings-cancel" @click="cancel">取消</button>
           <button type="button" class="btn btn-ghost" data-act="settings-apply" :disabled="!dirty" @click="apply">应用</button>
           <button type="button" class="btn btn-primary" data-act="settings-save" :disabled="!dirty" @click="save">保存</button>

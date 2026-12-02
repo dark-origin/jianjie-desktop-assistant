@@ -322,3 +322,19 @@
     height: clamp(420px, 66vh, 620px)
   }
 }
+
+/* 全宽列表布局：内容库页签去掉右侧详情区后，列表占满整个窗口。 */
+.lib-full.lib {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lib-panel .lib-full {
+  height: 100%
+}
+
+/* 卡片底部时长行：位于标题上一行。 */
+.cc-dur {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums
+}

@@ -1,19 +1,24 @@
 <script setup lang="ts">
 /**
- * 内容库页签主体：搜索、导入、说明行、卡片列表与右侧详情。
+ * 内容库页签主体：顶部说明、搜索、导入与全宽卡片列表。
  *
- * 视频页签与背景管理页签共用本组件，差异全部来自 Mock 视图（提示语、按钮文案、
- * 说明行、条数与详情）。本组件只保存输入框焦点这类界面状态，搜索词与选中项都在 Mock。
+ * 视频页签与图片页签共用本组件。列表占据整个窗口，没有右侧详情区；
+ * 双击视频弹窗播放、双击图片放大预览；右键卡片弹出重命名 / 详情 / 删除菜单。
+ * 标题即文件名，重命名会同步重命名物理文件（Rust `lib_rename`）。
  */
-import { computed, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import type { LibraryKind } from '../../api/types';
+import type { LibraryItem } from '../../api/types';
 import { useLibraryStore } from '../../stores/useLibraryStore';
-import LibraryDetail from './LibraryDetail.vue';
+import { confirm } from '../../composables/useConfirm';
+import AppIcon from '../../components/AppIcon.vue';
+import LibraryContextMenu from './LibraryContextMenu.vue';
+import LibraryItemDialog from './LibraryItemDialog.vue';
+import type { LibraryKind } from '../../api/types';
 import type { LibraryResult } from './libraryTypes';
 
 const props = defineProps<{
-  /** 当前页签：视频或背景图。 */
+  /** 当前页签：视频或图片。 */
   kind: LibraryKind;
 }>();
 
@@ -21,6 +26,22 @@ const library = useLibraryStore();
 
 /** 当前页签的视图；首次加载前为 `null`。 */
 const view = computed<LibraryResult | null>(() => library.state as LibraryResult | null);
+
+/** 常驻的导入要求说明：格式、建议尺寸与封面说明，按页签区分，置于窗口顶部。 */
+const importHint = computed(() =>
+  props.kind === 'video'
+    ? '支持导入 MP4、WebM 视频，建议 1920×1080（16:9）横屏；导入后自动生成封面。'
+    : '支持导入 JPG、PNG 图片，建议 1920×1080（16:9）横屏；导入后自动生成封面。',
+);
+
+/** 导入流程是否在途：系统文件对话框未关闭前禁用按钮，避免重复弹窗。 */
+const importing = ref(false);
+
+/** 右键菜单的定位与目标条目。 */
+const menu = ref<{ x: number; y: number; item: LibraryItem } | null>(null);
+
+/** 弹窗（视频播放 / 图片预览）当前条目。 */
+const dialogItem = ref<LibraryItem | null>(null);
 
 /**
  * 发一条内容库命令。
@@ -36,6 +57,39 @@ onMounted(() => {
   run('lib-search', { kind: props.kind, query: '', reset: true });
 });
 
+onBeforeUnmount(() => {
+  closeMenu();
+});
+
+/** 关闭右键菜单。 */
+function closeMenu(): void {
+  menu.value = null;
+  window.removeEventListener('click', closeMenu);
+}
+
+/**
+ * 打开导入流程：多选导入，真实复制进内容目录后自动重扫。
+ */
+async function startImport(): Promise<void> {
+  if (importing.value) return;
+  importing.value = true;
+  try {
+    await library.dispatch('lib-import', { kind: props.kind });
+  } finally {
+    importing.value = false;
+  }
+}
+
+/** 在系统文件管理器里打开当前页签的内容目录。 */
+function openDir(): void {
+  void library.dispatch('lib-open-dir', { kind: props.kind });
+}
+
+/** 重新读取内容目录：扫描全部文件，符合规范的直接显示到列表。 */
+function refresh(): void {
+  library.rescan();
+}
+
 /**
  * 搜索框输入：边输入边过滤，只比标题。
  *
@@ -47,28 +101,80 @@ function search(event: Event): void {
 }
 
 /**
- * 选中一张卡片。
+ * 单击卡片：只更新选中态。
  *
- * @param id 内容 id
+ * @param item 被点中的条目
  */
-function select(id: string): void {
-  run('lib-select', { id });
+function select(item: LibraryItem): void {
+  run('lib-select', { id: item.id, kind: props.kind });
 }
 
-/** 弹出演示导入提示条。 */
-function startImport(): void {
-  run('lib-import', { kind: props.kind });
+/**
+ * 双击卡片：视频弹窗播放，图片放大预览。
+ *
+ * @param item 被双击的条目
+ */
+function activate(item: LibraryItem): void {
+  dialogItem.value = item;
 }
 
-/** 把秒数格式化成卡片右下角的 `mm:ss`。 */
+/**
+ * 右键卡片：弹出操作菜单。
+ *
+ * @param item 目标条目
+ * @param event 右键事件
+ */
+function openMenu(item: LibraryItem, event: MouseEvent): void {
+  event.preventDefault();
+  menu.value = { x: event.clientX, y: event.clientY, item };
+  // 点其它位置就收起菜单。
+  window.addEventListener('click', closeMenu, { once: true });
+}
+
+/** 菜单里点「重命名」。 */
+function onRename(value: string): void {
+  const target = menu.value?.item;
+  closeMenu();
+  if (!target || !value.trim() || value === target.title) return;
+  run('lib-rename', { id: target.id, value });
+}
+
+/** 菜单里点「详情信息」：打开弹窗展示。 */
+function onDetail(): void {
+  const target = menu.value?.item;
+  closeMenu();
+  if (!target) return;
+  dialogItem.value = target;
+}
+
+/** 菜单里点「删除」。 */
+async function onDelete(): Promise<void> {
+  const target = menu.value?.item;
+  closeMenu();
+  if (!target) return;
+  const ok = await confirm({
+    title: `删除${target.type === 'video' ? '视频' : '图片'}`,
+    body: `“${target.title}” 会连同文件一起从内容目录删除。`,
+    okLabel: '删除',
+    danger: true,
+  });
+  if (ok) run('lib-delete', { id: target.id, kind: props.kind });
+}
+
+/** 把秒数格式化成卡片上的 `mm:ss`。 */
 function fmt(totalSeconds: number): string {
   const safe = Math.max(0, Math.round(totalSeconds));
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
 }
+
+/** 关闭条目弹窗。 */
+function closeDialog(): void {
+  dialogItem.value = null;
+}
 </script>
 
 <template>
-  <div v-if="view" class="lib">
+  <div v-if="view" class="lib lib-full">
     <div class="lib-main">
       <div class="lib-bar">
         <div class="search-wrap">
@@ -90,25 +196,34 @@ function fmt(totalSeconds: number): string {
             id="lib-search"
             type="search"
             data-act="lib-search"
-            :placeholder="view.searchPlaceholder"
-            :aria-label="view.searchPlaceholder"
+            placeholder="搜索"
+            aria-label="搜索"
             :value="view.query"
             @input="search"
           />
         </div>
         <div class="grow" />
-        <button class="btn btn-ghost btn-sm" data-act="lib-import" @click="startImport">
-          {{ view.importLabel }}
+        <button
+          class="btn btn-quiet btn-sm"
+          data-act="lib-refresh"
+          aria-label="刷新列表"
+          @click="refresh"
+        >
+          刷新
+        </button>
+        <button class="btn btn-quiet btn-sm" data-act="lib-open-dir" @click="openDir">打开目录</button>
+        <button
+          class="btn btn-ghost btn-sm"
+          data-act="lib-import"
+          :disabled="importing"
+          @click="startImport"
+        >
+          <AppIcon name="plus" :size="12" />
+          {{ importing ? '导入中…' : props.kind === 'video' ? '导入视频' : '导入图片' }}
         </button>
       </div>
-      <div class="lib-bar lib-bar-sub">
-        <div class="chip-row" id="lib-groups">
-          <span class="hint">{{ view.hintText }}</span>
-        </div>
-        <div class="grow" />
-        <span class="hint" id="lib-count">{{ view.countText }}</span>
-      </div>
-      <div class="lib-grid" id="lib-grid" role="listbox" :aria-label="view.listLabel">
+      <p class="hint lib-import-hint" id="lib-hint">{{ importHint }}</p>
+      <div class="lib-grid" id="lib-grid" role="listbox" :aria-label="props.kind === 'video' ? '视频列表' : '图片列表'">
         <button
           v-for="item in view.items"
           :key="item.id"
@@ -118,31 +233,45 @@ function fmt(totalSeconds: number): string {
           data-act="lib-select"
           :data-id="item.id"
           :aria-selected="item.id === view.selectedId"
-          @click="select(item.id)"
+          @click="select(item)"
+          @dblclick="activate(item)"
+          @contextmenu="openMenu(item, $event)"
         >
           <span class="cc-media">
             <img
               class="od-media od-media-cover"
-              :src="item.type === 'video' ? item.cover : item.src"
+              :src="item.cover || item.src"
               :alt="item.alt || item.title"
               width="1280"
               height="853"
               loading="lazy"
             />
-            <span v-if="item.type === 'video'" class="dur">{{ fmt(item.duration) }}</span>
+            <span v-if="item.type === 'video' && item.duration > 0" class="dur">{{ fmt(item.duration) }}</span>
           </span>
           <span v-if="item.id === view.defaultVideoId" class="cc-badge">锁屏</span>
           <span class="cc-body">
+            <span v-if="item.type === 'video' && item.duration > 0" class="cc-dur">{{ fmt(item.duration) }}</span>
             <span class="cc-title od-clamp-2">{{ item.title }}</span>
-            <span v-if="item.type === 'image'" class="cc-meta">背景图</span>
           </span>
         </button>
         <p v-if="view.items.length === 0" class="hint lib-empty">
-          没有匹配的内容。<br />换个分类，或先导入视频 / 图片再回来。
+          {{ props.kind === 'video' ? '还没有视频。' : '还没有图片。' }}<br />点右上角按钮导入文件。
         </p>
       </div>
     </div>
-    <LibraryDetail :item="view.detail" :aria-label="view.detailLabel" />
+    <Teleport to="body">
+      <LibraryContextMenu
+        v-if="menu"
+        :x="menu.x"
+        :y="menu.y"
+        @rename="onRename"
+        @detail="onDetail"
+        @delete="onDelete"
+      />
+    </Teleport>
+    <Teleport to="body">
+      <LibraryItemDialog v-if="dialogItem" :item="dialogItem" @close="closeDialog" />
+    </Teleport>
   </div>
 </template>
 

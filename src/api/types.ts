@@ -305,28 +305,28 @@ export interface LibraryView {
   dirPath: string;
 }
 
-/** 内置白噪音的种类，决定合成算法与默认名称。 */
+/** 历史遗留字段：早期内置声源的种类，现仅用于兼容旧配置反序列化。 */
 export type NoiseBuiltin = 'white' | 'pink' | 'rain';
 
-/** 一条白噪音：内置三条固定 id，导入项由用户文件生成。 */
+/** 一条音频声源，全部来自用户导入。 */
 export interface NoiseItem {
-  /** 噪音 id；内置项形如 `builtin-white`。 */
+  /** 声源 id，形如 `noise-1`。 */
   id: string;
   /** 列表显示名。 */
   name: string;
-  /** 音频地址；内置项为空串，由前端合成播放。 */
+  /** 音频文件地址。 */
   src: string;
-  /** 内置种类；导入项为 `null`。 */
+  /** 历史遗留字段，恒为 `null`。 */
   builtin: NoiseBuiltin | null;
-  /** 文件大小，字节；内置项为 0。 */
+  /** 文件大小，字节。 */
   size: number;
 }
 
-/** 白噪音管理视图，设置中心噪音页签与锁屏、弹窗共用。 */
+/** 音频管理视图，设置中心音频页签与锁屏、弹窗共用。 */
 export interface NoiseView {
-  /** 全部可用噪音，内置三条在前。 */
+  /** 全部声源，均来自用户导入。 */
   items: NoiseItem[];
-  /** 默认噪音 id，缺省为 `builtin-white`。 */
+  /** 默认声源 id，没有声源时为空串。 */
   defaultId: string;
 }
 

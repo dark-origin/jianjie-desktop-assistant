@@ -46,8 +46,11 @@ pub struct ScannedItem {
     pub duration: u32,
 }
 
-/// 内容文件夹的绝对路径：设置里是空串时用应用数据目录下的 `content`。
-pub fn content_dir(app: &AppHandle) -> PathBuf {
+/// 内容文件夹的绝对路径：设置里是空串时用 `data/video` 与 `data/picture` 两个子目录。
+///
+/// 设置项 `content_dir` 仍然有效：非空时两个类型共用它指定的根，导入分别落在
+/// 其下的 `video` / `picture` 子目录；为空时用数据目录下的固定子目录。
+pub fn content_dir(app: &AppHandle, kind: LibraryKind) -> PathBuf {
     let configured = app
         .try_state::<Mutex<AppState>>()
         .and_then(|manager| {
@@ -58,11 +61,14 @@ pub fn content_dir(app: &AppHandle) -> PathBuf {
                 .map(|data| data.config_applied.content_dir.trim().to_string())
         })
         .unwrap_or_default();
-    if configured.is_empty() {
-        // 内容目录的默认落点跟着便携存储根的数据目录走。
-        crate::repo::paths::data_dir().join("content")
+    let root = if configured.is_empty() {
+        crate::repo::paths::data_dir()
     } else {
         PathBuf::from(configured)
+    };
+    match kind {
+        LibraryKind::Video => root.join("video"),
+        LibraryKind::Image => root.join("picture"),
     }
 }
 
@@ -80,24 +86,33 @@ pub fn spawn(app: &AppHandle) {
     if state::lock(&manager).store.data().is_none() {
         return;
     }
-    let dir = content_dir(app);
+    let video_dir = content_dir(app, LibraryKind::Video);
+    let picture_dir = content_dir(app, LibraryKind::Image);
     let covers = covers_dir(app);
-    crate::app::commands::ui::lock_ui().library_dir = dir.display().to_string();
-    allow_scope(app, &dir, &covers);
+    // 界面只展示一个「内容目录」提示，取视频目录；两个目录都放行资源访问。
+    crate::app::commands::ui::lock_ui().library_dir = video_dir.display().to_string();
+    allow_scope(app, &video_dir, &covers);
+    allow_scope(app, &picture_dir, &covers);
     if let Err(err) = fs::create_dir_all(&covers) {
         eprintln!("[library] 创建封面目录失败 {}：{err}", covers.display());
     }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        let scan_dir = dir.clone();
+        let scan_video = video_dir.clone();
+        let scan_picture = picture_dir.clone();
         let scan_covers = covers.clone();
-        let entries =
-            tauri::async_runtime::spawn_blocking(move || scan_entries(&scan_dir, &scan_covers))
-                .await
-                .unwrap_or_else(|err| {
-                    eprintln!("[library] 扫描任务失败：{err}");
-                    Vec::new()
-                });
+        let entries = tauri::async_runtime::spawn_blocking(move || {
+            // 视频与图片分目录扫描，合并后仍按文件名排序。
+            let mut all = scan_entries(&scan_video, &scan_covers);
+            all.extend(scan_entries(&scan_picture, &scan_covers));
+            all.sort_by(|a, b| a.id.cmp(&b.id));
+            all
+        })
+        .await
+        .unwrap_or_else(|err| {
+            eprintln!("[library] 扫描任务失败：{err}");
+            Vec::new()
+        });
         let library = build_library(&entries, |path| file_url(&handle, path));
         apply(&handle, library);
     });
@@ -108,13 +123,7 @@ pub fn spawn(app: &AppHandle) {
 /// 顺带清掉这条内容的封面缓存；文件不在目录里时返回 `None`，由调用方按
 /// 「只删内存条目」处理。
 pub fn delete_entry_file(app: &AppHandle, id: &str) -> Option<PathBuf> {
-    let dir = content_dir(app);
-    let entry = fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.is_file() && file_stem(path).as_deref() == Some(id))?;
+    let entry = find_entry_file(app, id)?;
     let removed = match fs::remove_file(&entry) {
         Ok(()) => Some(entry),
         Err(err) => {
@@ -129,6 +138,25 @@ pub fn delete_entry_file(app: &AppHandle, id: &str) -> Option<PathBuf> {
         eprintln!("[library] 删除封面缓存失败 {}：{err}", cached.display());
     }
     removed
+}
+
+/// 在两个内容目录（video / picture）里找 id 对应的文件。
+///
+/// 都找不到时返回 `None`；被视频封面 sidecar 排除的图片也会被找到，
+/// 但调用方只在删除与重命名时用它，与扫描的展示规则无冲突。
+pub fn find_entry_file(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    entry_file_of(&content_dir(app, LibraryKind::Video), id)
+        .or_else(|| entry_file_of(&content_dir(app, LibraryKind::Image), id))
+}
+
+/// 在目录里找 id 对应的文件：文件名去扩展名等于 id 的第一个文件。
+pub fn entry_file_of(dir: &Path, id: &str) -> Option<PathBuf> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.is_file() && file_stem(path).as_deref() == Some(id))
 }
 
 /// 扫描一个目录，返回按文件名排序的条目。
