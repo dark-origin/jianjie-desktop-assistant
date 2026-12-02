@@ -36,12 +36,6 @@ jobs:
             rust_targets: x86_64-unknown-linux-gnu
             bundles: deb,appimage
             artifact: linux-x64
-          - label: macOS Universal
-            runner: macos-latest
-            target: universal-apple-darwin
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-            bundles: app,dmg
-            artifact: macos-universal
 
     runs-on: ${{ matrix.runner }}
 
@@ -93,9 +87,9 @@ jobs:
             |---|---|
             | Windows | `*-setup.exe`（NSIS 安装包）、`*.msi` |
             | Linux | `.deb`、`.AppImage` |
-            | macOS | `.dmg`、`.app.zip`（Universal，Intel 与 Apple Silicon 通用） |
 
-            安装包未做代码签名，首次运行会被系统提示「未知开发者」，需自行放行。
+            Windows 安装包未做代码签名，首次运行会被 SmartScreen 提示「未知发布者」：
+            点「更多信息 → 仍要运行」即可放行。
           releaseDraft: true
           prerelease: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
