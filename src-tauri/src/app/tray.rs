@@ -89,7 +89,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
                 windows::show_main(tray.app_handle(), "settings");
             }
         });
-    if let Some(icon) = render_icon(app, visual.style, visual.dot) {
+    if let Some(icon) = render_icon(app, visual.dot) {
         builder = builder.icon(icon);
     }
     builder.build(app)?;
@@ -109,7 +109,7 @@ pub fn refresh(app: &AppHandle) {
         return;
     };
     if icon_changed
-        && let Some(icon) = render_icon(app, visual.style, visual.dot)
+        && let Some(icon) = render_icon(app, visual.dot)
         && let Err(err) = tray.set_icon(Some(icon))
     {
         eprintln!("[tray] 更新图标失败：{err}");
@@ -228,12 +228,14 @@ fn tooltip(status: &str) -> String {
 }
 
 /// 生成带状态圆点的新图标；应用没有默认图标时返回 `None`。
-fn render_icon(app: &AppHandle, style: TrayStyle, dot: TrayDotState) -> Option<Image<'static>> {
+///
+/// 暂停时整体灰化图标，恢复后回到彩色：颜色与样式随提醒开关状态变化。
+fn render_icon(app: &AppHandle, dot: TrayDotState) -> Option<Image<'static>> {
     let base = app.default_window_icon()?;
     let width = base.width();
     let height = base.height();
     let mut rgba = base.rgba().to_vec();
-    if style == TrayStyle::Mono {
+    if dot == TrayDotState::Paused {
         to_gray(&mut rgba);
     }
     draw_dot(&mut rgba, width, height, dot);

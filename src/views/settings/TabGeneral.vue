@@ -33,11 +33,6 @@ const LANGS: readonly { value: string; label: string }[] = [
   { value: 'ja-JP', label: '日本語' },
   { value: 'en-US', label: 'English' },
 ];
-/** 托盘图标风格。 */
-const TRAY_STYLES: readonly { value: string; label: string }[] = [
-  { value: 'color', label: '彩色' },
-  { value: 'mono', label: '单色' },
-];
 /** 四个热键项与它们的说明。 */
 const HOTKEYS: readonly { key: HotkeyKey; label: string; help: string }[] = [
   { key: 'lockHotkey', label: '立即开始锁屏', help: '任意界面按下即进入健康锁屏' },
@@ -167,20 +162,6 @@ useHotkeyCapture({
             @change="(value: string) => writeValue('position', value)"
           >
             <el-option v-for="pos in POSITIONS" :key="pos" :value="pos" :label="POSITION_LABELS[pos]" />
-          </el-select>
-        </div>
-      </div>
-      <div class="set-row">
-        <div class="set-label"><span>托盘图标</span><p>单色图标跟随系统深色任务栏</p></div>
-        <div class="set-control">
-          <el-select
-            :model-value="config.trayStyle"
-            data-act="value"
-            data-key="trayStyle"
-            aria-label="托盘图标"
-            @change="(value: string) => writeValue('trayStyle', value)"
-          >
-            <el-option v-for="item in TRAY_STYLES" :key="item.value" :value="item.value" :label="item.label" />
           </el-select>
         </div>
       </div>

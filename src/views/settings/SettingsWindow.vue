@@ -27,11 +27,11 @@ import TabVideo from './TabVideo.vue';
 const NAV: readonly { id: SettingsTab; label: string; icon: IconName }[] = [
   { id: 'general', label: '常规', icon: 'sliders' },
   { id: 'reminders', label: '提醒管理', icon: 'bell' },
-  { id: 'lock', label: '锁屏', icon: 'lock' },
+  { id: 'lock', label: '锁屏设置', icon: 'lock' },
+  { id: 'today', label: '今日任务模板', icon: 'box' },
   { id: 'video', label: '视频管理', icon: 'video' },
   { id: 'image', label: '背景管理', icon: 'image' },
   { id: 'noise', label: '白噪音管理', icon: 'wave' },
-  { id: 'today', label: '今日任务模板', icon: 'box' },
   { id: 'data', label: '数据', icon: 'data' },
 ];
 
@@ -112,14 +112,14 @@ function save(): void {
           <AppIcon :name="item.icon" :size="16" />
           <span>{{ item.label }}</span>
         </button>
+        <button type="button" class="nav-item" data-act="open-window" data-win="board" aria-current="false" @click="openBoard">
+          <AppIcon name="columns" :size="16" />
+          <span>计划看板</span>
+        </button>
         <div class="nav-sep" role="separator" />
         <button type="button" class="nav-item" data-act="open-window" data-win="tasks" aria-current="false" @click="openToday">
           <AppIcon name="list" :size="16" />
           <span>今日任务</span>
-        </button>
-        <button type="button" class="nav-item" data-act="open-window" data-win="board" aria-current="false" @click="openBoard">
-          <AppIcon name="columns" :size="16" />
-          <span>计划看板</span>
         </button>
       </nav>
       <div class="set-main">

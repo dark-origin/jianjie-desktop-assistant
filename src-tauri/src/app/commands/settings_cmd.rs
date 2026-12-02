@@ -466,7 +466,7 @@ pub mod rules {
         AppConfig {
             lang: Lang::EnUs,
             theme_mode: ThemeMode::Dark,
-            tray_style: TrayStyle::Mono,
+            tray_style: TrayStyle::Color,
             position: PopupPosition::Center,
             exit_method: ExitMethod::Esc,
             duration: 25,
