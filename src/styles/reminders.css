@@ -340,3 +340,11 @@
   font-size: 10.5px;
   color: var(--soft);
 }
+
+/* 提醒列表上方的两个新增按钮：一行内分别靠左与靠右。 */
+.rem-add-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 10px;
+}

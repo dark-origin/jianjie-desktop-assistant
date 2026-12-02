@@ -77,7 +77,7 @@ function openToday(): void {
   void shell.dispatch('window_open', { target: 'today' });
 }
 
-/** 底部「计划看板」入口：打开计划任务看板窗口。 */
+/** 底部「任务看板」入口：打开任务看板窗口。 */
 function openBoard(): void {
   void shell.dispatch('window_open', { target: 'board' });
 }
@@ -99,7 +99,7 @@ function save(): void {
 </script>
 
 <template>
-  <WinFrame label="设置中心" title="简颉 · 设置中心" sub="8 类配置集中管理" window-name="settings">
+  <WinFrame label="设置中心" title="设置中心" sub="8 类配置集中管理" window-name="settings">
     <div class="set-layout">
       <nav class="set-nav" id="set-nav" aria-label="设置分类">
         <button
@@ -118,7 +118,7 @@ function save(): void {
         <div class="nav-note">任务</div>
         <button type="button" class="nav-item" data-act="open-window" data-win="board" aria-current="false" @click="openBoard">
           <AppIcon name="columns" :size="16" />
-          <span>计划看板</span>
+          <span>任务看板</span>
         </button>
         <button type="button" class="nav-item" data-act="open-window" data-win="tasks" aria-current="false" @click="openToday">
           <AppIcon name="list" :size="16" />

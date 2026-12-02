@@ -10,6 +10,7 @@ import { bootstrapSharedData } from '../api/bootstrap';
 import type { Unsubscribe } from '../api/events';
 import { useBoardStore } from './useBoardStore';
 import { useLibraryStore } from './useLibraryStore';
+import { useNoiseStore } from './useNoiseStore';
 import { usePlayerStore } from './usePlayerStore';
 import { useRemindersStore } from './useRemindersStore';
 import { useSchedulerStore } from './useSchedulerStore';
@@ -58,7 +59,7 @@ function storesFor(label: WindowLabel): StartableStore[] {
   const base: StartableStore[] = [useShellStore(), useSettingsStore(), useSchedulerStore()];
   switch (label) {
     case 'settings':
-      return [...base, useRemindersStore(), useLibraryStore(), useTemplatesStore()];
+      return [...base, useRemindersStore(), useLibraryStore(), useTemplatesStore(), useNoiseStore()];
     case 'board':
       return [...base, useBoardStore()];
     case 'today':
@@ -78,6 +79,7 @@ function storesFor(label: WindowLabel): StartableStore[] {
         useRemindersStore(),
         useLibraryStore(),
         useTemplatesStore(),
+        useNoiseStore(),
         useBoardStore(),
         useTodayStore(),
         usePlayerStore(),

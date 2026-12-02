@@ -79,11 +79,6 @@ function writeField(field: string, value: unknown): void {
   if (selected.value) run('rem-field', { id: selected.value.id, field, value });
 }
 
-/** 在光标处插入剩余时间。 */
-function insertVariable(caret: number): void {
-  if (selected.value) run('rem-var', { id: selected.value.id, caret });
-}
-
 /** 切换提醒方式。 */
 function setMode(mode: ReminderMode): void {
   if (selected.value) run('rem-seg', { id: selected.value.id, value: mode });
@@ -132,6 +127,14 @@ onBeforeUnmount(() => {
       <p class="hint panel-lead">
         弹窗与锁屏共用这一套配置：间隔提醒（含生效时段）、定时提醒、提醒内容与弹出内容都从这里管理。锁屏会同时显示背景图和视频，选定「不显示视频」则只用背景图；弹出内容默认在内容库里随机轮换。
       </p>
+      <div class="rem-add-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="popup" @click="add('popup')">
+          + 新增弹窗提醒
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="lock" @click="add('lock')">
+          + 新增锁屏提醒
+        </button>
+      </div>
       <div class="rem">
         <ReminderList :reminders="view.reminders" :selected-id="view.selectedId" @select="select" />
         <ReminderEditor
@@ -146,20 +149,11 @@ onBeforeUnmount(() => {
           @time-add="addTime"
           @time-del="removeTime"
           @time="writeTime"
-          @variable="insertVariable"
           @preview="preview"
           @lock-preview="previewLock"
           @delete="remove"
           @toggle="toggle"
         />
-      </div>
-      <div class="panel-foot">
-        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="popup" @click="add('popup')">
-          + 新增弹窗提醒
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="lock" @click="add('lock')">
-          + 新增锁屏提醒
-        </button>
       </div>
     </section>
   </div>

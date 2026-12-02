@@ -14,7 +14,7 @@
       {
         "label": "today",
         "url": "index.html?win=today",
-        "title": "简颉 · 今日任务",
+        "title": "今日任务 - 简颉",
         "width": 760,
         "height": 764,
         "minWidth": 520,
@@ -28,7 +28,7 @@
       {
         "label": "settings",
         "url": "index.html?win=settings",
-        "title": "简颉 · 设置中心",
+        "title": "设置中心 - 简颉",
         "width": 1088,
         "height": 764,
         "minWidth": 880,
@@ -42,7 +42,7 @@
       {
         "label": "board",
         "url": "index.html?win=board",
-        "title": "简颉 · 计划任务看板",
+        "title": "任务看板 - 简颉",
         "width": 1180,
         "height": 764,
         "minWidth": 960,
@@ -57,7 +57,7 @@
       {
         "label": "prelock",
         "url": "index.html?win=prelock",
-        "title": "简颉 · 锁屏预提醒",
+        "title": "锁屏预提醒 - 简颉",
         "width": 372,
         "height": 420,
         "decorations": false,
@@ -72,7 +72,7 @@
       {
         "label": "popup",
         "url": "index.html?win=popup",
-        "title": "简颉 · 弹窗提醒",
+        "title": "弹窗提醒 - 简颉",
         "width": 372,
         "height": 420,
         "decorations": false,
@@ -87,7 +87,7 @@
       {
         "label": "lock",
         "url": "index.html?win=lock",
-        "title": "简颉 · 健康锁屏",
+        "title": "健康锁屏 - 简颉",
         "width": 1180,
         "height": 764,
         "decorations": false,
@@ -102,7 +102,7 @@
       {
         "label": "toast",
         "url": "index.html?win=toast",
-        "title": "简颉 · 提示",
+        "title": "提示 - 简颉",
         "width": 372,
         "height": 120,
         "decorations": false,

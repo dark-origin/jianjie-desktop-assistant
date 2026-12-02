@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 计划任务看板窗口：工具栏、分组网格与四个弹窗。
+ * 任务看板窗口：工具栏、分组网格与四个弹窗。
  *
  * 分组固定单行排列，宽度、分组名与任务树的规则都在后端。
  * 本组件只保存纯界面状态：哪个弹窗开着、编辑中的任务标题、导入方式与拖动中的分组。
@@ -421,7 +421,7 @@ async function copyExport(text: string): Promise<void> {
 </script>
 
 <template>
-  <WinFrame label="计划任务看板" title="计划任务看板" sub="泳道 · 多级任务 · 双视图同步" window-name="board">
+  <WinFrame label="任务看板" title="任务看板" sub="泳道 · 多级任务 · 双视图同步" window-name="board">
     <template #ctrls>
       <button
         type="button"
