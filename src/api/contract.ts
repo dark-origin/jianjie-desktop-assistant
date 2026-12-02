@@ -16,9 +16,6 @@ export const MAX_TITLE_LEN = 48;
 /** 今日清单快速输入框的最大长度。 */
 export const MAX_QUICK_TASK_LEN = 80;
 
-/** 看板分组名最大长度。 */
-export const MAX_LANE_NAME_LEN = 24;
-
 /** 提醒间隔下限（分钟）。 */
 export const MIN_GAP_MINUTES = 5;
 
@@ -210,6 +207,7 @@ export const COMMAND_GROUPS = {
     'md-mode',
     'md-import-run',
     'board-export',
+    'window-always-on-top',
   ],
   today: [
     'today.get',

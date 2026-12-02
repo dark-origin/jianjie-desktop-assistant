@@ -36,6 +36,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 任务标题输入框下方的轻量时间快捷项。 */
+.task-time-label {
+  align-self: flex-end;
+  padding: 3px 8px;
+  border: 1px solid var(--accent-soft);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-block: 4px;
+  cursor: pointer;
+}
+
+.task-time-label:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* 置顶状态使用主题强调色，未置顶沿用标题栏默认色。 */
+.wc[data-act="window-always-on-top"][aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 /* 隐藏已完成：只作用于卡片视图，Markdown 文本仍保留全部条目。 */
 .lanes[data-hide-done="true"] .task.is-done {
   display: none;

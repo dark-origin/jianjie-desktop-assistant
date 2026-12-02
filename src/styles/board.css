@@ -118,11 +118,11 @@
 }
 
 .lane-title {
+  min-width: 0;
   font-size: 13.5px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis
+  white-space: normal;
+  overflow-wrap: anywhere
 }
 
 .lane-count {
@@ -142,6 +142,8 @@
 
 .lane-composer {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
   flex: none
 }
 

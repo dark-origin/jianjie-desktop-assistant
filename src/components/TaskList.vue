@@ -31,8 +31,6 @@ const props = withDefaults(
   dragController?: TaskDragController;
   /** 多清单模式下本清单的 id；配合多清单控制器启用跨清单拖动。 */
   listId?: string;
-  /** 是否隐藏编辑铅笔（模板等不提供逐条编辑的清单使用）。 */
-  hideEdit?: boolean;
   /** 是否显示「新增子任务」按钮；仅看板传入。 */
   allowChild?: boolean;
   /** 是否渲染 Markdown 编辑区；为真时卡片清单与空态都不渲染。 */
@@ -358,56 +356,48 @@ function onMdInput(event: Event): void {
           <AppIcon name="check" :size="11" />
         </button>
         <div class="task-main">
-          <p class="task-title">{{ task.title }}</p>
-          <div v-if="task.children" class="task-meta">
-            <span class="subprog">
+          <div class="task-line">
+            <p class="task-title">{{ task.title }}</p>
+            <span v-if="task.children" class="subprog">
               <span class="bar"><i :style="{ width: `${percentOf(task)}%` }"></i></span>
               {{ task.children.done }}/{{ task.children.total }}
             </span>
           </div>
         </div>
-        <button
-          v-if="hasChildren(task)"
-          type="button"
-          class="icon-btn task-child-toggle"
-          :aria-expanded="isCollapsed(task) ? 'false' : 'true'"
-          :aria-label="`${isCollapsed(task) ? '展开' : '折叠'}子任务：${task.title}`"
-          :title="isCollapsed(task) ? '展开子任务' : '折叠子任务'"
-          @click="toggleChildren(task)"
-        >
-          <AppIcon :name="isCollapsed(task) ? 'chevron' : 'down'" :size="13" />
-        </button>
-        <button
-          v-if="allowChild && task.level < 3"
-          type="button"
-          class="icon-btn task-add-child"
-          :data-act="'todo-child'"
-          :data-task="task.id"
-          :aria-label="`在${task.title}下新增子任务`"
-          title="新增子任务"
-          @click="emit('child', task.id)"
-        >
-          <AppIcon name="plus" :size="13" />
-        </button>
-        <button
-          v-if="!hideEdit"
-          class="icon-btn task-more"
-          data-act="todo-edit"
-          :data-task="task.id"
-          :aria-label="`编辑任务：${task.title}`"
-          @click="emit('edit', task.id)"
-        >
-          <AppIcon name="edit" :size="13" />
-        </button>
-        <button
-          class="icon-btn task-del"
-          data-act="todo-delete"
-          :data-task="task.id"
-          :aria-label="`删除任务：${task.title}`"
-          @click="emit('delete', task.id)"
-        >
-          <AppIcon name="close" :size="13" />
-        </button>
+        <div class="task-actions">
+          <button
+            v-if="hasChildren(task)"
+            type="button"
+            class="icon-btn task-child-toggle"
+            :aria-expanded="isCollapsed(task) ? 'false' : 'true'"
+            :aria-label="`${isCollapsed(task) ? '展开' : '折叠'}子任务：${task.title}`"
+            :title="isCollapsed(task) ? '展开子任务' : '折叠子任务'"
+            @click="toggleChildren(task)"
+          >
+            <AppIcon :name="isCollapsed(task) ? 'chevron' : 'down'" :size="13" />
+          </button>
+          <button
+            v-if="allowChild && task.level < 3"
+            type="button"
+            class="icon-btn task-add-child"
+            :data-act="'todo-child'"
+            :data-task="task.id"
+            :aria-label="`在${task.title}下新增子任务`"
+            title="新增子任务"
+            @click="emit('child', task.id)"
+          >
+            <AppIcon name="plus" :size="13" />
+          </button>
+          <button
+            class="icon-btn task-del"
+            data-act="todo-delete"
+            :data-task="task.id"
+            :aria-label="`删除任务：${task.title}`"
+            @click="emit('delete', task.id)"
+          >
+            <AppIcon name="close" :size="13" />
+          </button>
+        </div>
       </div>
       <p v-if="tasks.length === 0 && emptyText" :class="emptyClass">{{ emptyText }}</p>
     </div>
@@ -433,10 +423,10 @@ function onMdInput(event: Event): void {
 .task {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
-  align-items: start;
-  padding: 8px 8px 8px 9px;
+  align-items: center;
+  padding: 6px 8px 6px 9px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -532,9 +522,25 @@ function onMdInput(event: Event): void {
   min-width: 0;
 }
 
+/* 标题与子任务进度同一行，长标题时进度条跟随而不换行。 */
+.task-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.task-line .task-title {
+  flex: 1 1 auto;
+}
+
+.task-line .subprog {
+  flex: none;
+}
+
 .task-title {
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -545,14 +551,6 @@ function onMdInput(event: Event): void {
   text-decoration-thickness: 2px;
   text-decoration-color: var(--fg);
   font-weight: 600;
-}
-
-.task-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  margin-top: 4px;
 }
 
 .subprog {
@@ -580,13 +578,28 @@ function onMdInput(event: Event): void {
   border-radius: 2px;
 }
 
-/* ---------- 操作按钮 ---------- */
+/* ---------- 操作按钮组：三项收拢成一组 ---------- */
+
+.task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  opacity: 0;
+  transition: opacity 140ms;
+}
+
+.task:hover .task-actions,
+.task:focus-within .task-actions {
+  opacity: 1;
+}
 
 .task-child-toggle,
-.task-add-child,
-.task-more {
-  width: 22px;
-  height: 22px;
+.task-add-child {
+  width: 20px;
+  height: 20px;
 }
 
 .task-child-toggle {
@@ -597,18 +610,9 @@ function onMdInput(event: Event): void {
   color: var(--accent-text);
 }
 
-.task-more {
-  opacity: 0;
-}
-
-.task:hover .task-more,
-.task:focus-within .task-more {
-  opacity: 1;
-}
-
 .task-del {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   color: var(--muted);
 }
 

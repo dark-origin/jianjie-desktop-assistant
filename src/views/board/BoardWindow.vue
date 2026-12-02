@@ -46,6 +46,8 @@ const taskOpen = ref(false);
 const taskId = ref('');
 const taskLaneId = ref('');
 const taskTitle = ref('');
+/** 新建子任务时的父任务 id；空串表示编辑已有任务。 */
+const parentTaskId = ref('');
 const laneOpen = ref(false);
 const laneColor = ref('#07C160');
 const groupOpen = ref(false);
@@ -57,6 +59,8 @@ const exportText = ref('');
 const dragging = ref('');
 /** 看板内容缩放百分比，仅属于当前窗口的展示偏好。 */
 const zoom = ref(100);
+/** 看板窗口是否已置顶。 */
+const alwaysOnTop = ref(false);
 const MIN_ZOOM = 75;
 const MAX_ZOOM = 150;
 const ZOOM_STEP = 10;
@@ -221,7 +225,10 @@ function onZoomWheel(event: WheelEvent): void {
   changeZoom(event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
 }
 
-onMounted(() => window.addEventListener('wheel', onZoomWheel, { passive: false }));
+onMounted(() => {
+  window.addEventListener('wheel', onZoomWheel, { passive: false });
+  void syncAlwaysOnTop();
+});
 onBeforeUnmount(() => {
   cancelDrag();
   window.removeEventListener('wheel', onZoomWheel);
@@ -238,6 +245,31 @@ function laneStyle(lane: LaneState): Record<string, string> {
 /** 切换最大化：原生命令直接改当前窗口，状态由 `window://maximized` 事件回填。 */
 function toggleMax(): void {
   void board.dispatch('window_toggle_maximize');
+}
+
+/** 读取置顶状态；传输失败时保留当前显示状态并记录上下文。 */
+async function syncAlwaysOnTop(): Promise<void> {
+  const result = await board.dispatch<unknown>('window-always-on-top');
+  if (typeof result === 'boolean') {
+    alwaysOnTop.value = result;
+    return;
+  }
+  console.error('[board] 读取窗口置顶状态失败', { operation: 'window-always-on-top', result });
+}
+
+/** 切换看板窗口的系统全局置顶状态。 */
+async function toggleAlwaysOnTop(): Promise<void> {
+  const enabled = !alwaysOnTop.value;
+  const result = await board.dispatch<unknown>('window-always-on-top', { enabled });
+  if (typeof result === 'boolean') {
+    alwaysOnTop.value = result;
+    return;
+  }
+  console.error('[board] 切换窗口置顶状态失败', {
+    operation: 'window-always-on-top',
+    enabled,
+    result,
+  });
 }
 
 /** 切换「隐藏已完成」：开关状态由看板视图持有。 */
@@ -268,18 +300,36 @@ function openTaskEditor(id: string): void {
   const task = lane?.tasks.find((item) => item.id === id);
   if (!lane || !task) return;
   taskId.value = task.id;
+  parentTaskId.value = '';
   taskLaneId.value = lane.id;
   taskTitle.value = task.title;
   taskOpen.value = true;
 }
 
+/** 在父任务下打开「新增任务」弹窗。 */
+function openChildTaskEditor(parentId: string): void {
+  const lane = lanes.value.find((item) => item.tasks.some((task) => task.id === parentId));
+  if (!lane) return;
+  taskId.value = '';
+  parentTaskId.value = parentId;
+  taskLaneId.value = lane.id;
+  taskTitle.value = '';
+  taskOpen.value = true;
+}
+
 /** 保存任务标题：为空时保持弹窗打开并聚焦。 */
 async function saveTask(title: string): Promise<void> {
-  const result = await run<{ ok?: boolean }>('task-save', {
-    laneId: taskLaneId.value,
-    taskId: taskId.value || undefined,
-    title,
-  });
+  const result = parentTaskId.value
+    ? await run<{ ok?: boolean }>('todo-child', {
+        laneId: taskLaneId.value,
+        taskId: parentTaskId.value,
+        title,
+      })
+    : await run<{ ok?: boolean }>('task-save', {
+        laneId: taskLaneId.value,
+        taskId: taskId.value || undefined,
+        title,
+      });
   if (result.ok === false) {
     taskRef.value?.focusTitle();
     return;
@@ -376,6 +426,19 @@ async function copyExport(text: string): Promise<void> {
       <button
         type="button"
         class="wc"
+        data-act="window-always-on-top"
+        :aria-pressed="alwaysOnTop ? 'true' : 'false'"
+        :aria-label="alwaysOnTop ? '取消窗口置顶' : '窗口置顶'"
+        :title="alwaysOnTop ? '取消窗口置顶' : '窗口置顶'"
+        @click="toggleAlwaysOnTop"
+      >
+        <svg class="od-icon" style="--od-icon-size: 12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 3l5 5-4 1-4 4 2 5-2 2-4-6-4 4-2-2 4-4-6-4 2-2 5 2 4-4z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="wc"
         data-act="window-toggle-maximize"
         :data-max="board.maximized ? 'true' : 'false'"
         :aria-pressed="board.maximized ? 'true' : 'false'"
@@ -457,6 +520,7 @@ async function copyExport(text: string): Promise<void> {
           :drop-side="dropSideOf(lane.id)"
           :drop-tail="isDropTail(lane.id)"
           @edit="openTaskEditor"
+          @child="openChildTaskEditor"
           @dragstart="startDrag"
           @dragover="hoverLane"
           @drop="commitDrop"
@@ -494,7 +558,13 @@ async function copyExport(text: string): Promise<void> {
       @mode-change="changeImportMode"
       @submit="submitImport"
     />
-    <MdExportDialog ref="exportRef" :open="exportOpen" :text="exportText" @close="exportOpen = false" @copy="copyExport" />
+    <MdExportDialog
+      ref="exportRef"
+      :open="exportOpen"
+      :text="exportText"
+      @close="exportOpen = false"
+      @copy="copyExport"
+    />
   </WinFrame>
 </template>
 

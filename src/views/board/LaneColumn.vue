@@ -31,8 +31,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  /** 请求编辑任务（点任务行空白处或铅笔）。 */
+  /** 请求编辑任务（点任务行空白处）。 */
   edit: [taskId: string];
+  /** 请求在指定父任务下新建子任务。 */
+  child: [taskId: string];
   /** 开始拖动本分组。 */
   dragstart: [laneId: string];
   /** 拖动经过本分组的左/右半区，给出插入方向。 */
@@ -74,6 +76,13 @@ function run(name: string, args: Record<string, unknown>): void {
   void board.dispatch(name, args);
 }
 
+/** 在快速输入框末尾追加与任务弹窗相同格式的本地时间戳。 */
+function appendCurrentTime(): void {
+  const now = new Date();
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  quickTitle.value += `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+
 /** 快速添加任务：回车提交后清空输入，结果由提示条反馈。 */
 function submitQuick(): void {
   const title = quickTitle.value.trim();
@@ -92,9 +101,9 @@ function levelTask(taskId: string, delta: number): void {
   run('todo-level', { laneId: props.lane.id, taskId, delta });
 }
 
-/** 在当前任务下新增子任务。 */
+/** 在当前任务下新建子任务，标题由弹窗收集后再提交。 */
 function addChildTask(taskId: string): void {
-  run('todo-child', { laneId: props.lane.id, taskId });
+  emit('child', taskId);
 }
 
 /** 删除任务：先确认再删。 */
@@ -277,6 +286,13 @@ onBeforeUnmount(stopResize);
     >
       <!-- Markdown 视图自带清单文本框，快速输入框只属于卡片视图 -->
       <form v-if="lane.mode !== 'md'" class="lane-composer" :data-lane-form="lane.id" @submit.prevent="submitQuick">
+        <button
+          type="button"
+          class="task-time-label"
+          data-act="lane-insert-current-time"
+          :aria-label="`在${lane.name}的任务标题中追加当前时间`"
+          @click="appendCurrentTime"
+        >当前时间</button>
         <input
           class="input lane-input"
           type="text"

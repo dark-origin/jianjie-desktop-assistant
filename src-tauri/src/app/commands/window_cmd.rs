@@ -43,6 +43,22 @@ pub fn window_toggle_maximize(window: WebviewWindow, app: AppHandle) {
     engine::broadcast(&app, crate::app::events::WINDOW_MAXIMIZED, &maximized);
 }
 
+/// 查询或设置调用窗口的系统全局置顶状态。
+#[tauri::command]
+pub fn window_always_on_top(window: WebviewWindow, enabled: Option<bool>) -> Result<bool, String> {
+    let result = match enabled {
+        Some(value) => window.set_always_on_top(value).map(|()| value),
+        None => window.is_always_on_top(),
+    };
+    result.map_err(|err| {
+        eprintln!(
+            "[window] 读取或设置全局置顶失败 label={} enabled={enabled:?}：{err}",
+            window.label()
+        );
+        err.to_string()
+    })
+}
+
 /// 读取某个窗口的几何与状态。
 #[tauri::command]
 pub fn window_get_state(app: AppHandle, label: String) -> Option<WindowState> {

@@ -26,6 +26,14 @@ const emit = defineEmits<{
   delete: [];
 }>();
 
+/** Ctrl+Enter 是保存任务的键盘快捷方式；普通 Enter 保留为多行输入。 */
+function onTitleKeydown(event: KeyboardEvent): void {
+  if (event.ctrlKey && event.key === 'Enter') {
+    event.preventDefault();
+    emit('save', draft.value);
+  }
+}
+
 /** 原生 dialog 元素。 */
 const dialogRef = ref<HTMLDialogElement | null>(null);
 /** 标题输入框。 */
@@ -52,6 +60,16 @@ watch(
   },
   { flush: 'post' },
 );
+
+/** 在编辑框末尾追加当前本地时间戳。 */
+function appendCurrentTime(): void {
+  const now = new Date();
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  draft.value = `${draft.value}${stamp}`;
+  titleRef.value?.focus();
+  titleRef.value?.setSelectionRange(draft.value.length, draft.value.length);
+}
 
 /** 把焦点放回标题输入框，供父组件在保存失败时调用。 */
 function focusTitle(): void {
@@ -83,9 +101,11 @@ defineExpose({ focusTitle });
           id="te-title"
           v-model="draft"
           class="textarea"
+          @keydown="onTitleKeydown"
           rows="4"
           placeholder="一行一件事，可以换行分几段"
         />
+        <button type="button" class="task-time-label" data-act="task-insert-current-time" @click="appendCurrentTime">当前时间</button>
       </div>
       <p class="hint">层级在卡片上按 Tab / Shift+Tab 调整，最多三级；父任务进度由子任务自动汇总，勾选父任务会连带完成它的所有子任务。</p>
     </div>
