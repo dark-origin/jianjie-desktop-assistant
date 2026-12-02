@@ -72,20 +72,14 @@ async function runSession(name: string, args?: Record<string, unknown>): Promise
   }
 }
 
-/** 单击底图：只上报手势，是否退出由后端按退出方式判定。 */
-function onBackdropClick(): void {
-  void runSession('session_lock_exit', { reason: 'click' });
-}
-
 /**
- * 双击主体：视频画面上的双击不退出（R08-22），其余空白处上报双击手势。
+ * 双击主体：退出方式只保留点击按钮，双击不再退出。
  *
  * @param event 双击事件，落点用来区分视频画面与空白。
  */
 function onMainDblClick(event: MouseEvent): void {
   const target = event.target as HTMLElement | null;
   if (target?.closest('#p-media')) return;
-  void runSession('session_lock_exit', { reason: 'double-click' });
 }
 
 /** 调节本次音量（窗口本地偏好）。 */
@@ -138,7 +132,7 @@ onMounted(() => {
       void runSession('session_stage_fullscreen', { on: false });
       return true;
     }
-    void runSession('session_lock_exit', { reason: 'esc' });
+    // 退出方式只保留点击按钮，Esc 不再退出正式锁屏；全屏内 Esc 仍先退全屏。
     return true;
   });
 });
@@ -163,7 +157,7 @@ watch(
 
 <template>
   <div v-if="view" class="player" id="player" :hidden="!view.open" :data-mode="view.mode" role="dialog" aria-modal="true" aria-label="健康锁屏播放器">
-    <img class="pl-bg" id="pl-bg" :src="view.bg || '/assets/stock/plant.jpg'" alt="" aria-hidden="true" @click="onBackdropClick">
+    <img class="pl-bg" id="pl-bg" :src="view.bg || '/assets/stock/plant.jpg'" alt="" aria-hidden="true">
     <div class="pl-shade" aria-hidden="true"></div>
 
     <div class="p-top">

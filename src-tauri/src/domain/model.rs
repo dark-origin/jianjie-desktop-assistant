@@ -39,14 +39,12 @@ pub enum ThemeMode {
     System,
 }
 
-/// 托盘图标风格。
+/// 托盘图标风格；历史上曾支持单色，现已只保留彩色，字段为兼容旧配置而保留。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TrayStyle {
     /// 彩色。
     Color,
-    /// 单色。
-    Mono,
 }
 
 /// 角落卡与提示条的落点。
@@ -65,20 +63,12 @@ pub enum PopupPosition {
     Center,
 }
 
-/// 健康锁屏的退出方式。
+/// 健康锁屏的退出方式；历史上曾支持 Esc/单击/双击/热键，现只保留点击退出按钮。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ExitMethod {
     /// 只能点退出按钮。
     Button,
-    /// 按 Esc。
-    Esc,
-    /// 单击画面。
-    Click,
-    /// 双击画面。
-    DoubleClick,
-    /// 按立即锁屏热键。
-    Hotkey,
 }
 
 /// 用户退出锁屏的手势来源。

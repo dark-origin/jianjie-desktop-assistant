@@ -19,15 +19,6 @@ const view = computed(() => settings.state);
 /** 设置取值，模板只在加载后渲染。 */
 const config = computed(() => view.value?.config ?? null);
 
-/** 退出方式选项，取值与契约一致。 */
-const EXIT_METHODS: readonly { value: string; label: string }[] = [
-  { value: 'button', label: '点击「退出」' },
-  { value: 'esc', label: '按 ESC' },
-  { value: 'click', label: '单击画面' },
-  { value: 'doubleClick', label: '双击画面' },
-  { value: 'hotkey', label: '按热键' },
-];
-
 /**
  * 执行一个设置命令。
  *
@@ -88,20 +79,6 @@ function previewLock(): void {
   <div v-if="config">
     <section class="panel">
       <h2 class="panel-title">进入锁屏</h2>
-      <div class="set-row">
-        <div class="set-label"><span>退出方式</span><p>休息结束后回到工作现场的方式</p></div>
-        <div class="set-control">
-          <el-select
-            :model-value="config.exitMethod"
-            data-act="value"
-            data-key="exitMethod"
-            aria-label="退出方式"
-            @change="(value: string) => writeValue('exitMethod', value)"
-          >
-            <el-option v-for="item in EXIT_METHODS" :key="item.value" :value="item.value" :label="item.label" />
-          </el-select>
-        </div>
-      </div>
       <div class="set-row">
         <div class="set-label"><span>锁屏预览</span><p>立刻进入一次 60 秒的锁屏，随时可以退出</p></div>
         <div class="set-control">

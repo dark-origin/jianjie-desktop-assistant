@@ -13,8 +13,8 @@ use crate::app::store::{SharedStore, all_domains};
 use crate::app::windows;
 use crate::app::{autostart, events, hotkeys, library_scan, media, tray};
 use crate::domain::model::{
-    AppConfig, ExitReason, Library, PauseSource, PreviewRequest, Reminder, SessionForm,
-    SessionKind, SessionView, ToastConfig, ToastKind,
+    AppConfig, Library, PauseSource, PreviewRequest, Reminder, SessionForm, SessionKind,
+    SessionView, ToastConfig, ToastKind,
 };
 use crate::domain::scheduler::{FirePlan, SchedulerEvent};
 use crate::domain::session::SessionEffect;
@@ -613,26 +613,16 @@ pub fn handle_hotkey(app: &AppHandle, key: &str) {
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
         return;
     };
-    let (locked, exit_hotkey, page_open) = {
+    let (locked, page_open) = {
         let guard = state::lock(&manager);
-        let config = applied_config(&guard);
         (
             guard.session.is_locked(),
-            config.exit_method == crate::domain::model::ExitMethod::Hotkey,
             guard.session.is_card_open()
                 && guard.session.view(false).form == SessionForm::Fullscreen,
         )
     };
     if locked {
-        if key == "lock" && exit_hotkey {
-            let effects = {
-                let mut guard = state::lock(&manager);
-                let config = applied_config(&guard);
-                guard.session.lock_exit(&config, Some(ExitReason::Hotkey))
-            };
-            apply_session_effects(app, effects, now_ms());
-            sync_views(app);
-        }
+        // 退出方式只保留点击按钮，热键不再用于退出锁屏。
         return;
     }
     if page_open {

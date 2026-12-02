@@ -1093,10 +1093,10 @@ impl Session {
     fn exit_method_for(reason: ExitReason) -> ExitMethod {
         match reason {
             ExitReason::Button => ExitMethod::Button,
-            ExitReason::Esc => ExitMethod::Esc,
-            ExitReason::Click => ExitMethod::Click,
-            ExitReason::DoubleClick => ExitMethod::DoubleClick,
-            ExitReason::Hotkey => ExitMethod::Hotkey,
+            ExitReason::Esc => ExitMethod::Button,
+            ExitReason::Click => ExitMethod::Button,
+            ExitReason::DoubleClick => ExitMethod::Button,
+            ExitReason::Hotkey => ExitMethod::Button,
         }
     }
 

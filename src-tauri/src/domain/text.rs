@@ -5,8 +5,7 @@
 //! 因为测试与截图会直接比对这里的输出。
 
 use crate::domain::model::{
-    AppConfig, DurationUnit, ExitMethod, PauseSource, PopupPosition, Reminder, ReminderMode,
-    TrayDotState,
+    AppConfig, DurationUnit, PauseSource, PopupPosition, Reminder, ReminderMode, TrayDotState,
 };
 
 /// 时长单位对应的中文量词。
@@ -85,15 +84,9 @@ pub fn pause_status_text(
     }
 }
 
-/// 健康锁屏底部的退出提示。
-pub fn exit_hint(config: &AppConfig) -> String {
-    match config.exit_method {
-        ExitMethod::Button => "点击右上角「退出」返回工作现场".to_string(),
-        ExitMethod::Esc => "按 ESC 退出".to_string(),
-        ExitMethod::Click => "单击空白处退出".to_string(),
-        ExitMethod::DoubleClick => "双击空白处退出".to_string(),
-        ExitMethod::Hotkey => format!("按 {} 退出", config.lock_hotkey.join(" + ")),
-    }
+/// 健康锁屏底部的退出提示；退出方式只保留点击按钮一种。
+pub fn exit_hint(_config: &AppConfig) -> String {
+    "点击右上角「退出」返回工作现场".to_string()
 }
 
 /// 提醒列表第二行的节奏文案。

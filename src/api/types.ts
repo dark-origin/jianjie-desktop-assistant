@@ -29,14 +29,15 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 /** 弹窗页面与角落卡相对桌面的落点位置。 */
 export type PopupPosition = 'bottomRight' | 'bottomLeft' | 'topRight' | 'topLeft' | 'center';
 
-/** 托盘图标的颜色风格：彩色或单色。 */
-export type TrayStyle = 'color' | 'mono';
+/** 托盘图标风格；历史上曾支持单色，现已只保留彩色。 */
+export type TrayStyle = 'color';
 
 /** 界面语言。 */
 export type Lang = 'zh-CN' | 'ja-JP' | 'en-US';
 
 /** 健康锁屏的退出方式，决定底部退出提示文案。 */
-export type ExitMethod = 'button' | 'esc' | 'click' | 'doubleClick' | 'hotkey';
+/** 锁屏退出方式；历史上曾支持多种手势，现只保留点击按钮。 */
+export type ExitMethod = 'button';
 
 /** 锁屏窗口上报的退出手势；是否真正退出由后端按退出方式判定。 */
 export type ExitReason = 'button' | 'esc' | 'click' | 'double-click' | 'hotkey';
@@ -51,7 +52,6 @@ export type FlagKey = 'autoStart' | 'trayOnly' | 'pauseWindow' | 'cueStart' | 'c
 export type ValueKey =
   | 'lang'
   | 'themeMode'
-  | 'trayStyle'
   | 'position'
   | 'pauseFrom'
   | 'pauseTo'

@@ -5,8 +5,7 @@
 //! 因此断言用精确字符串相等，而不是包含关系。
 
 use jianjie_desktop_assistant_lib::domain::model::{
-    AppConfig, DurationUnit, ExitMethod, PauseSource, PopupPosition, Reminder, SharedData,
-    TrayDotState,
+    AppConfig, DurationUnit, PauseSource, PopupPosition, Reminder, SharedData, TrayDotState,
 };
 use jianjie_desktop_assistant_lib::domain::text::{
     dot_state, exit_hint, fmt_clock, fmt_span, pause_status_text, position_label, schedule_text,
@@ -132,26 +131,14 @@ fn rule_r06_08_pause_text_window_until() {
     );
 }
 
-/// 规则 R08-21：五种退出方式的底部提示文案逐字固定。
+/// 规则 R08-21：退出提示固定为点击按钮文案（退出方式现只保留点击按钮）。
 #[test]
 fn rule_r08_21_exit_hint_five_methods() {
-    let cases = [
-        (ExitMethod::Button, "点击右上角「退出」返回工作现场"),
-        (ExitMethod::Esc, "按 ESC 退出"),
-        (ExitMethod::Click, "单击空白处退出"),
-        (ExitMethod::DoubleClick, "双击空白处退出"),
-        (ExitMethod::Hotkey, "按 Ctrl + Alt + L 退出"),
-    ];
-    for (method, expected) in cases {
-        let mut cfg = config();
-        cfg.exit_method = method;
-        assert_eq!(
-            exit_hint(&cfg),
-            expected,
-            "退出方式 {:?} 的提示文案应逐字相等",
-            method
-        );
-    }
+    assert_eq!(
+        exit_hint(&config()),
+        "点击右上角「退出」返回工作现场",
+        "退出提示文案应逐字相等"
+    );
 }
 
 /// 规则 R03-01：间隔型提醒的节奏说明取间隔与生效时段（固件 r2）。

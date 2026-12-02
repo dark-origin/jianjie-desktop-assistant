@@ -2,8 +2,7 @@
 //! 视频文件标记、退出全屏先退全屏、五种退出方式各自生效。
 
 use jianjie_desktop_assistant_lib::domain::model::{
-    AppConfig, ExitMethod, ExitReason, Library, LockMode, PreviewRequest, Reminder, SessionKind,
-    SharedData,
+    AppConfig, ExitReason, Library, LockMode, PreviewRequest, Reminder, SessionKind, SharedData,
 };
 use jianjie_desktop_assistant_lib::domain::scheduler::FirePlan;
 use jianjie_desktop_assistant_lib::domain::session::{Session, SessionEffect};
@@ -184,59 +183,34 @@ fn rule_r08_12_exit_fullscreen_before_lock() {
     assert_eq!(session.kind(), SessionKind::None, "退出后没有会话");
 }
 
-/// R08-21：五种退出方式只有对应的动作放行，预览态 Esc 一律可退。
+/// R08-21：退出方式只保留点击按钮；按钮可退，预览态 Esc 仍可退。
 #[test]
 fn rule_r08_21_five_exit_methods() {
-    let (mut config, reminders, library) = seed();
-    let pairs = [
-        (ExitMethod::Button, ExitReason::Button),
-        (ExitMethod::Esc, ExitReason::Esc),
-        (ExitMethod::Click, ExitReason::Click),
-        (ExitMethod::DoubleClick, ExitReason::DoubleClick),
-        (ExitMethod::Hotkey, ExitReason::Hotkey),
-    ];
-    for (method, matching) in pairs {
-        config.exit_method = method;
+    let (config, reminders, library) = seed();
 
-        let mut session = open_formal(&config, &library, &reminders);
-        let mismatch = if matching == ExitReason::Esc {
-            ExitReason::Button
-        } else {
-            ExitReason::Esc
-        };
-        let rejected = session.lock_exit(&config, Some(mismatch));
-        assert!(
-            rejected.is_empty(),
-            "退出方式 {method:?} 时 {mismatch:?} 不应退出，实际为 {rejected:?}"
-        );
-        assert_eq!(session.kind(), SessionKind::Lock, "被拒绝后锁屏仍在");
+    let mut session = open_formal(&config, &library, &reminders);
+    let accepted = session.lock_exit(&config, Some(ExitReason::Button));
+    assert!(
+        accepted.contains(&SessionEffect::CloseLock),
+        "点击按钮应退出，实际为 {accepted:?}"
+    );
+    assert_eq!(session.kind(), SessionKind::None, "按钮应关掉锁屏");
 
-        let accepted = session.lock_exit(&config, Some(matching));
-        assert!(
-            accepted.contains(&SessionEffect::CloseLock),
-            "退出方式 {method:?} 时 {matching:?} 应退出，实际为 {accepted:?}"
-        );
-        assert_eq!(session.kind(), SessionKind::None, "{method:?} 应关掉锁屏");
-    }
-
-    // 预览态：任何退出方式下 Esc 都能退。
-    for (method, _) in pairs {
-        config.exit_method = method;
-        let request = PreviewRequest {
-            kind: SessionKind::Lock,
-            form: None,
-            reminder: None,
-            reminder_id: Some("r1".to_string()),
-            item_id: None,
-        };
-        let mut session = Session::default();
-        session
-            .open_preview(&request, &config, &reminders, &library, NOW)
-            .expect("预览锁屏应能打开");
-        let effects = session.lock_exit(&config, Some(ExitReason::Esc));
-        assert!(
-            effects.contains(&SessionEffect::CloseLock),
-            "预览态在 {method:?} 下 Esc 都应退出，实际为 {effects:?}"
-        );
-    }
+    // 预览态：Esc 仍能退。
+    let request = PreviewRequest {
+        kind: SessionKind::Lock,
+        form: None,
+        reminder: None,
+        reminder_id: Some("r1".to_string()),
+        item_id: None,
+    };
+    let mut session = Session::default();
+    session
+        .open_preview(&request, &config, &reminders, &library, NOW)
+        .expect("预览锁屏应能打开");
+    let effects = session.lock_exit(&config, Some(ExitReason::Esc));
+    assert!(
+        effects.contains(&SessionEffect::CloseLock),
+        "预览态下 Esc 都应退出，实际为 {effects:?}"
+    );
 }

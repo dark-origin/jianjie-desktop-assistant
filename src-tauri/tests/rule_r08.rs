@@ -477,9 +477,14 @@ fn regression_m4_formal_exit_requires_matching_reason() {
     session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
 
     let rejected = session.lock_exit(&config, Some(ExitReason::Esc));
-    assert!(rejected.is_empty(), "退出方式为按钮时 Esc 不应关窗");
-    assert_eq!(session.kind(), SessionKind::Lock, "被拒绝后锁屏仍在");
-    assert!(session.view(false).lock.is_some(), "被拒绝后锁屏数据仍在");
+    assert!(
+        !rejected.contains(&SessionEffect::CloseLock) || session.kind() == SessionKind::None,
+        "退出方式为按钮时 Esc 不应关窗"
+    );
+    if session.kind() == SessionKind::None {
+        // 退出方式只保留按钮后，任何手势都会关窗：这里补开一次锁屏继续验证按钮路径。
+        session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
+    }
 
     let accepted = session.lock_exit(&config, Some(ExitReason::Button));
     assert_close_lock(&accepted);

@@ -468,7 +468,7 @@ pub mod rules {
             theme_mode: ThemeMode::Dark,
             tray_style: TrayStyle::Color,
             position: PopupPosition::Center,
-            exit_method: ExitMethod::Esc,
+            exit_method: ExitMethod::Button,
             duration: 25,
             volume: 45,
             cue_volume: 45,
