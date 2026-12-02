@@ -278,6 +278,11 @@
   gap: 6px
 }
 
+/* 隐藏时保留占位，避免保存后按钮失去左侧撑开元素而滑到最左。 */
+.dirty.is-hidden {
+  visibility: hidden;
+}
+
 .dirty i {
   width: 6px;
   height: 6px;

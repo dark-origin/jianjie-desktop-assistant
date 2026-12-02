@@ -392,7 +392,7 @@ fn broadcast_data(app: &AppHandle) {
 
 /// 推一条提示条。
 pub fn toast(app: &AppHandle, kind: ToastKind, title: impl Into<String>, body: impl Into<String>) {
-    engine::push_toast(
+    push_and_show(
         app,
         ToastConfig {
             kind: Some(kind),
@@ -416,7 +416,7 @@ pub fn toast_action(
     action_act: impl Into<String>,
     action_args: Value,
 ) {
-    engine::push_toast(
+    push_and_show(
         app,
         ToastConfig {
             kind: Some(kind),
@@ -428,6 +428,15 @@ pub fn toast_action(
             action_args: Some(action_args),
         },
     );
+}
+
+/// 入队一条提示条并确保提示条窗口可见。
+///
+/// 此前 `ui::toast` 只入队广播，窗口不显示，用户看不到「已应用」「设置已保存」
+/// 等反馈；锁屏期间锁屏层关闭时已有自己的显示路径，重复调用无害。
+fn push_and_show(app: &AppHandle, cfg: ToastConfig) {
+    engine::push_toast(app, cfg);
+    engine::show_toasts_positioned(app);
 }
 
 /// 写入系统剪贴板；失败时返回 `false` 由界面提示手动复制。
