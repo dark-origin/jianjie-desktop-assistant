@@ -5,9 +5,9 @@
 //! 不累加，因此暂停、拖动进度、自动关闭都能精确复现。
 
 use crate::domain::model::{
-    AppConfig, CommandError, ExitMethod, ExitReason, Id, Library, LibraryItem, LibraryKind,
-    LockMode, LockSessionView, PopupPosition, PreviewRequest, Reminder, ReminderCardView,
-    ReminderKind, SessionForm, SessionKind, SessionView, ToastKind,
+    AppConfig, CommandError, DurationUnit, ExitMethod, ExitReason, Id, Library, LibraryItem,
+    LibraryKind, LockMode, LockSessionView, PopupPosition, PreviewRequest, Reminder,
+    ReminderCardView, ReminderKind, SessionForm, SessionKind, SessionView, ToastKind,
 };
 use crate::domain::pick::{Picked, pick_content};
 use crate::domain::scheduler::FirePlan;
@@ -437,12 +437,14 @@ fn build_lock(
         to: String::new(),
         times: Vec::new(),
         lock_duration: 0,
+        lock_duration_unit: DurationUnit::Min,
         title: "休息一下".into(),
         body: "离开屏幕走动一下，让眼睛放松。".into(),
         show_video: true,
         content_video: crate::domain::pick::RANDOM_CONTENT.into(),
         content_bg: crate::domain::pick::RANDOM_CONTENT.into(),
         popup_hold: 20,
+        popup_hold_unit: DurationUnit::Min,
         noise_enabled: false,
         noise_id: "default".into(),
     };

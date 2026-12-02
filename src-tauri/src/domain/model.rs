@@ -247,6 +247,11 @@ fn default_content_dir() -> String {
     String::new()
 }
 
+/// 时长类字段的默认显示单位：分钟。
+fn default_duration_unit() -> DurationUnit {
+    DurationUnit::Min
+}
+
 /// 打开设置中心的默认热键。
 pub fn default_settings_hotkey() -> Vec<String> {
     vec!["Ctrl".into(), "Alt".into(), "S".into()]
@@ -373,9 +378,12 @@ pub struct Reminder {
     pub to: String,
     /// 定时时间点。
     pub times: Vec<String>,
-    /// 本提醒锁屏时长（分钟）；0 表示跟随默认值。
+    /// 本提醒锁屏时长数值，单位取 `lock_duration_unit`；0 表示跟随默认值。
     #[serde(default)]
     pub lock_duration: u32,
+    /// 锁屏时长的显示单位。
+    #[serde(default = "default_duration_unit")]
+    pub lock_duration_unit: DurationUnit,
     /// 提醒标题。
     pub title: String,
     /// 正式锁屏正文。
@@ -386,8 +394,11 @@ pub struct Reminder {
     pub content_video: String,
     /// 指定背景图 id，或特殊值。
     pub content_bg: String,
-    /// 弹窗自动收起秒数，0 表示不收起。
+    /// 弹窗自动收起时长数值，单位取 `popup_hold_unit`；0 表示不收起。
     pub popup_hold: u32,
+    /// 弹窗时长的显示单位。
+    #[serde(default = "default_duration_unit")]
+    pub popup_hold_unit: DurationUnit,
     /// 提醒时是否播放白噪音。
     #[serde(default)]
     pub noise_enabled: bool,

@@ -127,16 +127,18 @@ onBeforeUnmount(() => {
       <p class="hint panel-lead">
         弹窗与锁屏共用这一套配置：间隔提醒（含生效时段）、定时提醒、提醒内容与弹出内容都从这里管理。锁屏会同时显示背景图和视频，选定「不显示视频」则只用背景图；弹出内容默认在内容库里随机轮换。
       </p>
-      <div class="rem-add-row">
-        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="popup" @click="add('popup')">
-          + 新增弹窗提醒
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="lock" @click="add('lock')">
-          + 新增锁屏提醒
-        </button>
-      </div>
       <div class="rem">
-        <ReminderList :reminders="view.reminders" :selected-id="view.selectedId" @select="select" />
+        <div class="rem-left">
+          <div class="rem-add-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="popup" @click="add('popup')">
+              + 新增弹窗提醒
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-act="rem-add" data-kind="lock" @click="add('lock')">
+              + 新增锁屏提醒
+            </button>
+          </div>
+          <ReminderList :reminders="view.reminders" :selected-id="view.selectedId" @select="select" />
+        </div>
         <ReminderEditor
           v-if="selected"
           :reminder="selected"

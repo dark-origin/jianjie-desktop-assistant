@@ -9,7 +9,7 @@ use jianjie_desktop_assistant_lib::domain::model::{
 use jianjie_desktop_assistant_lib::domain::pick::{NO_VIDEO, RANDOM_CONTENT};
 use jianjie_desktop_assistant_lib::domain::reminder::{
     DEFAULT_INTERVAL_FROM, DEFAULT_INTERVAL_TO, DEFAULT_POPUP_HOLD, DurationField, MAX_GAP_MINUTES,
-    MAX_TITLE_CHARS, MIN_GAP_MINUTES, POPUP_HOLD_OPTIONS, REMAINING_VAR, ReminderField, add_time,
+    MAX_POPUP_HOLD_SEC, MAX_TITLE_CHARS, MIN_GAP_MINUTES, REMAINING_VAR, ReminderField, add_time,
     create, find, find_mut, insert_remaining, normalize, remove, remove_time, set_field, set_mode,
     set_time, set_unit, title_len, truncate_title, validate,
 };
@@ -139,18 +139,23 @@ fn insert_remaining_respects_char_boundaries() {
 }
 
 #[test]
-fn popup_hold_accepts_only_four_options() {
+fn popup_hold_accepts_free_values_with_units() {
     let mut reminder = sample(ReminderKind::Popup);
-    for option in POPUP_HOLD_OPTIONS {
-        set_field(&mut reminder, ReminderField::PopupHold(option)).unwrap();
-        assert_eq!(reminder.popup_hold, option);
-    }
-    assert_eq!(
-        set_field(&mut reminder, ReminderField::PopupHold(15))
-            .unwrap_err()
-            .code,
-        "invalid-popup-hold"
-    );
+    // 默认按分钟：15 分钟写入 900 秒。
+    set_field(&mut reminder, ReminderField::PopupHold(15)).unwrap();
+    assert_eq!(reminder.popup_hold, 900, "15 分钟应换算成 900 秒");
+
+    set_field(
+        &mut reminder,
+        ReminderField::PopupHoldUnit(DurationUnit::Sec),
+    )
+    .unwrap();
+    set_field(&mut reminder, ReminderField::PopupHold(45)).unwrap();
+    assert_eq!(reminder.popup_hold, 45, "切到秒后按秒写入");
+
+    // 超出上限夹到 3600 秒。
+    set_field(&mut reminder, ReminderField::PopupHold(9999)).unwrap();
+    assert_eq!(reminder.popup_hold, MAX_POPUP_HOLD_SEC);
 }
 
 #[test]
@@ -196,7 +201,7 @@ fn normalize_repairs_legacy_values() {
     let mut reminder = sample(ReminderKind::Popup);
     reminder.gap = 100;
     reminder.lock_duration = 9999;
-    reminder.popup_hold = 7;
+    reminder.popup_hold = 9999;
     reminder.title = "字".repeat(60);
     reminder.times = vec!["9:00".into(), "10:00".into(), "25:00".into()];
     reminder.content_video.clear();
@@ -206,7 +211,7 @@ fn normalize_repairs_legacy_values() {
     normalize(&mut reminder);
     assert_eq!(reminder.gap, 100);
     assert_eq!(reminder.lock_duration, 180);
-    assert_eq!(reminder.popup_hold, DEFAULT_POPUP_HOLD);
+    assert_eq!(reminder.popup_hold, MAX_POPUP_HOLD_SEC);
     assert_eq!(title_len(&reminder.title), MAX_TITLE_CHARS);
     assert_eq!(reminder.times, vec!["10:00".to_string()]);
     assert_eq!(reminder.content_video, RANDOM_CONTENT);
@@ -237,8 +242,8 @@ fn validate_catches_each_boundary() {
     );
 
     bad = reminder.clone();
-    bad.popup_hold = 25;
-    assert_eq!(validate(&bad).unwrap_err().code, "invalid-popup-hold");
+    bad.popup_hold = MAX_POPUP_HOLD_SEC + 1;
+    assert_eq!(validate(&bad).unwrap_err().code, "popup-hold-out-of-range");
 
     bad = reminder.clone();
     bad.title = "字".repeat(MAX_TITLE_CHARS + 1);

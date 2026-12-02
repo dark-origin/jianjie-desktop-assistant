@@ -348,3 +348,15 @@
   justify-self: start;
   margin-top: 4px
 }
+
+/* 预提醒信息等需要整行展开的设置行：标签在上、控件独占一行。 */
+.set-row-stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+
+.set-row-stack .set-control-full {
+  width: 100%;
+  display: block;
+}

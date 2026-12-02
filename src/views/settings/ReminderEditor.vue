@@ -138,9 +138,6 @@ function onName(event: Event): void {
 
     <div class="rem-actions">
       <template v-if="isLock">
-        <button type="button" class="btn btn-ghost btn-sm" data-act="rem-preview" :data-id="reminder.id" @click="emit('preview')">
-          <AppIcon name="play" :size="12" /> 预览预提醒
-        </button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="rem-lock-preview" :data-id="reminder.id" @click="emit('lock-preview')">
           <AppIcon name="lock" :size="12" /> 预览锁屏（60 秒）
         </button>

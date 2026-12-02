@@ -342,9 +342,23 @@
 }
 
 /* 提醒列表上方的两个新增按钮：一行内分别靠左与靠右。 */
+.rem-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .rem-add-row {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 0 10px;
+  gap: 6px;
+  padding: 0 0 9px;
+}
+
+/* 左栏只有 252px，两个按钮平分宽度并允许换行收起文字。 */
+.rem-add-row .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 6px;
+  white-space: nowrap;
 }

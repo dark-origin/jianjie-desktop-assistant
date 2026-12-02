@@ -6,7 +6,6 @@
  */
 import { computed } from 'vue';
 
-import { POPUP_HOLD_OPTIONS } from '../../api/contract';
 import {
   NO_VIDEO,
   RANDOM_CONTENT,
@@ -46,14 +45,16 @@ const UNITS: readonly { value: DurationUnit; label: string }[] = [
   { value: 'hour', label: '小时' },
 ];
 
-/** 弹出时长的四个选项，0 表示不自动收起。 */
-const HOLD_OPTIONS = POPUP_HOLD_OPTIONS.map((seconds) => ({
-  value: seconds,
-  label: seconds === 0 ? '不自动收起' : `${seconds} 秒`,
-}));
 
 /** 是否为锁屏型提醒。 */
 const isLock = computed(() => props.reminder.kind === 'lock');
+/** 弹窗时长按当前单位换算后的显示值；0 表示不自动收起。 */
+const popupHoldDisplay = computed(() => {
+  const seconds = props.reminder.popupHold ?? 0;
+  const unit = props.reminder.popupHoldUnit ?? 'min';
+  const value = unit === 'hour' ? seconds / 3600 : unit === 'min' ? seconds / 60 : seconds;
+  return Math.round(value * 100) / 100;
+});
 /** 视频下拉的当前取值：不显示视频时统一显示为 `NO_VIDEO`。 */
 const videoValue = computed(() => {
   const reminder = props.reminder;
@@ -64,7 +65,7 @@ const videoValue = computed(() => {
 const backgroundValue = computed(() => props.reminder.contentBg || RANDOM_CONTENT);
 
 /** 输入框失焦或回车后写入数字字段。 */
-function onNumber(field: 'gap' | 'lockDuration', value: number | undefined): void {
+function onNumber(field: 'gap' | 'lockDuration' | 'popupHold', value: number | undefined): void {
   if (typeof value === 'number') emit('field', field, value);
 }
 
@@ -212,20 +213,31 @@ function onUnit(field: 'gapUnit', value: string): void {
   <div v-if="isLock" class="set-row">
     <div class="set-label"><span>锁屏时长</span><p>这条提醒进入锁屏后持续多少分钟，0 表示跟随锁屏设置里的默认时长</p></div>
     <div class="set-control">
-      <el-input-number
-        class="rem-duration"
-        :model-value="reminder.lockDuration"
-        :min="0"
-        :max="180"
-        :step="1"
-        :controls="false"
-        data-act="rem-field"
-        :data-id="reminder.id"
-        data-field="lockDuration"
-        aria-label="锁屏时长（分钟）"
-        @change="(value: number | undefined) => onNumber('lockDuration', value)"
-      />
-      <span class="hint">分钟</span>
+      <div class="unit-row">
+        <el-input-number
+          class="rem-duration"
+          :model-value="reminder.lockDuration"
+          :min="0"
+          :step="1"
+          :controls="false"
+          data-act="rem-field"
+          :data-id="reminder.id"
+          data-field="lockDuration"
+          aria-label="锁屏时长"
+          @change="(value: number | undefined) => onNumber('lockDuration', value)"
+        />
+        <el-select
+          class="unit-select"
+          :model-value="reminder.lockDurationUnit ?? 'min'"
+          data-act="rem-field"
+          :data-id="reminder.id"
+          data-field="lockDurationUnit"
+          aria-label="锁屏时长的单位"
+          @change="(value: string) => emit('field', 'lockDurationUnit', value)"
+        >
+          <el-option v-for="unit in UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
+        </el-select>
+      </div>
     </div>
   </div>
 
@@ -250,17 +262,31 @@ function onUnit(field: 'gapUnit', value: string): void {
         <el-option :value="RANDOM_CONTENT" label="随机轮换" />
         <el-option v-for="video in videos" :key="video.id" :value="video.id" :label="video.title" />
       </el-select>
-      <el-select
-        v-else
-        :model-value="reminder.popupHold"
-        data-act="rem-field"
-        :data-id="reminder.id"
-        data-field="popupHold"
-        aria-label="弹出时长"
-        @change="(value: number) => emit('field', 'popupHold', value)"
-      >
-        <el-option v-for="option in HOLD_OPTIONS" :key="option.value" :value="option.value" :label="option.label" />
-      </el-select>
+      <div v-else class="unit-row">
+        <el-input-number
+          class="rem-duration"
+          :model-value="popupHoldDisplay"
+          :min="0"
+          :step="1"
+          :controls="false"
+          data-act="rem-field"
+          :data-id="reminder.id"
+          data-field="popupHold"
+          aria-label="弹出时长"
+          @change="(value: number | undefined) => onNumber('popupHold', value)"
+        />
+        <el-select
+          class="unit-select"
+          :model-value="reminder.popupHoldUnit ?? 'min'"
+          data-act="rem-field"
+          :data-id="reminder.id"
+          data-field="popupHoldUnit"
+          aria-label="弹出时长的单位"
+          @change="(value: string) => emit('field', 'popupHoldUnit', value)"
+        >
+          <el-option v-for="unit in UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
+        </el-select>
+      </div>
     </div>
   </div>
 

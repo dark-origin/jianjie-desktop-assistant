@@ -10,7 +10,9 @@
 
 use serde_json::{Value, json};
 
-use crate::domain::model::{AppConfig, Library, Reminder, ReminderKind, ReminderMode, SharedData};
+use crate::domain::model::{
+    AppConfig, DurationUnit, Library, Reminder, ReminderKind, ReminderMode, SharedData,
+};
 
 /// 内容选择里表示「随机轮换」的特殊值。
 const RANDOM_CONTENT: &str = "random";
@@ -55,12 +57,14 @@ fn reminder_base(id: &str, name: &str) -> Reminder {
         to: "18:00".to_string(),
         times: Vec::new(),
         lock_duration: 0,
+        lock_duration_unit: DurationUnit::Min,
         title: String::new(),
         body: String::new(),
         show_video: true,
         content_video: RANDOM_CONTENT.to_string(),
         content_bg: RANDOM_CONTENT.to_string(),
         popup_hold: 0,
+        popup_hold_unit: DurationUnit::Min,
         noise_enabled: false,
         noise_id: "default".to_string(),
     }

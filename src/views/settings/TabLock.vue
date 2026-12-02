@@ -7,6 +7,7 @@
  */
 import { computed, ref, watch } from 'vue';
 
+import { callCommand } from '../../api/commands';
 import type { ValueKey } from '../../api/types';
 import { useSessionStore } from '../../stores/useSessionStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -86,11 +87,24 @@ function setSnooze(index: number, value: number | undefined): void {
   run('snooze-set', { index, value });
 }
 
-/** 在预提醒正文的光标处插入 `{remaining}`。 */
-function insertRemaining(): void {
+/**
+ * 在预提醒正文的光标处插入 `{remaining}`。
+ *
+ * 该命令返回的是提醒视图，不能让设置 store 整体替换（会把 config 冲掉），
+ * 所以直接发命令，完成后再重新拉一次设置视图。
+ */
+async function insertRemaining(): Promise<void> {
   const el = preBodyRef.value;
   const caret = el?.selectionStart ?? config.value?.preBody.length ?? 0;
-  run('rem-var', { id: '', caret });
+  pendingCaret = caret + '{remaining}'.length;
+  try {
+    await callCommand('rem-var', { id: '', caret });
+  } catch (error) {
+    pendingCaret = null;
+    console.error('[settings] 插入剩余时间失败', { operation: 'rem-var', caret, error });
+    return;
+  }
+  await settings.load();
 }
 
 /** 预览预提醒卡：取一条锁屏提醒走同一套渲染。 */
@@ -139,9 +153,9 @@ function previewLock(): void {
           <span class="hint">秒</span>
         </div>
       </div>
-      <div class="set-row" data-row="pre-body">
+      <div class="set-row set-row-stack" data-row="pre-body">
         <div class="set-label"><span>预提醒信息</span><p>`{remaining}` 会自动替换成距离锁屏的剩余时间</p></div>
-        <div class="set-control" style="display: block; width: 100%">
+        <div class="set-control set-control-full">
           <div class="md-edit-head">
             <div class="grow" />
             <span class="md-count">{{ config.preBody.length }} 字</span>

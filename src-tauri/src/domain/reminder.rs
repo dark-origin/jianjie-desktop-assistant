@@ -19,8 +19,8 @@ pub const MAX_ADVANCE_SEC: u32 = 3600;
 pub const MAX_TITLE_CHARS: usize = 48;
 /// 预提醒正文里可插入的剩余时间占位符，需求 R03-15。
 pub const REMAINING_VAR: &str = "{remaining}";
-/// 弹窗时长可选项（秒）；0 表示不自动收起，需求 R03-12。
-pub const POPUP_HOLD_OPTIONS: [u32; 4] = [10, 20, 30, 0];
+/// 弹窗时长上限（秒）；0 表示不自动收起。
+pub const MAX_POPUP_HOLD_SEC: u32 = 3600;
 /// 弹窗时长默认值（秒）。
 pub const DEFAULT_POPUP_HOLD: u32 = 30;
 /// 间隔提醒默认生效时段开始。
@@ -43,14 +43,23 @@ pub enum ReminderField {
     Gap(u32),
     /// 间隔显示单位。
     GapUnit(DurationUnit),
-    /// 本提醒锁屏时长（分钟），0 表示跟随默认。
+    /// 本提醒锁屏时长输入值，单位取 `lock_duration_unit`。
     LockDuration(u32),
+    /// 锁屏时长的显示单位。
+    LockDurationUnit(DurationUnit),
+
     /// 生效时段开始。
     From(String),
     /// 生效时段结束。
     To(String),
-    /// 弹窗时长（秒）。
+    /// 弹窗时长输入值，单位取 `popup_hold_unit`。
     PopupHold(u32),
+    /// 弹窗时长的显示单位。
+    PopupHoldUnit(DurationUnit),
+    /// 提醒时是否播放白噪音。
+    NoiseEnabled(bool),
+    /// 白噪音声源 id，`default` 表示跟随默认声源。
+    NoiseId(String),
     /// 弹出内容 · 视频。
     ContentVideo(String),
     /// 弹出内容 · 背景图。
@@ -98,12 +107,14 @@ pub fn create(id: Id, kind: ReminderKind) -> Reminder {
         to: DEFAULT_INTERVAL_TO.to_string(),
         times,
         lock_duration: 0,
+        lock_duration_unit: DurationUnit::Min,
         title: title.to_string(),
         body: body.to_string(),
         show_video: true,
         content_video: RANDOM_CONTENT.to_string(),
         content_bg: RANDOM_CONTENT.to_string(),
         popup_hold: DEFAULT_POPUP_HOLD,
+        popup_hold_unit: DurationUnit::Min,
         noise_enabled: false,
         noise_id: "default".to_string(),
     }
@@ -141,14 +152,16 @@ pub fn set_field(reminder: &mut Reminder, field: ReminderField) -> DomainResult<
             ensure_time(&text)?;
             reminder.to = text;
         }
-        ReminderField::PopupHold(seconds) => {
-            if !POPUP_HOLD_OPTIONS.contains(&seconds) {
-                return Err(DomainError::new(
-                    "invalid-popup-hold",
-                    "弹出时长只能选 10 秒、20 秒、30 秒或不自动收起",
-                ));
-            }
-            reminder.popup_hold = seconds;
+        ReminderField::PopupHold(raw) => set_popup_hold_input(reminder, raw),
+        ReminderField::PopupHoldUnit(unit) => reminder.popup_hold_unit = unit,
+        ReminderField::LockDurationUnit(unit) => reminder.lock_duration_unit = unit,
+        ReminderField::NoiseEnabled(on) => reminder.noise_enabled = on,
+        ReminderField::NoiseId(id) => {
+            reminder.noise_id = if id.is_empty() {
+                "default".to_string()
+            } else {
+                id
+            };
         }
         ReminderField::ContentVideo(value) => set_content_video(reminder, &value),
         ReminderField::ContentBg(value) => {
@@ -196,9 +209,30 @@ pub fn set_gap_input(reminder: &mut Reminder, raw: u32) {
         gap_minutes(unit, raw).clamp(i64::from(MIN_GAP_MINUTES), i64::from(MAX_GAP_MINUTES)) as u32;
 }
 
-/// 写入本提醒锁屏时长（分钟）；0 表示跟随默认值。
+/// 把输入值按单位换算成秒。
+fn secs_of(unit: DurationUnit, raw: u32) -> i64 {
+    match unit {
+        DurationUnit::Sec => i64::from(raw),
+        DurationUnit::Min => i64::from(raw) * 60,
+        DurationUnit::Hour => i64::from(raw) * 3600,
+    }
+}
+
+/// 写入本提醒锁屏时长：按单位换算成分钟后夹到 0–180；0 表示跟随默认值。
 pub fn set_lock_duration_input(reminder: &mut Reminder, raw: u32) {
-    reminder.lock_duration = raw.min(MAX_DURATION_MINUTES);
+    let unit = reminder.lock_duration_unit;
+    let minutes = match unit {
+        DurationUnit::Sec => (i64::from(raw) as f64 / 60.0).round() as i64,
+        DurationUnit::Min => i64::from(raw),
+        DurationUnit::Hour => i64::from(raw) * 60,
+    };
+    reminder.lock_duration = minutes.clamp(0, i64::from(MAX_DURATION_MINUTES)) as u32;
+}
+
+/// 写入弹窗时长：按单位换算成秒后夹到 0–3600；0 表示不自动收起。
+pub fn set_popup_hold_input(reminder: &mut Reminder, raw: u32) {
+    let secs = secs_of(reminder.popup_hold_unit, raw);
+    reminder.popup_hold = secs.clamp(0, i64::from(MAX_POPUP_HOLD_SEC)) as u32;
 }
 
 /// 切换显示单位；选小时但当前值除不尽时回落到分钟，避免「每 0.75 小时」。
@@ -346,8 +380,8 @@ fn set_content_video(reminder: &mut Reminder, value: &str) {
 pub fn normalize(reminder: &mut Reminder) {
     reminder.gap = reminder.gap.clamp(MIN_GAP_MINUTES, MAX_GAP_MINUTES);
     reminder.lock_duration = reminder.lock_duration.min(MAX_DURATION_MINUTES);
-    if !POPUP_HOLD_OPTIONS.contains(&reminder.popup_hold) {
-        reminder.popup_hold = DEFAULT_POPUP_HOLD;
+    if reminder.popup_hold > MAX_POPUP_HOLD_SEC {
+        reminder.popup_hold = MAX_POPUP_HOLD_SEC;
     }
     reminder.title = truncate_title(&reminder.title);
     reminder.times.retain(|time| is_hhmm(time));
@@ -394,10 +428,10 @@ pub fn validate(reminder: &Reminder) -> DomainResult<()> {
             "锁屏时长需在 0 到 180 分钟之间（0 表示跟随默认）",
         ));
     }
-    if !POPUP_HOLD_OPTIONS.contains(&reminder.popup_hold) {
+    if reminder.popup_hold > MAX_POPUP_HOLD_SEC {
         return Err(DomainError::new(
-            "invalid-popup-hold",
-            "弹出时长只能选 10 秒、20 秒、30 秒或不自动收起",
+            "popup-hold-out-of-range",
+            "弹出时长需在 0 到 3600 秒之间（0 表示不自动收起）",
         ));
     }
     if title_len(&reminder.title) > MAX_TITLE_CHARS {

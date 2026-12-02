@@ -175,6 +175,8 @@ export type ReminderField =
   | 'from'
   | 'to'
   | 'lockDuration'
+  | 'lockDurationUnit'
+  | 'popupHoldUnit'
   | 'contentVideo'
   | 'contentBg'
   | 'popupHold'
@@ -212,8 +214,10 @@ export interface Reminder {
   to: string;
   /** 定时模式的多组时间点。 */
   times: string[];
-  /** 本提醒锁屏时长（分钟），0 表示跟随锁屏设置里的默认时长。 */
+  /** 本提醒锁屏时长数值，单位取 `lockDurationUnit`；0 表示跟随默认时长。 */
   lockDuration: number;
+  /** 锁屏时长的显示单位。 */
+  lockDurationUnit?: DurationUnit;
   /** 提醒标题，支持 `{remaining}` 占位符。 */
   title: string;
   /** 正式锁屏页正文。 */
@@ -224,8 +228,10 @@ export interface Reminder {
   contentVideo: string;
   /** 指定背景图 id，或特殊值。 */
   contentBg: string;
-  /** 弹窗自动收起秒数，0 表示不自动收起。 */
+  /** 弹窗自动收起时长数值，单位取 `popupHoldUnit`；0 表示不自动收起。 */
   popupHold: number;
+  /** 弹窗时长的显示单位。 */
+  popupHoldUnit?: DurationUnit;
   /** 会话开始时是否播放白噪音。 */
   noiseEnabled: boolean;
   /** 播放的白噪音 id，`default` 表示跟随默认项。 */

@@ -109,12 +109,14 @@
         "12:30"
       ],
       "lockDuration": 20,
+      "lockDurationUnit": "min",
       "title": "该起来活动一下了",
       "body": "离开屏幕，站起来走一走，让眼睛和肩颈都松下来。",
       "showVideo": true,
       "contentVideo": "random",
       "contentBg": "random",
-      "popupHold": 0
+      "popupHold": 0,
+      "popupHoldUnit": "min"
     },
     {
       "id": "r2",
@@ -130,12 +132,14 @@
         "15:30"
       ],
       "lockDuration": 0,
+      "lockDurationUnit": "min",
       "title": "喝口水吧",
       "body": "已经专注 45 分钟，起身接杯水。",
       "showVideo": true,
       "contentVideo": "random",
       "contentBg": "random",
-      "popupHold": 30
+      "popupHold": 30,
+      "popupHoldUnit": "min"
     },
     {
       "id": "r3",
@@ -150,12 +154,14 @@
         "11:00"
       ],
       "lockDuration": 0,
+      "lockDurationUnit": "min",
       "title": "把肩膀放下来",
       "body": "肩沉、脚实、屏幕与视线齐平。",
       "showVideo": true,
       "contentVideo": "random",
       "contentBg": "random",
-      "popupHold": 30
+      "popupHold": 30,
+      "popupHoldUnit": "min"
     },
     {
       "id": "r4",
@@ -170,12 +176,14 @@
         "10:00"
       ],
       "lockDuration": 0,
+      "lockDurationUnit": "min",
       "title": "看向 6 米外",
       "body": "20 秒后再回到屏幕，眼睛会舒服很多。",
       "showVideo": false,
       "contentVideo": "none",
       "contentBg": "b1",
-      "popupHold": 10
+      "popupHold": 10,
+      "popupHoldUnit": "min"
     },
     {
       "id": "r5",
@@ -190,12 +198,14 @@
         "09:30"
       ],
       "lockDuration": 0,
+      "lockDurationUnit": "min",
       "title": "今天想完成什么",
       "body": "用两分钟写下今天最重要的三件事。",
       "showVideo": true,
       "contentVideo": "v3",
       "contentBg": "random",
-      "popupHold": 0
+      "popupHold": 0,
+      "popupHoldUnit": "min"
     }
   ],
   "library": {
