@@ -60,7 +60,7 @@ const emit = defineEmits<{
   edit: [id: string];
   /** 请求删除任务，参数为任务 id。 */
   delete: [id: string];
-  /** 请求调整层级，参数为 ±1（1 降级、-1 升级）与任务 id。 */
+  /** 请求调整层级，参数为 ±1（1 降级、-1 升级）与任务 id。（按键路径已移除，保留供扩展） */
   level: [delta: number, id: string];
   /** 请求在当前任务下新增子任务。 */
   child: [id: string];
@@ -252,11 +252,6 @@ function dropChildOf(task: TaskView): boolean {
 /** 行内按键：只在行本身聚焦时响应，避免抢走按钮的空格/回车。 */
 function onRowKeydown(task: TaskView, event: KeyboardEvent): void {
   if (event.target !== event.currentTarget) return;
-  if (event.key === 'Tab') {
-    event.preventDefault();
-    emit('level', event.shiftKey ? -1 : 1, task.id);
-    return;
-  }
   if (event.key === 'Enter') {
     event.preventDefault();
     emit('edit', task.id);

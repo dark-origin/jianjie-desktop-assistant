@@ -116,11 +116,6 @@ function onListClick(event: MouseEvent): void {
   if (id) void openEdit(id);
 }
 
-/** 键盘 Tab / Shift+Tab 调层级。 */
-function changeLevel(id: string, delta: number): void {
-  void store.dispatch('today-level', { id, delta });
-}
-
 /** 行内删除：确认后连同子任务一起移除。 */
 async function deleteRow(id: string): Promise<void> {
   const task = items.value.find((item) => item.id === id);
@@ -236,7 +231,6 @@ async function onAppended(): Promise<void> {
           @toggle="toggleTask"
           @edit="openEdit"
           @delete="deleteRow"
-          @level="(delta, id) => changeLevel(id, delta)"
         />
       </div>
 

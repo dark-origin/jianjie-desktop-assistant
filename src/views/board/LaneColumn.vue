@@ -98,11 +98,6 @@ function toggleTask(taskId: string): void {
   run('todo-toggle', { laneId: props.lane.id, taskId });
 }
 
-/** 调整层级：Tab 降级、Shift+Tab 升级。 */
-function levelTask(taskId: string, delta: number): void {
-  run('todo-level', { laneId: props.lane.id, taskId, delta });
-}
-
 /** 在当前任务下新建子任务，标题由弹窗收集后再提交。 */
 function addChildTask(taskId: string): void {
   emit('child', taskId);
@@ -321,7 +316,6 @@ onBeforeUnmount(stopResize);
         @toggle="toggleTask"
         @edit="(id) => emit('edit', id)"
         @delete="deleteTask"
-        @level="(delta, id) => levelTask(id, delta)"
         @child="addChildTask"
       />
     </div>

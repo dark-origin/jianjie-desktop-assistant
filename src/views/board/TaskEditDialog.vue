@@ -123,14 +123,14 @@ defineExpose({ focusTitle, resetForNext });
           class="textarea"
           @keydown="onTitleKeydown"
           rows="4"
-          placeholder="一行一件事，可以换行分几段"
+          placeholder="输入任务内容，可多行"
         />
         <button type="button" class="task-time-label" data-act="task-insert-current-time" @click="appendCurrentTime">当前时间</button>
       </div>
-      <p class="hint">层级在卡片上按 Tab / Shift+Tab 调整，最多三级；父任务进度由子任务自动汇总，勾选父任务会连带完成它的所有子任务。</p>
+      <p class="hint">拖动任务卡片可调整顺序和层级，最多三级</p>
       <label v-if="creating" class="task-continuous">
         <el-checkbox v-model="continuous" data-act="task-continuous">连续创建</el-checkbox>
-        <span class="hint">保存后不关弹窗，继续在当前层级新增任务；Ctrl + 回车同效</span>
+        <span class="hint">保存后继续在当前层级新建；Ctrl + 回车同效</span>
       </label>
     </div>
     <div class="dlg-foot">

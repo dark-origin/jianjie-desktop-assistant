@@ -116,11 +116,6 @@ function toggleItem(id: string): void {
   void run('tpl-item-toggle', { id });
 }
 
-/** Tab / Shift+Tab 调层级。 */
-function changeLevel(id: string, delta: number): void {
-  void run('tpl-item-level', { id, delta });
-}
-
 /** 打开条目编辑弹窗。 */
 function openEdit(id: string): void {
   editingId.value = id;
@@ -247,7 +242,6 @@ function deleteFromDialog(): void {
         @toggle="toggleItem"
         @edit="openEdit"
         @delete="deleteRow"
-        @level="(delta, id) => changeLevel(id, delta)"
       />
     </div>
 
