@@ -54,10 +54,8 @@ fn reminder_base(id: &str, name: &str) -> Reminder {
         from: "09:00".to_string(),
         to: "18:00".to_string(),
         times: Vec::new(),
-        advance: 0,
-        advance_unit: None,
+        lock_duration: 0,
         title: String::new(),
-        pre_body: String::new(),
         body: String::new(),
         show_video: true,
         content_video: RANDOM_CONTENT.to_string(),
@@ -74,9 +72,8 @@ fn reminders() -> Vec<Reminder> {
         Reminder {
             gap: 50,
             times: vec!["12:30".to_string()],
-            advance: 300,
+            lock_duration: 20,
             title: "该起来活动一下了".to_string(),
-            pre_body: "还有 {remaining}就要休息了，先把手上的事收个尾。".to_string(),
             body: "离开屏幕，站起来走一走，让眼睛和肩颈都松下来。".to_string(),
             ..reminder_base("r1", "午间健康锁屏")
         },

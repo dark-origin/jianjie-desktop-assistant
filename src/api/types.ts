@@ -43,7 +43,7 @@ export type ExitMethod = 'button';
 export type ExitReason = 'button' | 'esc' | 'click' | 'double-click' | 'hotkey';
 
 /** 可录入的四组热键在设置对象中的键名。 */
-export type HotkeyKey = 'lockHotkey' | 'pauseHotkey' | 'boardHotkey' | 'taskHotkey';
+export type HotkeyKey = 'lockHotkey' | 'pauseHotkey' | 'boardHotkey' | 'taskHotkey' | 'settingsHotkey';
 
 /** 布尔型设置项在设置对象中的键名，供 `flag` 命令定位。 */
 export type FlagKey = 'autoStart' | 'trayOnly' | 'pauseWindow' | 'cueStart' | 'cueEnd';
@@ -57,6 +57,8 @@ export type ValueKey =
   | 'pauseTo'
   | 'videoId'
   | 'duration'
+  | 'advance'
+  | 'preBody'
   | 'exitMethod'
   | 'volume'
   | 'cueVolume';
@@ -129,6 +131,8 @@ export interface AppConfig {
   boardHotkey: string[];
   /** 打开今日任务的热键组合。 */
   taskHotkey: string[];
+  /** 打开设置中心的热键组合。 */
+  settingsHotkey: string[];
   /** 暂停时段开始时间，`HH:MM`。 */
   pauseFrom: string;
   /** 暂停时段结束时间，`HH:MM`。 */
@@ -137,8 +141,14 @@ export interface AppConfig {
   videoId: string;
   /** 内容文件夹；空串表示应用数据目录下的 `content`，由 Rust 解析成绝对路径。 */
   contentDir: string;
-  /** 休息时长，分钟，1–180。 */
+  /** 默认锁屏时长，分钟，1–180；提醒未单独设置时使用。 */
   duration: number;
+  /** 锁屏预提醒的提前时间，秒；0 表示不预提醒。 */
+  advance: number;
+  /** 预提醒时间的显示单位，缺省分钟。 */
+  advanceUnit?: DurationUnit;
+  /** 预提醒正文，`{remaining}` 会替换成剩余时间。 */
+  preBody: string;
   /** 健康锁屏退出方式。 */
   exitMethod: ExitMethod;
   /** 视频音量，0–100。 */
@@ -164,12 +174,11 @@ export type ReminderField =
   | 'gap'
   | 'from'
   | 'to'
-  | 'advance'
+  | 'lockDuration'
   | 'contentVideo'
   | 'contentBg'
   | 'popupHold'
   | 'title'
-  | 'preBody'
   | 'body'
   | 'showVideo'
   | 'noiseEnabled'
@@ -203,14 +212,10 @@ export interface Reminder {
   to: string;
   /** 定时模式的多组时间点。 */
   times: string[];
-  /** 提前时间，秒，0–3600，仅锁屏型。 */
-  advance: number;
-  /** 「提前时间」的显示单位，缺省分钟。 */
-  advanceUnit?: DurationUnit;
+  /** 本提醒锁屏时长（分钟），0 表示跟随锁屏设置里的默认时长。 */
+  lockDuration: number;
   /** 提醒标题，支持 `{remaining}` 占位符。 */
   title: string;
-  /** 预提醒页正文。 */
-  preBody: string;
   /** 正式锁屏页正文。 */
   body: string;
   /** 是否显示视频。 */
@@ -235,8 +240,6 @@ export interface ReminderView extends Reminder {
   kindLabel: string;
   /** 按 `gapUnit` 换算后的「提醒间隔」输入值。 */
   gapDisplay: number;
-  /** 按 `advanceUnit` 换算后的「提前时间」输入值。 */
-  advanceDisplay: number;
 }
 
 /** 提醒编辑区下拉里的内容选项：视频或背景图。 */

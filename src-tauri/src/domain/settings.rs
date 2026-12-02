@@ -73,6 +73,8 @@ pub enum HotkeyKey {
     Board,
     /// 打开今日任务。
     Task,
+    /// 打开设置中心。
+    Settings,
 }
 
 /// 一次设置取值写入的载荷；命令层把 JSON 参数收窄成这里的一项。
@@ -92,8 +94,12 @@ pub enum SettingValue {
     PauseFrom(String),
     /// 暂停时段结束 `HH:MM`。
     PauseTo(String),
-    /// 休息时长，分钟；越界时夹取。
+    /// 默认锁屏时长，分钟；越界时夹取。
     Duration(i64),
+    /// 锁屏预提醒提前时间，秒；越界时夹取。
+    Advance(i64),
+    /// 锁屏预提醒正文。
+    PreBody(String),
     /// 视频音量，百分比；夹取并吸附到 5 的倍数。
     Volume(i64),
     /// 提示音音量，百分比；夹取并吸附到 5 的倍数。
@@ -105,18 +111,6 @@ pub enum SettingValue {
 /// 判断 `HH:MM` 时段格式；复用时钟模块的解析，避免第二套格式判断。
 pub fn is_hhmm(text: &str) -> bool {
     parse_hhmm(text).is_some()
-}
-
-/// 要求文本是完整的 `HH:MM`，否则返回 `invalid-time`。
-fn ensure_time(text: &str) -> DomainResult<()> {
-    if is_hhmm(text) {
-        Ok(())
-    } else {
-        Err(DomainError::new(
-            "invalid-time",
-            "请填完整的暂停时段，格式为 HH:MM，例如 22:00",
-        ))
-    }
 }
 
 /// 把音量夹到 0–100 并吸附到步长 5 的最近倍数，需求 R02-13 / R02-14。
@@ -150,7 +144,7 @@ pub fn set_flag(config: &mut AppConfig, key: FlagKey, value: bool) {
             }
         }
         FlagKey::TrayOnly => config.tray_only = value && config.auto_start,
-        FlagKey::PauseWindow => config.pause_window = value,
+        FlagKey::PauseWindow => {}
         FlagKey::CueStart => config.cue_start = value,
         FlagKey::CueEnd => config.cue_end = value,
     }
@@ -161,7 +155,7 @@ fn flag_of(config: &AppConfig, key: FlagKey) -> bool {
     match key {
         FlagKey::AutoStart => config.auto_start,
         FlagKey::TrayOnly => config.tray_only,
-        FlagKey::PauseWindow => config.pause_window,
+        FlagKey::PauseWindow => false,
         FlagKey::CueStart => config.cue_start,
         FlagKey::CueEnd => config.cue_end,
     }
@@ -201,6 +195,7 @@ pub fn set_hotkey(config: &mut AppConfig, key: HotkeyKey, parts: &[String]) -> D
         HotkeyKey::Pause => &mut config.pause_hotkey,
         HotkeyKey::Board => &mut config.board_hotkey,
         HotkeyKey::Task => &mut config.task_hotkey,
+        HotkeyKey::Settings => &mut config.settings_hotkey,
     };
     *target = parts.to_vec();
     Ok(())
@@ -228,14 +223,11 @@ pub fn write_value(
             applied.position = position;
         }
         SettingValue::ExitMethod(method) => draft.exit_method = method,
-        SettingValue::PauseFrom(text) => {
-            ensure_time(&text)?;
-            draft.pause_from = text;
+        SettingValue::PauseFrom(_) | SettingValue::PauseTo(_) => {}
+        SettingValue::Advance(raw) => {
+            draft.advance = raw.clamp(0, i64::from(reminder::MAX_ADVANCE_SEC)) as u32;
         }
-        SettingValue::PauseTo(text) => {
-            ensure_time(&text)?;
-            draft.pause_to = text;
-        }
+        SettingValue::PreBody(text) => draft.pre_body = text,
         SettingValue::Duration(raw) => {
             draft.duration = raw.clamp(
                 i64::from(MIN_DURATION_MINUTES),

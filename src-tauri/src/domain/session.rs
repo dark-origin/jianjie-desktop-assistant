@@ -228,10 +228,10 @@ impl Session {
         config: &AppConfig,
         seconds: u32,
     ) -> ReminderCardView {
-        let template = if reminder.pre_body.is_empty() {
+        let template = if config.pre_body.is_empty() {
             reminder.body.clone()
         } else {
-            reminder.pre_body.clone()
+            config.pre_body.clone()
         };
         let text = template.replace("{remaining}", &text::fmt_span(f64::from(seconds)));
         let title = if reminder.title.is_empty() {
@@ -299,7 +299,7 @@ impl Session {
             hold_sec: reminder.popup_hold,
             snooze: config.snooze.clone(),
             videos,
-            pre_body: reminder.pre_body.clone(),
+            pre_body: config.pre_body.clone(),
             noise_enabled: reminder.noise_enabled,
             noise_id: reminder.noise_id.clone(),
         }
@@ -436,10 +436,8 @@ fn build_lock(
         from: String::new(),
         to: String::new(),
         times: Vec::new(),
-        advance: 0,
-        advance_unit: None,
+        lock_duration: 0,
         title: "休息一下".into(),
-        pre_body: String::new(),
         body: "离开屏幕走动一下，让眼睛放松。".into(),
         show_video: true,
         content_video: crate::domain::pick::RANDOM_CONTENT.into(),
@@ -474,6 +472,9 @@ fn build_lock(
         } else {
             PREVIEW_VIDEO_SEC
         }
+    } else if chosen.lock_duration > 0 {
+        // 锁屏时长按每条提醒独立设置；0 表示跟随默认值。
+        chosen.lock_duration * 60
     } else {
         config.duration.max(1) * 60
     };
@@ -589,7 +590,7 @@ impl Session {
         *last_random_bg = next_random;
         let content = Content::from_picked(picked);
         let card = if plan == FirePlan::Prelock {
-            Self::prelock_card(reminder, &content, config, reminder.advance)
+            Self::prelock_card(reminder, &content, config, config.advance)
         } else {
             Self::popup_card(reminder, &content, config, library)
         };
@@ -677,7 +678,7 @@ impl Session {
         let card = if kind == SessionKind::Popup {
             Self::popup_card(reminder, &content, config, library)
         } else {
-            Self::prelock_card(reminder, &content, config, reminder.advance)
+            Self::prelock_card(reminder, &content, config, config.advance)
         };
         // 卡片类预览顶掉已有卡片，旧卡片窗口先关掉。
         let mut effects = self.clear();

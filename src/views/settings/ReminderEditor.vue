@@ -36,8 +36,6 @@ const emit = defineEmits<{
   'time-del': [index: number];
   /** 改某一组时间点。 */
   time: [index: number, value: string];
-  /** 在光标处插入 `{remaining}`。 */
-  variable: [caret: number];
   /** 打开当前提醒对应的预览页面。 */
   preview: [];
   /** 进入 60 秒锁屏预览。 */
@@ -136,7 +134,6 @@ function onName(event: Event): void {
     <ReminderContentPanel
       :reminder="reminder"
       @field="(field: string, value: unknown) => emit('field', field, value)"
-      @variable="(caret: number) => emit('variable', caret)"
     />
 
     <div class="rem-actions">

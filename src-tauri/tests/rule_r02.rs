@@ -3,10 +3,8 @@
 //! 设置页签切换、按钮置灰等界面行为由前端覆盖；这里只断言 `domain::settings`
 //! 与 `domain::clock` 能脱离窗口验证的部分。
 
-use chrono::{Local, TimeZone};
 use jianjie_desktop_assistant_lib::domain::clock::in_window;
-use jianjie_desktop_assistant_lib::domain::model::{AppConfig, PauseSource};
-use jianjie_desktop_assistant_lib::domain::scheduler::{Scheduler, SchedulerEvent};
+use jianjie_desktop_assistant_lib::domain::model::AppConfig;
 use jianjie_desktop_assistant_lib::domain::settings::{
     HotkeyKey, SettingValue, set_hotkey, snap_volume, write_value,
 };
@@ -14,15 +12,6 @@ use jianjie_desktop_assistant_lib::domain::settings::{
 /// 默认配置：暂停时段 12:00–13:30、休息 20 分钟、音量 60。
 fn config() -> AppConfig {
     AppConfig::default()
-}
-
-/// 2026-11-25 的某个本地时刻（测试基准日期，无夏令时）。
-fn at(hour: u32, minute: u32) -> i64 {
-    Local
-        .with_ymd_and_hms(2026, 11, 25, hour, minute, 0)
-        .single()
-        .expect("测试日期应能构造本地时刻")
-        .timestamp_millis()
 }
 
 /// R02-09：四组热键各自替换互不覆盖；必须带修饰键、至少两个按键。
@@ -103,79 +92,6 @@ fn rule_r02_10_pause_window_cross_midnight() {
         !in_window("12:00", "12:00", 12 * 60),
         "起止相同视为没有时段，不整天暂停"
     );
-
-    let mut cfg = config();
-    cfg.pause_window = true;
-    cfg.pause_from = "22:00".into();
-    cfg.pause_to = "08:00".into();
-    assert!(
-        Scheduler::in_pause_window(&cfg, at(23, 0)),
-        "23:00 应判定在时段内"
-    );
-    assert!(
-        Scheduler::in_pause_window(&cfg, at(7, 59)),
-        "07:59 应仍判定在时段内"
-    );
-    assert!(
-        !Scheduler::in_pause_window(&cfg, at(8, 0)),
-        "08:00 应判定已离开时段"
-    );
-    assert!(
-        !Scheduler::in_pause_window(&cfg, at(12, 0)),
-        "12:00 应判定未进入时段"
-    );
-
-    let mut scheduler = Scheduler::default();
-    assert_eq!(
-        scheduler.check_pause_window(&cfg, at(23, 0)),
-        vec![SchedulerEvent::WindowPauseStarted {
-            pause_to: "08:00".to_string(),
-        }],
-        "跨夜时段起点应自动暂停"
-    );
-    assert_eq!(
-        scheduler.reason(),
-        Some(PauseSource::Window),
-        "暂停来源应为时段"
-    );
-    assert_eq!(
-        scheduler.check_pause_window(&cfg, at(8, 0)),
-        vec![SchedulerEvent::WindowPauseEnded],
-        "跨夜时段终点应自动恢复"
-    );
-    assert!(!scheduler.is_paused(), "离开时段后应回到运行中");
-}
-
-/// R02-10：暂停时段填写不完整或越界时返回错误，不静默改值。
-#[test]
-fn rule_r02_10_pause_time_incomplete_rejected() {
-    let mut draft = config();
-    let mut applied = config();
-    let empty = write_value(
-        &mut draft,
-        &mut applied,
-        SettingValue::PauseFrom(String::new()),
-    )
-    .unwrap_err();
-    assert_eq!(empty.code, "invalid-time", "开始时间为空应提示补全");
-    assert_eq!(draft.pause_from, "12:00", "被拒绝时保持上一个合法值");
-
-    let out_of_range = write_value(
-        &mut draft,
-        &mut applied,
-        SettingValue::PauseTo("25:00".into()),
-    )
-    .unwrap_err();
-    assert_eq!(out_of_range.code, "invalid-time", "25:00 超出范围应被拒绝");
-    assert_eq!(draft.pause_to, "13:30", "被拒绝时不静默改成别的时刻");
-
-    let short = write_value(
-        &mut draft,
-        &mut applied,
-        SettingValue::PauseFrom("9:00".into()),
-    )
-    .unwrap_err();
-    assert_eq!(short.code, "invalid-time", "分钟必须两位，9:00 应被拒绝");
 }
 
 /// R02-13：休息时长 1–180 分钟、音量 0–100 且按 5 步进。

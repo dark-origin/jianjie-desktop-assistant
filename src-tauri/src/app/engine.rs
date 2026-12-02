@@ -172,13 +172,13 @@ pub fn tick_once(app: &AppHandle) {
         let list = reminders(&guard);
         let lib = library(&guard);
 
-        let mut scheduler_effects = guard.scheduler.check_pause_window(&config, now);
+        let mut scheduler_effects: Vec<SchedulerEvent> = Vec::new();
         let session_effects = guard.session.tick(&config, &list, &lib, now);
 
         let blocked = guard.scheduler.is_paused() || guard.session.is_locked();
         if !blocked {
             let card_open = guard.session.is_card_open();
-            scheduler_effects.extend(guard.scheduler.tick(&list, now, card_open));
+            scheduler_effects.extend(guard.scheduler.tick(&list, &config, now, card_open));
         }
         // 只有真的到期删条或队列由空变非空才广播，避免每秒空发一次。
         let was_empty = guard.toasts.is_empty();
@@ -467,8 +467,7 @@ pub fn pause_all(app: &AppHandle, source: PauseSource) {
     };
     let changed = {
         let mut guard = state::lock(&manager);
-        let config = applied_config(&guard);
-        guard.scheduler.pause(source, &config)
+        guard.scheduler.pause(source)
     };
     if changed && source == PauseSource::Stage {
         push_toast(
@@ -501,17 +500,15 @@ pub fn resume_stage(app: &AppHandle) {
 
 /// 手动切换暂停与恢复（托盘菜单与热键共用）。
 pub fn toggle_pause(app: &AppHandle) {
-    let now = now_ms();
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
         return;
     };
     {
         let mut guard = state::lock(&manager);
-        let config = applied_config(&guard);
         if guard.scheduler.is_paused() {
-            guard.scheduler.resume_by_user(&config, now);
+            guard.scheduler.resume_by_user();
         } else {
-            guard.scheduler.pause(PauseSource::Manual, &config);
+            guard.scheduler.pause(PauseSource::Manual);
         }
     }
     sync_views(app);
@@ -519,14 +516,12 @@ pub fn toggle_pause(app: &AppHandle) {
 
 /// 手动恢复（任务栏胶囊语义：恢复全部来源）。
 pub fn resume_all(app: &AppHandle) {
-    let now = now_ms();
     let Some(manager) = app.try_state::<Mutex<AppState>>() else {
         return;
     };
     {
         let mut guard = state::lock(&manager);
-        let config = applied_config(&guard);
-        guard.scheduler.resume_by_user(&config, now);
+        guard.scheduler.resume_by_user();
     }
     sync_views(app);
 }
@@ -539,8 +534,9 @@ fn reschedule_one(app: &AppHandle, reminder_id: &str, now: i64) {
     {
         let mut guard = state::lock(&manager);
         let list = reminders(&guard);
+        let config = applied_config(&guard);
         if let Some(reminder) = list.iter().find(|entry| entry.id == reminder_id) {
-            guard.scheduler.cancel_lock(reminder, now);
+            guard.scheduler.cancel_lock(reminder, &config, now);
         }
     }
     sync_views(app);
@@ -633,6 +629,7 @@ pub fn handle_hotkey(app: &AppHandle, key: &str) {
         "pause" => toggle_pause(app),
         "board" => toggle_main(app, "board"),
         "task" => toggle_main(app, "today"),
+        "settings" => toggle_main(app, "settings"),
         other => eprintln!("[engine] 未知热键分组：{other}"),
     }
 }
@@ -704,7 +701,7 @@ pub fn after_data_changed(app: &AppHandle, changed: &[String]) {
             .any(|name| name == "reminders" || name == "settings")
         {
             let list = reminders(&guard);
-            guard.scheduler.reschedule_all(&list, now_ms());
+            guard.scheduler.reschedule_all(&list, &config, now_ms());
         }
         (config, hotkeys_changed, auto_start_changed)
     };

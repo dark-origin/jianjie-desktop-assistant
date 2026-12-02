@@ -96,8 +96,8 @@ fn rule_r07_06_prelock_card_copy_and_countdown() {
     let card = session.view(false).card.expect("预提醒会话应带卡片");
 
     assert_eq!(
-        card.countdown_sec, r1.advance,
-        "卡片倒计时应等于提醒的提前量秒数"
+        card.countdown_sec, config.advance,
+        "卡片倒计时应等于锁屏设置里的提前量秒数"
     );
     assert_eq!(card.countdown_sec, 300, "r1 的提前量是 300 秒");
     assert!(

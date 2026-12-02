@@ -212,11 +212,10 @@ pub mod rules {
 
     /// 切换暂停与恢复全部提醒。
     pub fn pause_toggle(state: &mut AppState, ui: &mut UiState) -> SettingsView {
-        let config = engine::config_of(state);
         if state.scheduler.is_paused() {
-            state.scheduler.resume_by_user(&config, engine::now_ms());
+            state.scheduler.resume_by_user();
         } else {
-            state.scheduler.pause(PauseSource::Manual, &config);
+            state.scheduler.pause(PauseSource::Manual);
         }
         ui::settings_view(state, ui)
     }
@@ -389,13 +388,17 @@ pub mod rules {
             }
             None => {
                 *ui::config_draft(ui) = sample_config();
+                if let Some(draft) = ui.config_draft.as_mut() {
+                    draft.advance = 120;
+                    draft.pre_body = "还有 {remaining}就要休息了，先把手上的事收个尾。".into();
+                }
                 if let Some(reminder) = ui
                     .reminders_draft
                     .get_or_insert_with(Vec::new)
                     .iter_mut()
                     .find(|reminder| reminder.id == "r1")
                 {
-                    reminder.advance = 120;
+                    reminder.lock_duration = 20;
                 }
             }
         }
@@ -509,6 +512,7 @@ pub mod rules {
             "pauseHotkey" => Some(HotkeyKey::Pause),
             "boardHotkey" => Some(HotkeyKey::Board),
             "taskHotkey" => Some(HotkeyKey::Task),
+            "settingsHotkey" => Some(HotkeyKey::Settings),
             _ => None,
         }
     }
@@ -526,6 +530,8 @@ pub mod rules {
                 .map(|text| SettingValue::PauseFrom(text.into())),
             "pauseTo" => raw.as_str().map(|text| SettingValue::PauseTo(text.into())),
             "duration" => raw.as_i64().map(SettingValue::Duration),
+            "advance" => raw.as_i64().map(SettingValue::Advance),
+            "preBody" => raw.as_str().map(|text| SettingValue::PreBody(text.into())),
             "volume" => raw.as_i64().map(SettingValue::Volume),
             "cueVolume" => raw.as_i64().map(SettingValue::CueVolume),
             "videoId" => raw.as_str().map(|id| SettingValue::VideoId(id.into())),

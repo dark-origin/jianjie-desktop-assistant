@@ -156,11 +156,16 @@ pub mod rules {
         Ok(ui::reminders_view(state, ui))
     }
 
-    /// 在光标处插入剩余时间占位符。
-    pub fn insert_var(state: &AppState, ui: &mut UiState, id: &str, caret: usize) -> RemindersView {
+    /// 在锁屏设置的预提醒正文里插入剩余时间占位符。
+    pub fn insert_var(
+        state: &AppState,
+        ui: &mut UiState,
+        _id: &str,
+        caret: usize,
+    ) -> RemindersView {
         ui::ensure(state, ui);
-        if let Some(reminder) = find_mut(ui, id) {
-            reminder::insert_remaining(reminder, caret);
+        if let Some(draft) = ui.config_draft.as_mut() {
+            reminder::insert_remaining(&mut draft.pre_body, caret);
         }
         ui::reminders_view(state, ui)
     }
@@ -217,12 +222,10 @@ pub mod rules {
         match field {
             "name" => Some(ReminderField::Name(text(raw))),
             "title" => Some(ReminderField::Title(text(raw))),
-            "preBody" => Some(ReminderField::PreBody(text(raw))),
             "body" => Some(ReminderField::Body(text(raw))),
             "gap" => Some(ReminderField::Gap(amount(raw))),
-            "advance" => Some(ReminderField::Advance(amount(raw))),
+            "lockDuration" => Some(ReminderField::LockDuration(amount(raw))),
             "gapUnit" => parse_unit(raw).map(ReminderField::GapUnit),
-            "advanceUnit" => parse_unit(raw).map(ReminderField::AdvanceUnit),
             "from" => Some(ReminderField::From(text(raw))),
             "to" => Some(ReminderField::To(text(raw))),
             "popupHold" => Some(ReminderField::PopupHold(amount(raw))),

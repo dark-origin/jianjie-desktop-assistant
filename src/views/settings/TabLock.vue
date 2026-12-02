@@ -5,7 +5,7 @@
  * 所有取值都走 `settings` 命令；「预览锁屏」把控制权交给播放器命令，
  * 本页签不判断锁屏如何打开、如何计时。
  */
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import type { ValueKey } from '../../api/types';
 import { useSessionStore } from '../../stores/useSessionStore';
@@ -18,6 +18,23 @@ const session = useSessionStore();
 const view = computed(() => settings.state);
 /** 设置取值，模板只在加载后渲染。 */
 const config = computed(() => view.value?.config ?? null);
+
+/** 预提醒正文文本域，插入变量后把光标放到变量之后。 */
+const preBodyRef = ref<HTMLTextAreaElement | null>(null);
+
+/** 插入变量后的待恢复光标位置。 */
+let pendingCaret: number | null = null;
+
+watch(
+  () => config.value?.preBody,
+  async (text) => {
+    if (pendingCaret === null || text === undefined) return;
+    const caret = pendingCaret;
+    pendingCaret = null;
+    preBodyRef.value?.focus();
+    preBodyRef.value?.setSelectionRange(caret, caret);
+  },
+);
 
 /**
  * 执行一个设置命令。
@@ -69,6 +86,18 @@ function setSnooze(index: number, value: number | undefined): void {
   run('snooze-set', { index, value });
 }
 
+/** 在预提醒正文的光标处插入 `{remaining}`。 */
+function insertRemaining(): void {
+  const el = preBodyRef.value;
+  const caret = el?.selectionStart ?? config.value?.preBody.length ?? 0;
+  run('rem-var', { id: '', caret });
+}
+
+/** 预览预提醒卡：取一条锁屏提醒走同一套渲染。 */
+function previewPrelock(): void {
+  void session.dispatch('session_open_preview', { request: { kind: 'prelock' } });
+}
+
 /** 进入一次 60 秒的锁屏预览。 */
 function previewLock(): void {
   void session.dispatch('session_open_preview', { request: { kind: 'lock' } });
@@ -83,6 +112,68 @@ function previewLock(): void {
         <div class="set-label"><span>锁屏预览</span><p>立刻进入一次 60 秒的锁屏，随时可以退出</p></div>
         <div class="set-control">
           <button type="button" class="btn btn-ghost" data-act="lock-preview" @click="previewLock">预览锁屏</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">锁屏预提醒</h2>
+      <p class="hint" style="padding: 2px 0 11px">
+        锁屏开始前先弹一条角落提示：提前时间与文案在这里统一设置，对所有锁屏提醒生效。提前时间为 0 表示不预提醒。
+      </p>
+      <div class="set-row">
+        <div class="set-label"><span>提前时间</span><p>锁屏前多久先弹出预提醒（0–3600 秒）</p></div>
+        <div class="set-control">
+          <el-input-number
+            :model-value="config.advance"
+            :min="0"
+            :max="3600"
+            :step="30"
+            :controls="false"
+            style="width: 96px"
+            data-act="value"
+            data-key="advance"
+            aria-label="预提醒提前时间（秒）"
+            @change="(value: number | undefined) => writeValue('advance', value)"
+          />
+          <span class="hint">秒</span>
+        </div>
+      </div>
+      <div class="set-row" data-row="pre-body">
+        <div class="set-label"><span>预提醒信息</span><p>`{remaining}` 会自动替换成距离锁屏的剩余时间</p></div>
+        <div class="set-control" style="display: block; width: 100%">
+          <div class="md-edit-head">
+            <div class="grow" />
+            <span class="md-count">{{ config.preBody.length }} 字</span>
+            <button
+              type="button"
+              class="btn btn-quiet btn-sm"
+              data-act="rem-var"
+              data-var="{remaining}"
+              aria-label="在预提醒信息里插入剩余时间"
+              @click="insertRemaining"
+            >
+              插入剩余时间
+            </button>
+          </div>
+          <textarea
+            ref="preBodyRef"
+            class="textarea"
+            rows="3"
+            spellcheck="false"
+            :value="config.preBody"
+            data-act="value"
+            data-key="preBody"
+            aria-label="锁屏预提醒信息"
+            placeholder="锁屏前先弹一条，例如：还有 {remaining}就要休息了。"
+            @input="(event: Event) => writeValue('preBody', (event.target as HTMLTextAreaElement).value)"
+          />
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-label"><span>预览预提醒</span><p>用当前提前时间与文案弹一次预提醒卡</p></div>
+        <div class="set-control">
+          <button type="button" class="btn btn-ghost" data-act="lock-prelock-preview" @click="previewPrelock">预览预提醒</button>
         </div>
       </div>
     </section>

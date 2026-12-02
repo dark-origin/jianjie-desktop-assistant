@@ -39,8 +39,6 @@ fn toggle_flips_each_flag() {
     let mut config = sample_config();
     toggle_flag(&mut config, FlagKey::AutoStart);
     assert!(!config.auto_start);
-    toggle_flag(&mut config, FlagKey::PauseWindow);
-    assert!(config.pause_window);
     toggle_flag(&mut config, FlagKey::CueStart);
     assert!(!config.cue_start);
     toggle_flag(&mut config, FlagKey::CueEnd);
@@ -99,26 +97,6 @@ fn volume_snaps_to_step_five_and_clamps() {
     assert_eq!(draft.volume, 55);
     write_value(&mut draft, &mut applied, SettingValue::CueVolume(999)).unwrap();
     assert_eq!(draft.cue_volume, 100);
-}
-
-#[test]
-fn pause_window_rejects_incomplete_time() {
-    let mut config = sample_config();
-    let mut applied = sample_config();
-    let error = write_value(
-        &mut config,
-        &mut applied,
-        SettingValue::PauseFrom("9:00".into()),
-    )
-    .unwrap_err();
-    assert_eq!(error.code, "invalid-time");
-    write_value(
-        &mut config,
-        &mut applied,
-        SettingValue::PauseFrom("22:00".into()),
-    )
-    .unwrap();
-    assert_eq!(config.pause_from, "22:00");
 }
 
 #[test]
@@ -422,5 +400,5 @@ fn reminder_defaults_are_usable() {
     assert_eq!(lock.kind, ReminderKind::Lock);
     assert_eq!(lock.mode, ReminderMode::Interval);
     assert_eq!(lock.gap, 60);
-    assert_eq!(lock.advance, 60);
+    assert_eq!(lock.lock_duration, 0, "新建提醒默认跟随全局锁屏时长");
 }

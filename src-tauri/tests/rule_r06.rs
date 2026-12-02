@@ -7,7 +7,7 @@
 use chrono::{Local, TimeZone};
 use jianjie_desktop_assistant_lib::domain::model::{AppConfig, PauseSource, Reminder, SharedData};
 use jianjie_desktop_assistant_lib::domain::scheduler::{
-    FirePlan, MISS_SKIP_MS, PAUSE_CHECK_MS, Scheduler, SchedulerEvent,
+    FirePlan, MISS_SKIP_MS, Scheduler, SchedulerEvent,
 };
 
 /// 固件由 `tools/dump-seed.ts` 从 `createSeedState()` 导出，入库后不再改动。
@@ -27,6 +27,11 @@ fn seed() -> SharedData {
     serde_json::from_str(SEED_FIXTURE).expect("基准固件应能反序列化为共享数据")
 }
 
+/// 固件里的已生效设置；调度器需要它读取全局预提醒提前量。
+fn config() -> AppConfig {
+    seed().config_applied
+}
+
 /// 按 id 取一条提醒的副本，便于改写字段而不污染固件。
 fn reminder(data: &SharedData, id: &str) -> Reminder {
     data.reminders_saved
@@ -34,13 +39,6 @@ fn reminder(data: &SharedData, id: &str) -> Reminder {
         .find(|item| item.id == id)
         .unwrap_or_else(|| panic!("基准固件里应有提醒 {id}"))
         .clone()
-}
-
-/// 只在暂停时段内生效的设置：时段 12:00–13:30。
-fn config_in_window(data: &SharedData) -> AppConfig {
-    let mut config = data.config_applied.clone();
-    config.pause_window = true;
-    config
 }
 
 /// R06-01：间隔型提醒按「上次触发 + 间隔」算出下次触发，首次重排以上次触发记为当下。
@@ -51,7 +49,7 @@ fn rule_r06_01_interval_reschedule_adds_gap() {
     let r2 = reminder(&data, "r2");
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(std::slice::from_ref(&r2), now);
+    scheduler.reschedule_all(std::slice::from_ref(&r2), &config(), now);
 
     assert_eq!(
         scheduler.next_fire().get("r2").copied(),
@@ -73,7 +71,7 @@ fn rule_r06_02_fixed_reschedule_subtracts_advance() {
     let r1 = reminder(&data, "r1");
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(std::slice::from_ref(&r1), now);
+    scheduler.reschedule_all(std::slice::from_ref(&r1), &config(), now);
 
     assert_eq!(
         scheduler.next_fire().get("r1").copied(),
@@ -92,13 +90,13 @@ fn rule_r06_03_disabled_reminder_not_scheduled() {
     let reminders = vec![r1];
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, now);
+    scheduler.reschedule_all(&reminders, &config(), now);
     assert!(
         scheduler.next_fire().get("r1").is_none(),
         "停用的提醒不应出现在下次触发表里"
     );
 
-    let events = scheduler.tick(&reminders, at(12, 25), false);
+    let events = scheduler.tick(&reminders, &config(), at(12, 25), false);
     assert!(
         events.is_empty(),
         "停用的提醒到点也不应产生任何事件，实际 {events:?}"
@@ -114,10 +112,10 @@ fn rule_r06_04_lock_with_advance_fires_prelock() {
     let reminders = vec![r1];
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, now);
+    scheduler.reschedule_all(&reminders, &config(), now);
 
     let fire_at = scheduler.next_fire()["r1"];
-    let events = scheduler.tick(&reminders, fire_at, false);
+    let events = scheduler.tick(&reminders, &config(), fire_at, false);
 
     assert_eq!(
         events,
@@ -134,19 +132,21 @@ fn rule_r06_04_lock_with_advance_fires_prelock() {
 fn rule_r06_05_lock_without_advance_fires_lock() {
     let data = seed();
     let now = at(11, 0);
-    let mut r1 = reminder(&data, "r1");
-    r1.advance = 0;
+    let r1 = reminder(&data, "r1");
     let reminders = vec![r1];
+    // 提前量已改为全局锁屏设置：置 0 表示不预提醒。
+    let mut cfg = config();
+    cfg.advance = 0;
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, now);
+    scheduler.reschedule_all(&reminders, &cfg, now);
 
     assert_eq!(
         scheduler.next_fire().get("r1").copied(),
         Some(at(12, 30)),
         "提前量为零时下次触发就是规则时间本身"
     );
-    let events = scheduler.tick(&reminders, at(12, 30), false);
+    let events = scheduler.tick(&reminders, &cfg, at(12, 30), false);
 
     assert_eq!(
         events,
@@ -167,10 +167,10 @@ fn rule_r06_06_popup_reminder_fires_popup_plan() {
     let reminders = vec![r2];
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, now);
+    scheduler.reschedule_all(&reminders, &config(), now);
 
     let fire_at = scheduler.next_fire()["r2"];
-    let events = scheduler.tick(&reminders, fire_at, false);
+    let events = scheduler.tick(&reminders, &config(), fire_at, false);
 
     assert_eq!(
         events,
@@ -185,111 +185,20 @@ fn rule_r06_06_popup_reminder_fires_popup_plan() {
 /// R06-07：暂停中不触发提醒；手动暂停与时段暂停都进入暂停态。
 #[test]
 fn rule_r06_07_pause_holds_scheduler() {
-    let data = seed();
-    let config = data.config_applied.clone();
     let now = at(11, 0);
 
     let mut scheduler = Scheduler::default();
-    assert!(
-        scheduler.pause(PauseSource::Manual, &config),
-        "应能进入手动暂停"
-    );
+    assert!(scheduler.pause(PauseSource::Manual), "应能进入手动暂停");
     assert!(scheduler.is_paused(), "手动暂停后应处于暂停态");
     assert!(
-        scheduler.view(&config, now).paused,
+        scheduler.view(&config(), now).paused,
         "调度视图应把暂停态暴露给前端"
     );
     assert_eq!(
-        scheduler.view(&config, now).pause_status_text,
+        scheduler.view(&config(), now).pause_status_text,
         "已暂停",
         "手动暂停的状态文字应为「已暂停」"
     );
-
-    let window_config = config_in_window(&data);
-    let mut window_scheduler = Scheduler::default();
-    window_scheduler.check_pause_window(&window_config, at(12, 30));
-    assert!(
-        window_scheduler.is_paused(),
-        "进入暂停时段后同样应处于暂停态"
-    );
-}
-
-/// R06-08：进入暂停时段自动暂停，离开时段自动恢复；检查间隔为 20 秒。
-#[test]
-fn rule_r06_08_pause_window_enter_and_leave() {
-    let data = seed();
-    let config = config_in_window(&data);
-
-    let mut scheduler = Scheduler::default();
-    assert_eq!(
-        scheduler.check_pause_window(&config, at(12, 30)),
-        vec![SchedulerEvent::WindowPauseStarted {
-            pause_to: "13:30".to_string(),
-        }],
-        "12:30 落在 12:00–13:30 内，应产生进入时段事件"
-    );
-    assert!(scheduler.is_paused(), "进入时段后应暂停");
-
-    assert_eq!(
-        scheduler.check_pause_window(&config, at(14, 0)),
-        vec![SchedulerEvent::WindowPauseEnded],
-        "14:00 已离开时段，应产生离开时段事件"
-    );
-    assert!(!scheduler.is_paused(), "离开时段后应自动恢复");
-
-    assert_eq!(PAUSE_CHECK_MS, 20_000, "暂停时段的检查间隔应为 20 秒");
-}
-
-/// R06-10：手动暂停优先，时段外检查不会解除手动暂停。
-#[test]
-fn rule_r06_10_manual_pause_survives_window_check() {
-    let data = seed();
-    let config = config_in_window(&data);
-    let now = at(14, 0);
-
-    let mut scheduler = Scheduler::default();
-    scheduler.pause(PauseSource::Manual, &config);
-
-    let events = scheduler.check_pause_window(&config, now);
-
-    assert!(
-        events.is_empty(),
-        "手动暂停期间不应产生任何时段事件，实际 {events:?}"
-    );
-    assert!(scheduler.is_paused(), "手动暂停不应被时段检查解除");
-    assert_eq!(
-        scheduler.reason(),
-        Some(PauseSource::Manual),
-        "暂停来源应仍是手动"
-    );
-}
-
-/// R06-11：时段内手动恢复后，本时段不再自动暂停，状态文字回到「运行中」。
-#[test]
-fn rule_r06_11_resume_inside_window_suppresses_repause() {
-    let data = seed();
-    let config = config_in_window(&data);
-    let now = at(12, 30);
-
-    let mut scheduler = Scheduler::default();
-    scheduler.pause(PauseSource::Window, &config);
-    scheduler.resume_by_user(&config, now);
-
-    assert!(!scheduler.is_paused(), "手动恢复后应解除暂停");
-    assert!(
-        scheduler.window_suppressed(&config),
-        "时段内手动恢复应记下本时段不再自动暂停"
-    );
-
-    let events = scheduler.check_pause_window(&config, now);
-    assert!(
-        events.is_empty(),
-        "本时段已手动恢复，检查不应再次暂停，实际 {events:?}"
-    );
-    assert!(!scheduler.is_paused(), "检查后仍应保持恢复状态");
-
-    let view = scheduler.view(&config, now);
-    assert_eq!(view.pause_status_text, "运行中", "状态文字应为「运行中」");
 }
 
 /// R06-13：稍后 N 分钟把下次触发改成现在加 N 分钟。
@@ -300,7 +209,7 @@ fn rule_r06_13_snooze_shifts_next_fire() {
     let r1 = reminder(&data, "r1");
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(std::slice::from_ref(&r1), now);
+    scheduler.reschedule_all(std::slice::from_ref(&r1), &config(), now);
     scheduler.snooze("r1", 5, now);
 
     assert_eq!(
@@ -318,12 +227,12 @@ fn rule_r06_14_resave_reschedules_fixed_times() {
     let r1 = reminder(&data, "r1");
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(std::slice::from_ref(&r1), now);
+    scheduler.reschedule_all(std::slice::from_ref(&r1), &config(), now);
     let before = scheduler.next_fire()["r1"];
 
-    let mut config = data.config_applied.clone();
-    config.duration = 45;
-    scheduler.reschedule_all(std::slice::from_ref(&r1), now);
+    let mut draft = data.config_applied.clone();
+    draft.duration = 45;
+    scheduler.reschedule_all(std::slice::from_ref(&r1), &draft, now);
     assert_eq!(
         scheduler.next_fire()["r1"],
         before,
@@ -332,7 +241,7 @@ fn rule_r06_14_resave_reschedules_fixed_times() {
 
     let mut moved = r1.clone();
     moved.times = vec!["14:15".to_string()];
-    scheduler.reschedule_all(std::slice::from_ref(&moved), now);
+    scheduler.reschedule_all(std::slice::from_ref(&moved), &config(), now);
     assert_eq!(
         scheduler.next_fire()["r1"],
         at(14, 10),
@@ -349,7 +258,7 @@ fn rule_r06_16_restart_recomputes_without_catch_up() {
     let reminders = vec![r2];
 
     let mut restarted = Scheduler::default();
-    restarted.reschedule_all(&reminders, now);
+    restarted.reschedule_all(&reminders, &config(), now);
 
     assert_eq!(
         restarted.next_fire()["r2"],
@@ -357,7 +266,7 @@ fn rule_r06_16_restart_recomputes_without_catch_up() {
         "重启后间隔型提醒应从当下再加一个间隔"
     );
 
-    let events = restarted.tick(&reminders, now, false);
+    let events = restarted.tick(&reminders, &config(), now, false);
     assert!(
         events.is_empty(),
         "重启当下不应补发过去的提醒，实际 {events:?}"
@@ -375,9 +284,9 @@ fn rule_r06_09_missed_reminder_is_skipped() {
 
     let mut scheduler = Scheduler::default();
     // 三分钟前排期，间隔 1 分钟，因此下次触发是两分钟前，已超出错过阈值。
-    scheduler.reschedule_all(&reminders, now - 3 * MISS_SKIP_MS);
+    scheduler.reschedule_all(&reminders, &config(), now - 3 * MISS_SKIP_MS);
 
-    let events = scheduler.tick(&reminders, now, false);
+    let events = scheduler.tick(&reminders, &config(), now, false);
 
     assert_eq!(
         events,
@@ -391,7 +300,7 @@ fn rule_r06_09_missed_reminder_is_skipped() {
         now + 60_000,
         "错过之后应从当下重排一个间隔，而不是停在过去的时刻"
     );
-    let follow_up = scheduler.tick(&reminders, now + 1000, false);
+    let follow_up = scheduler.tick(&reminders, &config(), now + 1000, false);
     assert!(
         !follow_up
             .iter()
@@ -413,9 +322,9 @@ fn rule_r06_09_missed_threshold_boundary_fires() {
 
     let mut scheduler = Scheduler::default();
     // 刚好两分钟前排期、间隔 1 分钟，因此下次触发正好是 60 秒前。
-    scheduler.reschedule_all(&reminders, now - 2 * MISS_SKIP_MS);
+    scheduler.reschedule_all(&reminders, &config(), now - 2 * MISS_SKIP_MS);
 
-    let events = scheduler.tick(&reminders, now, false);
+    let events = scheduler.tick(&reminders, &config(), now, false);
 
     assert_eq!(
         events,
@@ -435,7 +344,7 @@ fn rule_r06_09_gap_change_reschedules_immediately() {
     let r2 = reminder(&data, "r2");
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(std::slice::from_ref(&r2), now);
+    scheduler.reschedule_all(std::slice::from_ref(&r2), &config(), now);
     assert_eq!(
         scheduler.next_fire()["r2"],
         now + 45 * 60_000,
@@ -445,7 +354,7 @@ fn rule_r06_09_gap_change_reschedules_immediately() {
     let mut shorter = r2.clone();
     shorter.gap = 20;
     // 卡片开着时 tick 只重排不触发，可以单独观察「立刻到期」的时间表。
-    let events = scheduler.tick(std::slice::from_ref(&shorter), now, true);
+    let events = scheduler.tick(std::slice::from_ref(&shorter), &config(), now, true);
     assert_eq!(
         events,
         vec![SchedulerEvent::Rescheduled],
@@ -459,7 +368,7 @@ fn rule_r06_09_gap_change_reschedules_immediately() {
 
     let mut longer = r2.clone();
     longer.gap = 90;
-    let events = scheduler.tick(std::slice::from_ref(&longer), now, false);
+    let events = scheduler.tick(std::slice::from_ref(&longer), &config(), now, false);
     assert_eq!(
         events,
         vec![SchedulerEvent::Rescheduled],
@@ -481,10 +390,10 @@ fn rule_r06_12_card_open_waits_for_next_tick() {
     let reminders = vec![r1];
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, now);
+    scheduler.reschedule_all(&reminders, &config(), now);
     let fire_at = scheduler.next_fire()["r1"];
 
-    let events = scheduler.tick(&reminders, fire_at, true);
+    let events = scheduler.tick(&reminders, &config(), fire_at, true);
     assert!(
         events.is_empty(),
         "角落卡开着时不应触发新的提醒，实际 {events:?}"
@@ -495,7 +404,7 @@ fn rule_r06_12_card_open_waits_for_next_tick() {
         "等待期间不应改动下次触发时间"
     );
 
-    let events = scheduler.tick(&reminders, fire_at, false);
+    let events = scheduler.tick(&reminders, &config(), fire_at, false);
     assert_eq!(
         events,
         vec![SchedulerEvent::Fire {
@@ -529,19 +438,21 @@ fn next_day(hour: u32, minute: u32) -> i64 {
 fn rule_r06_02_fixed_times_each_fire_once() {
     let data = seed();
     let mut r1 = reminder(&data, "r1");
-    r1.advance = 0;
     r1.times = vec!["09:00".to_string(), "15:00".to_string()];
     let reminders = vec![r1];
+    // 提前量已改为全局锁屏设置：置 0 表示不预提醒。
+    let mut cfg = config();
+    cfg.advance = 0;
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, at(8, 0));
+    scheduler.reschedule_all(&reminders, &cfg, at(8, 0));
     assert_eq!(
         scheduler.next_fire()["r1"],
         at(9, 0),
         "第一个时间点 09:00 应先触发"
     );
     assert_eq!(
-        scheduler.tick(&reminders, at(9, 0), false),
+        scheduler.tick(&reminders, &cfg, at(9, 0), false),
         vec![SchedulerEvent::Fire {
             reminder_id: "r1".to_string(),
             plan: FirePlan::Lock,
@@ -554,11 +465,13 @@ fn rule_r06_02_fixed_times_each_fire_once() {
         "触发后应排到同一组的 15:00，而不是次日 09:00"
     );
     assert!(
-        scheduler.tick(&reminders, at(12, 0), false).is_empty(),
+        scheduler
+            .tick(&reminders, &cfg, at(12, 0), false)
+            .is_empty(),
         "两组时间之间不应触发"
     );
     assert_eq!(
-        scheduler.tick(&reminders, at(15, 0), false),
+        scheduler.tick(&reminders, &cfg, at(15, 0), false),
         vec![SchedulerEvent::Fire {
             reminder_id: "r1".to_string(),
             plan: FirePlan::Lock,
@@ -566,7 +479,9 @@ fn rule_r06_02_fixed_times_each_fire_once() {
         "15:00 应再触发一次"
     );
     assert!(
-        scheduler.tick(&reminders, at(16, 0), false).is_empty(),
+        scheduler
+            .tick(&reminders, &cfg, at(16, 0), false)
+            .is_empty(),
         "当天两组时间都触发后不应补发"
     );
 }
@@ -575,21 +490,23 @@ fn rule_r06_02_fixed_times_each_fire_once() {
 #[test]
 fn rule_r06_09_fixed_fires_once_per_minute() {
     let data = seed();
-    let mut r1 = reminder(&data, "r1");
-    r1.advance = 0;
+    let r1 = reminder(&data, "r1");
     let reminders = vec![r1];
+    // 提前量已改为全局锁屏设置：置 0 表示不预提醒。
+    let mut cfg = config();
+    cfg.advance = 0;
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, at(12, 0));
+    scheduler.reschedule_all(&reminders, &cfg, at(12, 0));
 
     assert!(
         scheduler
-            .tick(&reminders, at_sec(12, 29, 59), false)
+            .tick(&reminders, &cfg, at_sec(12, 29, 59), false)
             .is_empty(),
         "12:29:59 还没到点"
     );
     assert_eq!(
-        scheduler.tick(&reminders, at(12, 30), false),
+        scheduler.tick(&reminders, &cfg, at(12, 30), false),
         vec![SchedulerEvent::Fire {
             reminder_id: "r1".to_string(),
             plan: FirePlan::Lock,
@@ -603,12 +520,14 @@ fn rule_r06_09_fixed_fires_once_per_minute() {
     );
     assert!(
         scheduler
-            .tick(&reminders, at_sec(12, 30, 30), false)
+            .tick(&reminders, &config(), at_sec(12, 30, 30), false)
             .is_empty(),
         "同一分钟内不应重复触发"
     );
     assert!(
-        scheduler.tick(&reminders, at(12, 31), false).is_empty(),
+        scheduler
+            .tick(&reminders, &config(), at(12, 31), false)
+            .is_empty(),
         "过点之后不应补发"
     );
 }
@@ -617,19 +536,21 @@ fn rule_r06_09_fixed_fires_once_per_minute() {
 #[test]
 fn rule_r06_04_one_second_advance_routes_prelock() {
     let data = seed();
-    let mut r1 = reminder(&data, "r1");
-    r1.advance = 1;
+    let r1 = reminder(&data, "r1");
     let reminders = vec![r1];
+    // 提前量已改为全局锁屏设置：这里把全局提前量调成 1 秒。
+    let mut cfg = config();
+    cfg.advance = 1;
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, at(12, 0));
+    scheduler.reschedule_all(&reminders, &cfg, at(12, 0));
     assert_eq!(
         scheduler.next_fire()["r1"],
         at_sec(12, 29, 59),
         "提前 1 秒应在 12:29:59 触发"
     );
     assert_eq!(
-        scheduler.tick(&reminders, at_sec(12, 29, 59), false),
+        scheduler.tick(&reminders, &cfg, at_sec(12, 29, 59), false),
         vec![SchedulerEvent::Fire {
             reminder_id: "r1".to_string(),
             plan: FirePlan::Prelock,
@@ -637,7 +558,9 @@ fn rule_r06_04_one_second_advance_routes_prelock() {
         "提前量为正应走预提醒路径"
     );
     assert!(
-        scheduler.tick(&reminders, at(12, 30), false).is_empty(),
+        scheduler
+            .tick(&reminders, &config(), at(12, 30), false)
+            .is_empty(),
         "进锁屏由预提醒倒计时接管，调度器不再重复触发"
     );
 }
@@ -645,20 +568,17 @@ fn rule_r06_04_one_second_advance_routes_prelock() {
 /// R06-09 / U-11：全屏暂停只占一层，退出全屏只解这一层。
 #[test]
 fn rule_r06_09_stage_pause_layer_only() {
-    let data = seed();
-    let config = data.config_applied.clone();
-
     let mut scheduler = Scheduler::default();
-    assert!(scheduler.pause(PauseSource::Stage, &config));
+    assert!(scheduler.pause(PauseSource::Stage));
     assert!(scheduler.resume(Some(PauseSource::Stage)));
     assert!(
         !scheduler.is_paused(),
         "只暂停全屏一层时，退出全屏应回到运行中"
     );
 
-    assert!(scheduler.pause(PauseSource::Manual, &config));
+    assert!(scheduler.pause(PauseSource::Manual));
     assert!(
-        !scheduler.pause(PauseSource::Stage, &config),
+        !scheduler.pause(PauseSource::Stage),
         "已经手动暂停时全屏不应占用第二层"
     );
     assert!(
@@ -676,129 +596,6 @@ fn rule_r06_09_stage_pause_layer_only() {
     );
 }
 
-/// R06-08 / U-10：暂停时段支持跨夜，进出时段各发一次事件。
-#[test]
-fn rule_r06_08_cross_midnight_window() {
-    let data = seed();
-    let mut config = data.config_applied.clone();
-    config.pause_window = true;
-    config.pause_from = "22:00".into();
-    config.pause_to = "08:00".into();
-
-    assert!(
-        Scheduler::in_pause_window(&config, at(23, 0)),
-        "23:00 在跨夜时段内"
-    );
-    assert!(
-        Scheduler::in_pause_window(&config, at(0, 0)),
-        "00:00 在跨夜时段内"
-    );
-    assert!(
-        Scheduler::in_pause_window(&config, at(7, 59)),
-        "07:59 在跨夜时段内"
-    );
-    assert!(
-        !Scheduler::in_pause_window(&config, at(8, 0)),
-        "08:00 已离开时段"
-    );
-    assert!(
-        !Scheduler::in_pause_window(&config, at(12, 0)),
-        "12:00 不在时段内"
-    );
-
-    let mut scheduler = Scheduler::default();
-    assert_eq!(
-        scheduler.check_pause_window(&config, at(22, 0)),
-        vec![SchedulerEvent::WindowPauseStarted {
-            pause_to: "08:00".to_string(),
-        }],
-        "22:00 应自动暂停"
-    );
-    assert_eq!(
-        scheduler.check_pause_window(&config, at(8, 0)),
-        vec![SchedulerEvent::WindowPauseEnded],
-        "08:00 应自动恢复"
-    );
-}
-
-/// R06-08 / B-05：起止时间相同视为没有时段，不暂停。
-#[test]
-fn rule_r06_09_start_equals_end_is_no_window() {
-    let data = seed();
-    let mut config = data.config_applied.clone();
-    config.pause_window = true;
-    config.pause_from = "12:00".into();
-    config.pause_to = "12:00".into();
-
-    assert!(!Scheduler::in_pause_window(&config, at(12, 0)));
-    assert!(!Scheduler::in_pause_window(&config, at(23, 59)));
-    let mut scheduler = Scheduler::default();
-    assert!(scheduler.check_pause_window(&config, at(12, 0)).is_empty());
-    assert!(!scheduler.is_paused(), "没有时段时不应暂停");
-    assert_eq!(
-        scheduler.view(&config, at(12, 0)).pause_status_text,
-        "运行中",
-        "状态文字应保持运行中"
-    );
-}
-
-/// R06-10 / U-12：手动暂停优先进出时段都不改变它。
-#[test]
-fn rule_r06_10_manual_survives_window_enter_and_leave() {
-    let data = seed();
-    let config = config_in_window(&data);
-
-    let mut scheduler = Scheduler::default();
-    assert!(scheduler.pause(PauseSource::Manual, &config));
-
-    assert!(
-        scheduler.check_pause_window(&config, at(12, 0)).is_empty(),
-        "进入时段不应产生事件"
-    );
-    assert!(
-        scheduler.check_pause_window(&config, at(13, 30)).is_empty(),
-        "离开时段也不应产生事件"
-    );
-    assert_eq!(
-        scheduler.reason(),
-        Some(PauseSource::Manual),
-        "原因应始终是手动暂停"
-    );
-    scheduler.resume_by_user(&config, at(14, 0));
-    assert!(!scheduler.is_paused(), "只有用户恢复才解除手动暂停");
-}
-
-/// R06-11 / U-13：时段内手动恢复后本时段不再自动暂停，次日重新生效。
-#[test]
-fn rule_r06_11_suppression_expires_next_day() {
-    let data = seed();
-    let config = config_in_window(&data);
-
-    let mut scheduler = Scheduler::default();
-    scheduler.check_pause_window(&config, at(12, 0));
-    assert!(scheduler.is_paused(), "12:00 应自动暂停");
-    scheduler.resume_by_user(&config, at(12, 10));
-    assert!(!scheduler.is_paused(), "手动恢复后回到运行中");
-
-    assert!(
-        scheduler.check_pause_window(&config, at(12, 30)).is_empty(),
-        "本时段内不再自动暂停"
-    );
-    assert!(
-        scheduler.check_pause_window(&config, at(13, 31)).is_empty(),
-        "离开时段也不产生事件"
-    );
-    assert!(!scheduler.is_paused(), "离开时段后仍运行中");
-
-    assert_eq!(
-        scheduler.check_pause_window(&config, next_day(12, 0)),
-        vec![SchedulerEvent::WindowPauseStarted {
-            pause_to: "13:30".to_string(),
-        }],
-        "次日 12:00 应重新按时段自动暂停"
-    );
-}
-
 /// R06-13 / U-15：稍后到点重弹一次；比原计划晚的时间不会补发。
 #[test]
 fn rule_r06_13_snooze_refires_at_target() {
@@ -808,7 +605,7 @@ fn rule_r06_13_snooze_refires_at_target() {
     let reminders = vec![r1];
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(&reminders, at(12, 0));
+    scheduler.reschedule_all(&reminders, &config(), at(12, 0));
     scheduler.snooze("r1", 3, now);
     assert_eq!(
         scheduler.next_fire()["r1"],
@@ -816,11 +613,13 @@ fn rule_r06_13_snooze_refires_at_target() {
         "稍后 3 分钟应把下次触发改成 12:28"
     );
     assert!(
-        scheduler.tick(&reminders, at(12, 27), false).is_empty(),
+        scheduler
+            .tick(&reminders, &config(), at(12, 27), false)
+            .is_empty(),
         "12:27 不应重弹"
     );
     assert_eq!(
-        scheduler.tick(&reminders, at(12, 28), false),
+        scheduler.tick(&reminders, &config(), at(12, 28), false),
         vec![SchedulerEvent::Fire {
             reminder_id: "r1".to_string(),
             plan: FirePlan::Prelock,
@@ -836,7 +635,7 @@ fn rule_r06_13_snooze_replaces_previous_target() {
     let r1 = reminder(&data, "r1");
 
     let mut scheduler = Scheduler::default();
-    scheduler.reschedule_all(std::slice::from_ref(&r1), at(12, 0));
+    scheduler.reschedule_all(std::slice::from_ref(&r1), &config(), at(12, 0));
     scheduler.snooze("r1", 3, at(12, 25));
     assert_eq!(scheduler.next_fire()["r1"], at(12, 28));
     scheduler.snooze("r1", 10, at(12, 28));

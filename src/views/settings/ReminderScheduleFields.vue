@@ -64,12 +64,12 @@ const videoValue = computed(() => {
 const backgroundValue = computed(() => props.reminder.contentBg || RANDOM_CONTENT);
 
 /** 输入框失焦或回车后写入数字字段。 */
-function onNumber(field: 'gap' | 'advance', value: number | undefined): void {
+function onNumber(field: 'gap' | 'lockDuration', value: number | undefined): void {
   if (typeof value === 'number') emit('field', field, value);
 }
 
 /** 切换显示单位。 */
-function onUnit(field: 'gapUnit' | 'advanceUnit', value: string): void {
+function onUnit(field: 'gapUnit', value: string): void {
   emit('field', field, value);
 }
 </script>
@@ -210,33 +210,22 @@ function onUnit(field: 'gapUnit' | 'advanceUnit', value: string): void {
   </div>
 
   <div v-if="isLock" class="set-row">
-    <div class="set-label"><span>提前时间</span><p>锁屏前多久先弹出预提醒，0 表示不预提醒</p></div>
+    <div class="set-label"><span>锁屏时长</span><p>这条提醒进入锁屏后持续多少分钟，0 表示跟随锁屏设置里的默认时长</p></div>
     <div class="set-control">
-      <div class="unit-row">
-        <el-input-number
-          class="rem-duration"
-          :model-value="reminder.advanceDisplay"
-          :min="0"
-          :step="1"
-          :controls="false"
-          data-act="rem-field"
-          :data-id="reminder.id"
-          data-field="advance"
-          aria-label="提前时间"
-          @change="(value: number | undefined) => onNumber('advance', value)"
-        />
-        <el-select
-          class="unit-select"
-          :model-value="reminder.advanceUnit ?? 'min'"
-          data-act="rem-field"
-          :data-id="reminder.id"
-          data-field="advanceUnit"
-          aria-label="提前时间的单位"
-          @change="(value: string) => onUnit('advanceUnit', value)"
-        >
-          <el-option v-for="unit in UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
-        </el-select>
-      </div>
+      <el-input-number
+        class="rem-duration"
+        :model-value="reminder.lockDuration"
+        :min="0"
+        :max="180"
+        :step="1"
+        :controls="false"
+        data-act="rem-field"
+        :data-id="reminder.id"
+        data-field="lockDuration"
+        aria-label="锁屏时长（分钟）"
+        @change="(value: number | undefined) => onNumber('lockDuration', value)"
+      />
+      <span class="hint">分钟</span>
     </div>
   </div>
 

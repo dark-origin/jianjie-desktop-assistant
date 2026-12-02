@@ -2,13 +2,20 @@
 
 use chrono::{Days, Local, TimeZone};
 use jianjie_desktop_assistant_lib::domain::model::{
-    DurationUnit, Reminder, ReminderKind, ReminderMode, SharedData,
+    AppConfig, DurationUnit, Reminder, ReminderKind, ReminderMode, SharedData,
 };
 use jianjie_desktop_assistant_lib::domain::reminder::{ReminderField, create, set_field};
 use jianjie_desktop_assistant_lib::domain::scheduler::{FirePlan, Scheduler, SchedulerEvent};
 
 /// 基准固件，由 `tools/dump-seed.ts` 从 `createSeedState()` 导出。
 const SEED_FIXTURE: &str = include_str!("fixtures/seed-shared.json");
+
+/// 固件里的已生效设置，供调度器读取全局预提醒提前量。
+fn config() -> AppConfig {
+    serde_json::from_str::<SharedData>(SEED_FIXTURE)
+        .expect("基准固件应能反序列化")
+        .config_applied
+}
 
 /// 2026-11-25 的某个本地时刻。
 fn at(hour: u32, minute: u32) -> i64 {
@@ -80,7 +87,7 @@ fn rule_r03_07_interval_only_within_window() {
 
     // 时段开始前（09:00）加载：下一次按间隔落在 09:45，09:00 本身不触发。
     let mut before = Scheduler::default();
-    before.reschedule_all(std::slice::from_ref(&r2), at(9, 0));
+    before.reschedule_all(std::slice::from_ref(&r2), &config(), at(9, 0));
     assert_eq!(
         before.next_fire().get("r2").copied(),
         Some(at(9, 45)),
@@ -88,16 +95,16 @@ fn rule_r03_07_interval_only_within_window() {
     );
     assert!(
         before
-            .tick(std::slice::from_ref(&r2), at(9, 0), false)
+            .tick(std::slice::from_ref(&r2), &config(), at(9, 0), false)
             .is_empty(),
         "生效时段开始前不应触发"
     );
 
     // 时段内到达 45 分钟节点：正常触发弹窗。
     let mut inside = Scheduler::default();
-    inside.reschedule_all(std::slice::from_ref(&r2), at(9, 30));
+    inside.reschedule_all(std::slice::from_ref(&r2), &config(), at(9, 30));
     assert_eq!(
-        inside.tick(std::slice::from_ref(&r2), at(10, 15), false),
+        inside.tick(std::slice::from_ref(&r2), &config(), at(10, 15), false),
         vec![SchedulerEvent::Fire {
             reminder_id: "r2".to_string(),
             plan: FirePlan::Popup,
@@ -107,7 +114,7 @@ fn rule_r03_07_interval_only_within_window() {
 
     // 时段结束时刻（18:00，不含）加载：下一次应顺延到次日时段起点。
     let mut after = Scheduler::default();
-    after.reschedule_all(std::slice::from_ref(&r2), at(18, 0));
+    after.reschedule_all(std::slice::from_ref(&r2), &config(), at(18, 0));
     assert_eq!(
         after.next_fire().get("r2").copied(),
         Some(tomorrow(9, 30)),
@@ -115,13 +122,13 @@ fn rule_r03_07_interval_only_within_window() {
     );
     assert!(
         after
-            .tick(std::slice::from_ref(&r2), at(18, 0), false)
+            .tick(std::slice::from_ref(&r2), &config(), at(18, 0), false)
             .is_empty(),
         "18:00 是时段终点，不应触发"
     );
     assert!(
         after
-            .tick(std::slice::from_ref(&r2), at(18, 30), false)
+            .tick(std::slice::from_ref(&r2), &config(), at(18, 30), false)
             .is_empty(),
         "18:30 已在时段外，不应触发"
     );

@@ -33,12 +33,13 @@ const LANGS: readonly { value: string; label: string }[] = [
   { value: 'ja-JP', label: '日本語' },
   { value: 'en-US', label: 'English' },
 ];
-/** 四个热键项与它们的说明。 */
+/** 五个热键项与它们的说明。 */
 const HOTKEYS: readonly { key: HotkeyKey; label: string; help: string }[] = [
   { key: 'lockHotkey', label: '立即开始锁屏', help: '任意界面按下即进入健康锁屏' },
   { key: 'pauseHotkey', label: '暂停全部提醒', help: '按一次暂停所有弹窗、锁屏与提醒，再按一次恢复' },
-  { key: 'boardHotkey', label: '打开计划看板', help: '在任意界面唤出四列看板，窗口已打开时置顶' },
+  { key: 'boardHotkey', label: '打开任务看板', help: '在任意界面唤出四列看板，窗口已打开时置顶' },
   { key: 'taskHotkey', label: '打开今日任务', help: '从任意界面直达今日待办与已完成清单' },
+  { key: 'settingsHotkey', label: '打开设置中心', help: '从任意界面直达设置中心' },
 ];
 
 /** 正在录入的热键项；录入态只属于本窗口，切换页签后丢弃。 */
@@ -201,42 +202,6 @@ useHotkeyCapture({
         <div class="set-control">
           <span class="hint" id="pause-status">{{ view?.pauseStatusText ?? '运行中' }}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-act="pause-toggle" @click="run('pause-toggle')">暂停 / 恢复</button>
-        </div>
-      </div>
-      <div class="set-row">
-        <div class="set-label"><span>按时段自动暂停</span><p>到点自动暂停，时段结束后自动恢复，支持跨夜</p></div>
-        <div class="set-control">
-          <el-switch :model-value="config.pauseWindow" data-act="flag" data-key="pauseWindow" @change="toggleFlag('pauseWindow')" />
-        </div>
-      </div>
-      <div v-if="config.pauseWindow" class="set-row" data-row="pause-window">
-        <div class="set-label"><span>暂停时段</span><p>例如 22:00 至 08:00，只在这段时间内静音</p></div>
-        <div class="set-control">
-          <div style="display: flex; align-items: center; gap: 8px">
-            <el-time-select
-              :model-value="config.pauseFrom"
-              style="width: 112px"
-              data-act="value"
-              data-key="pauseFrom"
-              aria-label="暂停开始时间"
-              start="00:00"
-              step="00:30"
-              end="23:30"
-              @change="(value: string) => writeValue('pauseFrom', value)"
-            />
-            <span class="hint">至</span>
-            <el-time-select
-              :model-value="config.pauseTo"
-              style="width: 112px"
-              data-act="value"
-              data-key="pauseTo"
-              aria-label="暂停结束时间"
-              start="00:00"
-              step="00:30"
-              end="23:30"
-              @change="(value: string) => writeValue('pauseTo', value)"
-            />
-          </div>
         </div>
       </div>
     </section>

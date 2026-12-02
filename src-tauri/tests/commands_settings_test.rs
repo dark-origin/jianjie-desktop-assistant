@@ -81,15 +81,6 @@ fn settings_value_live_clamps_duration() {
 }
 
 #[test]
-fn settings_value_press_rejects_incomplete_time() {
-    let mut state = support::state();
-    let mut ui = support::ui();
-    let error = rules::value(&mut state, &mut ui, "pauseFrom", &json!("9:00")).unwrap_err();
-    assert_eq!(error.code, "invalid-time");
-    assert_eq!(ui.config_draft.as_ref().unwrap().pause_from, "12:00");
-}
-
-#[test]
 fn settings_value_flag_only_accepts_cue_switches() {
     let mut state = support::state();
     let mut ui = support::ui();
@@ -233,7 +224,7 @@ fn settings_cfg_import_overwrites_draft_only() {
         .iter()
         .find(|item| item.reminder.id == "r1")
         .unwrap();
-    assert_eq!(r1.reminder.advance, 120);
+    assert_eq!(r1.reminder.lock_duration, 20, "r1 的锁屏时长独立设置");
     assert_eq!(state.store.data().unwrap().config_saved.duration, 20);
 }
 

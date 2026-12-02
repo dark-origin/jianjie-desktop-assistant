@@ -9,11 +9,12 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use crate::domain::model::AppConfig;
 
 /// 四组快捷键的标识与默认组合。
-pub const GROUPS: [(&str, &str); 4] = [
+pub const GROUPS: [(&str, &str); 5] = [
     ("lock", "Ctrl+Alt+L"),
     ("pause", "Ctrl+Alt+P"),
     ("board", "Ctrl+Alt+B"),
     ("task", "Ctrl+Alt+T"),
+    ("settings", "Ctrl+Alt+S"),
 ];
 
 /// 把设置里的数组组合成 `Ctrl+Alt+L` 形式的字符串。
@@ -44,6 +45,7 @@ fn configured(config: &AppConfig, key: &str) -> String {
         "pause" => &config.pause_hotkey,
         "board" => &config.board_hotkey,
         "task" => &config.task_hotkey,
+        "settings" => &config.settings_hotkey,
         _ => &config.lock_hotkey,
     };
     combo_of(keys)

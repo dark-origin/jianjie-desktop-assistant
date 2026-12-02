@@ -203,7 +203,6 @@ pub fn reminders_view(state: &AppState, ui: &mut UiState) -> RemindersView {
             schedule_text: text::schedule_text(reminder),
             kind_label: kind_label(reminder),
             gap_display: display_amount(reminder, DisplayField::Gap),
-            advance_display: display_amount(reminder, DisplayField::Advance),
         })
         .collect();
     let lib = library(state);
@@ -484,8 +483,6 @@ fn kind_label(reminder: &Reminder) -> String {
 enum DisplayField {
     /// 间隔，以分钟存储。
     Gap,
-    /// 提前时间，以秒存储。
-    Advance,
 }
 
 /// 按显示单位换算一个时长字段的输入值，保留两位小数。
@@ -495,18 +492,11 @@ fn display_amount(reminder: &Reminder, field: DisplayField) -> f64 {
             reminder.gap_unit.unwrap_or(DurationUnit::Min),
             f64::from(reminder.gap),
         ),
-        DisplayField::Advance => (
-            reminder.advance_unit.unwrap_or(DurationUnit::Min),
-            f64::from(reminder.advance),
-        ),
     };
     let value = match (field, unit) {
         (DisplayField::Gap, DurationUnit::Hour) => base / 60.0,
         (DisplayField::Gap, DurationUnit::Sec) => base * 60.0,
         (DisplayField::Gap, DurationUnit::Min) => base,
-        (DisplayField::Advance, DurationUnit::Hour) => base / 3600.0,
-        (DisplayField::Advance, DurationUnit::Min) => base / 60.0,
-        (DisplayField::Advance, DurationUnit::Sec) => base,
     };
     (value * 100.0).round() / 100.0
 }
@@ -599,8 +589,6 @@ pub struct ReminderView {
     pub kind_label: String,
     /// 按显示单位换算后的间隔输入值。
     pub gap_display: f64,
-    /// 按显示单位换算后的提前时间输入值。
-    pub advance_display: f64,
 }
 
 /// 提醒编辑区下拉里的内容选项。

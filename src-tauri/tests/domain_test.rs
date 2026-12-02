@@ -56,7 +56,7 @@ fn seed_fixture_deserializes() {
     assert_eq!(data.reminders_saved.len(), 5);
     let first = data.reminders_saved.first().expect("基准固件里应有提醒");
     assert_eq!(first.id, "r1");
-    assert_eq!(first.advance, 300);
+    assert_eq!(first.lock_duration, 20);
 
     assert_eq!(data.library.items.len(), 10);
     assert_eq!(data.library.default_video_id, Some("v1".to_string()));

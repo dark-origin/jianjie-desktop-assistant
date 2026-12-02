@@ -7,7 +7,7 @@
 use crate::domain::error::DomainError;
 use crate::domain::model::{DurationUnit, Id, Reminder, ReminderKind, ReminderMode};
 use crate::domain::pick::{NO_VIDEO, RANDOM_CONTENT};
-use crate::domain::settings::{DomainResult, is_hhmm};
+use crate::domain::settings::{DomainResult, MAX_DURATION_MINUTES, is_hhmm};
 
 /// 间隔分钟数下限，需求 R03-06。
 pub const MIN_GAP_MINUTES: u32 = 5;
@@ -37,18 +37,14 @@ pub enum ReminderField {
     Name(String),
     /// 标题。
     Title(String),
-    /// 预提醒正文。
-    PreBody(String),
     /// 正式正文。
     Body(String),
     /// 间隔输入值，单位取当前 `gap_unit`。
     Gap(u32),
     /// 间隔显示单位。
     GapUnit(DurationUnit),
-    /// 提前时间输入值，单位取当前 `advance_unit`。
-    Advance(u32),
-    /// 提前时间显示单位。
-    AdvanceUnit(DurationUnit),
+    /// 本提醒锁屏时长（分钟），0 表示跟随默认。
+    LockDuration(u32),
     /// 生效时段开始。
     From(String),
     /// 生效时段结束。
@@ -63,35 +59,29 @@ pub enum ReminderField {
     Kind(ReminderKind),
 }
 
-/// 可切换显示单位的两个时长字段。
+/// 可切换显示单位的时长字段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DurationField {
     /// 间隔。
     Gap,
-    /// 提前时间。
-    Advance,
 }
 
 /// 新建一条提醒，填入需求 03 规定的默认值。
 ///
-/// 锁屏提醒默认每 60 分钟、提前 60 秒；弹窗提醒默认每 45 分钟、不提前。
+/// 锁屏提醒默认每 60 分钟、锁屏时长跟随默认；弹窗提醒默认每 45 分钟。
 pub fn create(id: Id, kind: ReminderKind) -> Reminder {
-    let (name, gap, advance, title, pre_body, body, times) = match kind {
+    let (name, gap, title, body, times) = match kind {
         ReminderKind::Lock => (
             "新锁屏提醒",
             60,
-            60,
             "该休息了",
-            "还有 {remaining}就要休息了，先把手上的事收个尾。",
             "离开屏幕，活动一下肩颈和眼睛。",
             vec![DEFAULT_TIME_POINT.to_string()],
         ),
         ReminderKind::Popup => (
             "新提醒",
             45,
-            0,
             "休息一下",
-            "",
             "起身活动两分钟，再回到屏幕前。",
             vec!["10:00".to_string()],
         ),
@@ -107,10 +97,8 @@ pub fn create(id: Id, kind: ReminderKind) -> Reminder {
         from: DEFAULT_INTERVAL_FROM.to_string(),
         to: DEFAULT_INTERVAL_TO.to_string(),
         times,
-        advance,
-        advance_unit: Some(DurationUnit::Min),
+        lock_duration: 0,
         title: title.to_string(),
-        pre_body: pre_body.to_string(),
         body: body.to_string(),
         show_video: true,
         content_video: RANDOM_CONTENT.to_string(),
@@ -139,12 +127,12 @@ pub fn set_field(reminder: &mut Reminder, field: ReminderField) -> DomainResult<
     match field {
         ReminderField::Name(value) => reminder.name = value,
         ReminderField::Title(value) => set_title(reminder, &value),
-        ReminderField::PreBody(value) => reminder.pre_body = value,
         ReminderField::Body(value) => reminder.body = value,
         ReminderField::Gap(raw) => set_gap_input(reminder, raw),
         ReminderField::GapUnit(unit) => set_unit(reminder, DurationField::Gap, unit),
-        ReminderField::Advance(raw) => set_advance_input(reminder, raw),
-        ReminderField::AdvanceUnit(unit) => set_unit(reminder, DurationField::Advance, unit),
+        ReminderField::LockDuration(raw) => {
+            reminder.lock_duration = raw.clamp(0, MAX_DURATION_MINUTES)
+        }
         ReminderField::From(text) => {
             ensure_time(&text)?;
             reminder.from = text;
@@ -201,15 +189,6 @@ fn gap_minutes(unit: DurationUnit, raw: u32) -> i64 {
     }
 }
 
-/// 把输入值按当前提前时间单位换算成秒。
-fn advance_seconds(unit: DurationUnit, raw: u32) -> i64 {
-    match unit {
-        DurationUnit::Sec => i64::from(raw),
-        DurationUnit::Min => i64::from(raw) * 60,
-        DurationUnit::Hour => i64::from(raw) * 3600,
-    }
-}
-
 /// 写入间隔输入值：换算成分钟后夹到 5–180，需求 R03-06。
 pub fn set_gap_input(reminder: &mut Reminder, raw: u32) {
     let unit = reminder.gap_unit.unwrap_or(DurationUnit::Min);
@@ -217,21 +196,15 @@ pub fn set_gap_input(reminder: &mut Reminder, raw: u32) {
         gap_minutes(unit, raw).clamp(i64::from(MIN_GAP_MINUTES), i64::from(MAX_GAP_MINUTES)) as u32;
 }
 
-/// 写入提前时间输入值：换算成秒后夹到 0–3600，需求 R03-10。
-///
-/// 该字段只对锁屏提醒有意义；弹窗提醒即使带了值，界面也不展示。
-pub fn set_advance_input(reminder: &mut Reminder, raw: u32) {
-    let unit = reminder.advance_unit.unwrap_or(DurationUnit::Min);
-    reminder.advance = advance_seconds(unit, raw).clamp(0, i64::from(MAX_ADVANCE_SEC)) as u32;
+/// 写入本提醒锁屏时长（分钟）；0 表示跟随默认值。
+pub fn set_lock_duration_input(reminder: &mut Reminder, raw: u32) {
+    reminder.lock_duration = raw.min(MAX_DURATION_MINUTES);
 }
 
 /// 切换显示单位；选小时但当前值除不尽时回落到分钟，避免「每 0.75 小时」。
-///
-/// 间隔以 60 分钟为整小时，提前时间以 3600 秒为整小时。
 pub fn set_unit(reminder: &mut Reminder, field: DurationField, unit: DurationUnit) {
     let (base, step) = match field {
         DurationField::Gap => (reminder.gap, 60),
-        DurationField::Advance => (reminder.advance, 3600),
     };
     let next = if unit == DurationUnit::Hour && base % step != 0 {
         DurationUnit::Min
@@ -240,7 +213,6 @@ pub fn set_unit(reminder: &mut Reminder, field: DurationField, unit: DurationUni
     };
     match field {
         DurationField::Gap => reminder.gap_unit = Some(next),
-        DurationField::Advance => reminder.advance_unit = Some(next),
     }
 }
 
@@ -314,21 +286,20 @@ pub fn set_title(reminder: &mut Reminder, raw: &str) {
     reminder.title = truncate_title(raw);
 }
 
-/// 在预提醒正文的光标处插入 `{remaining}`，需求 R03-15。
+/// 在预提醒正文（锁屏设置里的全局文案）的光标处插入 `{remaining}`，需求 R03-15。
 ///
 /// 光标位置按字符计；越界时贴到末尾，中文与 emoji 都不会切坏字节。
 ///
 /// # 返回值
 /// 插入后的新光标位置（字符数）。
-pub fn insert_remaining(reminder: &mut Reminder, caret_chars: usize) -> usize {
-    let total = reminder.pre_body.chars().count();
+pub fn insert_remaining(text: &mut String, caret_chars: usize) -> usize {
+    let total = text.chars().count();
     let caret = caret_chars.min(total);
-    let byte = reminder
-        .pre_body
+    let byte = text
         .char_indices()
         .nth(caret)
-        .map_or(reminder.pre_body.len(), |(index, _)| index);
-    reminder.pre_body.insert_str(byte, REMAINING_VAR);
+        .map_or(text.len(), |(index, _)| index);
+    text.insert_str(byte, REMAINING_VAR);
     caret + REMAINING_VAR.chars().count()
 }
 
@@ -374,7 +345,7 @@ fn set_content_video(reminder: &mut Reminder, value: &str) {
 /// 固定提醒清空生效时段，小时单位除不尽时回落到分钟。
 pub fn normalize(reminder: &mut Reminder) {
     reminder.gap = reminder.gap.clamp(MIN_GAP_MINUTES, MAX_GAP_MINUTES);
-    reminder.advance = reminder.advance.min(MAX_ADVANCE_SEC);
+    reminder.lock_duration = reminder.lock_duration.min(MAX_DURATION_MINUTES);
     if !POPUP_HOLD_OPTIONS.contains(&reminder.popup_hold) {
         reminder.popup_hold = DEFAULT_POPUP_HOLD;
     }
@@ -404,9 +375,6 @@ pub fn normalize(reminder: &mut Reminder) {
     if reminder.gap_unit == Some(DurationUnit::Hour) && !reminder.gap.is_multiple_of(60) {
         reminder.gap_unit = Some(DurationUnit::Min);
     }
-    if reminder.advance_unit == Some(DurationUnit::Hour) && !reminder.advance.is_multiple_of(3600) {
-        reminder.advance_unit = Some(DurationUnit::Min);
-    }
 }
 
 /// 校验一条提醒是否满足全部取值与格式约束。
@@ -420,10 +388,10 @@ pub fn validate(reminder: &Reminder) -> DomainResult<()> {
             "提醒间隔需在 5 到 180 分钟之间",
         ));
     }
-    if reminder.advance > MAX_ADVANCE_SEC {
+    if reminder.lock_duration > MAX_DURATION_MINUTES {
         return Err(DomainError::new(
-            "advance-out-of-range",
-            "提前时间需在 0 到 3600 秒之间",
+            "lock-duration-out-of-range",
+            "锁屏时长需在 0 到 180 分钟之间（0 表示跟随默认）",
         ));
     }
     if !POPUP_HOLD_OPTIONS.contains(&reminder.popup_hold) {
@@ -445,12 +413,6 @@ pub fn validate(reminder: &Reminder) -> DomainResult<()> {
     }
     if reminder.gap_unit == Some(DurationUnit::Hour) && !reminder.gap.is_multiple_of(60) {
         return Err(DomainError::new("unit-mismatch", "间隔选小时时需为整小时"));
-    }
-    if reminder.advance_unit == Some(DurationUnit::Hour) && !reminder.advance.is_multiple_of(3600) {
-        return Err(DomainError::new(
-            "unit-mismatch",
-            "提前时间选小时时需为整小时",
-        ));
     }
     Ok(())
 }

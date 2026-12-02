@@ -41,7 +41,11 @@ fn open_formal(config: &AppConfig, library: &Library, reminders: &[Reminder]) ->
 /// R08-02：正式休息时长取设置里的休息时长并按秒换算。
 #[test]
 fn rule_r08_02_duration_follows_settings() {
-    let (mut config, reminders, library) = seed();
+    let (mut config, mut reminders, library) = seed();
+    // r1 在固件里带 20 分钟独立锁屏时长，先归零以验证全局默认值生效。
+    for reminder in reminders.iter_mut() {
+        reminder.lock_duration = 0;
+    }
     for (minutes, expected_sec) in [(45_u32, 2700_u32), (1, 60), (180, 10_800)] {
         config.duration = minutes;
         let session = open_formal(&config, &library, &reminders);
@@ -52,6 +56,15 @@ fn rule_r08_02_duration_follows_settings() {
         );
         assert!(!lock.preview, "到点打开的是正式休息");
     }
+
+    // 提醒单独设置了锁屏时长时优先于全局默认值。
+    for reminder in reminders.iter_mut() {
+        reminder.lock_duration = 30;
+    }
+    config.duration = 45;
+    let session = open_formal(&config, &library, &reminders);
+    let lock = session.view(false).lock.expect("正式锁屏应带锁屏数据");
+    assert_eq!(lock.duration_sec, 1_800, "提醒的 30 分钟覆盖全局 45 分钟");
 }
 
 /// R08-03 / B-04：预览到点即结束，视频 60 秒、背景图 45 秒。

@@ -32,6 +32,9 @@
     "pauseTo": "13:30",
     "videoId": "v1",
     "duration": 20,
+    "advance": 300,
+    "advanceUnit": "min",
+    "preBody": "还有 {remaining}就要休息了，先把手上的事收个尾。",
     "exitMethod": "button",
     "volume": 60,
     "cueVolume": 60,
@@ -77,6 +80,9 @@
     "pauseTo": "13:30",
     "videoId": "v1",
     "duration": 20,
+    "advance": 300,
+    "advanceUnit": "min",
+    "preBody": "还有 {remaining}就要休息了，先把手上的事收个尾。",
     "exitMethod": "button",
     "volume": 60,
     "cueVolume": 60,
@@ -102,9 +108,8 @@
       "times": [
         "12:30"
       ],
-      "advance": 300,
+      "lockDuration": 20,
       "title": "该起来活动一下了",
-      "preBody": "还有 {remaining}就要休息了，先把手上的事收个尾。",
       "body": "离开屏幕，站起来走一走，让眼睛和肩颈都松下来。",
       "showVideo": true,
       "contentVideo": "random",
@@ -124,9 +129,8 @@
         "10:30",
         "15:30"
       ],
-      "advance": 0,
+      "lockDuration": 0,
       "title": "喝口水吧",
-      "preBody": "",
       "body": "已经专注 45 分钟，起身接杯水。",
       "showVideo": true,
       "contentVideo": "random",
@@ -145,9 +149,8 @@
       "times": [
         "11:00"
       ],
-      "advance": 0,
+      "lockDuration": 0,
       "title": "把肩膀放下来",
-      "preBody": "",
       "body": "肩沉、脚实、屏幕与视线齐平。",
       "showVideo": true,
       "contentVideo": "random",
@@ -166,9 +169,8 @@
       "times": [
         "10:00"
       ],
-      "advance": 0,
+      "lockDuration": 0,
       "title": "看向 6 米外",
-      "preBody": "",
       "body": "20 秒后再回到屏幕，眼睛会舒服很多。",
       "showVideo": false,
       "contentVideo": "none",
@@ -187,9 +189,8 @@
       "times": [
         "09:30"
       ],
-      "advance": 0,
+      "lockDuration": 0,
       "title": "今天想完成什么",
-      "preBody": "",
       "body": "用两分钟写下今天最重要的三件事。",
       "showVideo": true,
       "contentVideo": "v3",

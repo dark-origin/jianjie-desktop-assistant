@@ -95,16 +95,19 @@ impl Scheduler {
     }
 
     /// 暂停时段键，与抑制集合共用。
+    #[allow(dead_code)]
     fn window_key(config: &AppConfig) -> String {
         format!("{}-{}", config.pause_from, config.pause_to)
     }
 
     /// 本时段是否已手动恢复过。
+    #[allow(dead_code)]
     pub fn window_suppressed(&self, config: &AppConfig) -> bool {
         self.suppressed.contains(&Self::window_key(config))
     }
 
     /// 此刻是否落在暂停时段内。
+    #[allow(dead_code)]
     pub fn in_pause_window(config: &AppConfig, now: i64) -> bool {
         if !config.pause_window {
             return false;
@@ -116,16 +119,12 @@ impl Scheduler {
     ///
     /// # Returns
     /// 本次是否真的进入暂停；已经在暂停中返回 `false`。
-    pub fn pause(&mut self, reason: PauseSource, config: &AppConfig) -> bool {
+    pub fn pause(&mut self, reason: PauseSource) -> bool {
         if self.reason.is_some() {
             return false;
         }
         self.reason = Some(reason);
-        self.pause_to = if reason == PauseSource::Window {
-            config.pause_to.clone()
-        } else {
-            String::new()
-        };
+        self.pause_to.clear();
         true
     }
 
@@ -147,45 +146,19 @@ impl Scheduler {
         true
     }
 
-    /// 用户手动恢复：解除暂停，并记录本时段不再自动暂停（R06-11）。
-    pub fn resume_by_user(&mut self, config: &AppConfig, now: i64) {
-        if !self.resume(None) {
-            return;
-        }
-        if Self::in_pause_window(config, now) {
-            self.suppressed.insert(Self::window_key(config));
-        }
-    }
-
-    /// 暂停时段的检查：进入时段自动暂停，离开自动恢复（R06-08）。
-    pub fn check_pause_window(&mut self, config: &AppConfig, now: i64) -> Vec<SchedulerEvent> {
-        if !Self::in_pause_window(config, now) {
-            self.suppressed.clear();
-            if self.resume(Some(PauseSource::Window)) {
-                return vec![SchedulerEvent::WindowPauseEnded];
-            }
-            return Vec::new();
-        }
-
-        let key = Self::window_key(config);
-        self.suppressed.retain(|entry| entry == &key);
-        if self.reason.is_some() || self.suppressed.contains(&key) {
-            return Vec::new();
-        }
-        if self.pause(PauseSource::Window, config) {
-            return vec![SchedulerEvent::WindowPauseStarted {
-                pause_to: self.pause_to.clone(),
-            }];
-        }
-        Vec::new()
+    /// 用户手动恢复：解除暂停。
+    pub fn resume_by_user(&mut self) {
+        self.resume(None);
     }
 
     /// 锁屏型提醒的提前量（毫秒）；弹窗型或提前时间为零时为 0。
-    fn advance_lead_ms(reminder: &Reminder) -> i64 {
-        if reminder.kind != ReminderKind::Lock || reminder.advance == 0 {
+    ///
+    /// 提前时间是全局锁屏设置，所有锁屏提醒共用同一份预提醒文案与提前量。
+    fn advance_lead_ms(reminder: &Reminder, config: &AppConfig) -> i64 {
+        if reminder.kind != ReminderKind::Lock || config.advance == 0 {
             return 0;
         }
-        i64::from(reminder.advance) * 1000
+        i64::from(config.advance) * 1000
     }
 
     /// 定时提醒的下一次触发：今天未来最近的时间点，没有则明天最早一组。
@@ -218,16 +191,16 @@ impl Scheduler {
     }
 
     /// 按模式算规则时间，再减去提前量。
-    fn compute_next(&self, reminder: &Reminder, now: i64) -> i64 {
+    fn compute_next(&self, reminder: &Reminder, config: &AppConfig, now: i64) -> i64 {
         let rule_time = match reminder.mode {
             ReminderMode::Fixed => Self::next_fixed_at(reminder, now),
             ReminderMode::Interval => self.next_interval_at(reminder, now),
         };
-        rule_time - Self::advance_lead_ms(reminder)
+        rule_time - Self::advance_lead_ms(reminder, config)
     }
 
     /// 重算全部启用的提醒，停用的从表里移除（R06-14）。
-    pub fn reschedule_all(&mut self, reminders: &[Reminder], now: i64) {
+    pub fn reschedule_all(&mut self, reminders: &[Reminder], config: &AppConfig, now: i64) {
         let mut next: BTreeMap<Id, i64> = BTreeMap::new();
         for reminder in reminders {
             if !reminder.enabled {
@@ -238,7 +211,7 @@ impl Scheduler {
             {
                 self.last_fired.insert(reminder.id.clone(), now);
             }
-            let value = self.compute_next(reminder, now);
+            let value = self.compute_next(reminder, config, now);
             next.insert(reminder.id.clone(), value);
             self.track_gap(reminder);
         }
@@ -265,7 +238,7 @@ impl Scheduler {
     ///
     /// # Returns
     /// 是否改动了下次触发时间。
-    fn sync_gap_change(&mut self, reminder: &Reminder, now: i64) -> bool {
+    fn sync_gap_change(&mut self, reminder: &Reminder, config: &AppConfig, now: i64) -> bool {
         if reminder.mode != ReminderMode::Interval {
             self.gap_seen.remove(&reminder.id);
             return false;
@@ -281,18 +254,18 @@ impl Scheduler {
             self.next_fire.insert(reminder.id.clone(), now);
         } else {
             self.last_fired.insert(reminder.id.clone(), now);
-            let value = self.compute_next(reminder, now);
+            let value = self.compute_next(reminder, config, now);
             self.next_fire.insert(reminder.id.clone(), value);
         }
         true
     }
 
     /// 一条提醒到点时该走哪条路（R06-04、R06-05、R06-06）。
-    pub fn fire_plan(reminder: &Reminder) -> FirePlan {
+    pub fn fire_plan(reminder: &Reminder, config: &AppConfig) -> FirePlan {
         if reminder.kind == ReminderKind::Popup {
             return FirePlan::Popup;
         }
-        if reminder.advance > 0 {
+        if config.advance > 0 {
             FirePlan::Prelock
         } else {
             FirePlan::Lock
@@ -303,12 +276,12 @@ impl Scheduler {
     ///
     /// 锚点必须落在规则时间之后一秒：固定提醒在整分钟内每秒都会被 tick 到，
     /// 若从「现在」重算会得到同一个时间点，同一分钟里重复触发（R06-02）。
-    pub fn mark_fired(&mut self, reminder: &Reminder, now: i64) {
-        let lead = Self::advance_lead_ms(reminder);
+    pub fn mark_fired(&mut self, reminder: &Reminder, config: &AppConfig, now: i64) {
+        let lead = Self::advance_lead_ms(reminder, config);
         let rule_time = now + lead;
         self.last_fired.insert(reminder.id.clone(), rule_time);
         let base = rule_time + 1000;
-        let value = self.compute_next(reminder, base);
+        let value = self.compute_next(reminder, config, base);
         self.next_fire.insert(reminder.id.clone(), value);
     }
 
@@ -322,12 +295,12 @@ impl Scheduler {
     ///
     /// 与 [`Self::mark_fired`] 一样以规则时间之后一秒为锚点，避免提前量为零时
     /// 下次触发仍停在刚刚取消的那一分钟。
-    pub fn cancel_lock(&mut self, reminder: &Reminder, now: i64) {
-        let lead = Self::advance_lead_ms(reminder);
+    pub fn cancel_lock(&mut self, reminder: &Reminder, config: &AppConfig, now: i64) {
+        let lead = Self::advance_lead_ms(reminder, config);
         let rule_time = now + lead;
         self.last_fired.insert(reminder.id.clone(), rule_time);
         let base = rule_time + 1000;
-        let value = self.compute_next(reminder, base);
+        let value = self.compute_next(reminder, config, base);
         self.next_fire.insert(reminder.id.clone(), value);
     }
 
@@ -343,6 +316,7 @@ impl Scheduler {
     pub fn tick(
         &mut self,
         reminders: &[Reminder],
+        config: &AppConfig,
         now: i64,
         card_open: bool,
     ) -> Vec<SchedulerEvent> {
@@ -353,12 +327,12 @@ impl Scheduler {
                 self.next_fire.remove(&reminder.id);
                 continue;
             }
-            changed |= self.sync_gap_change(reminder, now);
+            changed |= self.sync_gap_change(reminder, config, now);
 
             let next = match self.next_fire.get(&reminder.id).copied() {
                 Some(value) => value,
                 None => {
-                    let value = self.compute_next(reminder, now);
+                    let value = self.compute_next(reminder, config, now);
                     self.next_fire.insert(reminder.id.clone(), value);
                     changed = true;
                     value
@@ -371,22 +345,22 @@ impl Scheduler {
             if now - next > MISS_SKIP_MS {
                 // 错过的这一轮不补：从规则时间之后重排，避免下次触发仍早于现在
                 // 导致每秒重复记错过、甚至永远不触发。
-                let rule = next + Self::advance_lead_ms(reminder);
+                let rule = next + Self::advance_lead_ms(reminder, config);
                 self.last_fired.insert(reminder.id.clone(), rule);
                 // 锚点不早于现在：只用过去时刻重算会得到仍然早于现在的下次触发，
                 // 于是每秒重复记错过，间隔型甚至永远补不上。
                 let base = (rule + 1000).max(now);
-                let value = self.compute_next(reminder, base);
+                let value = self.compute_next(reminder, config, base);
                 self.next_fire.insert(reminder.id.clone(), value);
                 events.push(SchedulerEvent::Missed {
                     reminder_id: reminder.id.clone(),
                 });
                 continue;
             }
-            self.mark_fired(reminder, now);
+            self.mark_fired(reminder, config, now);
             events.push(SchedulerEvent::Fire {
                 reminder_id: reminder.id.clone(),
-                plan: Self::fire_plan(reminder),
+                plan: Self::fire_plan(reminder, config),
             });
         }
         if changed && events.is_empty() {

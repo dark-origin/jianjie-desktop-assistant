@@ -203,6 +203,9 @@ pub struct AppConfig {
     pub board_hotkey: Vec<String>,
     /// 打开今日任务热键。
     pub task_hotkey: Vec<String>,
+    /// 打开设置中心热键。
+    #[serde(default = "default_settings_hotkey")]
+    pub settings_hotkey: Vec<String>,
     /// 暂停时段开始，`HH:MM`。
     pub pause_from: String,
     /// 暂停时段结束，`HH:MM`。
@@ -213,8 +216,17 @@ pub struct AppConfig {
     /// 因此存档在换机器或换用户后仍然可用。
     #[serde(default = "default_content_dir")]
     pub content_dir: String,
-    /// 休息时长，分钟。
+    /// 默认锁屏时长，分钟；提醒未单独设置时使用。
     pub duration: u32,
+    /// 锁屏预提醒的提前时间，秒；0 表示不预提醒。
+    #[serde(default)]
+    pub advance: u32,
+    /// 预提醒时间的显示单位。
+    #[serde(default)]
+    pub advance_unit: Option<DurationUnit>,
+    /// 预提醒正文，`{remaining}` 会替换成剩余时间。
+    #[serde(default)]
+    pub pre_body: String,
     /// 健康锁屏退出方式。
     pub exit_method: ExitMethod,
     /// 视频音量，0–100。
@@ -235,6 +247,11 @@ fn default_content_dir() -> String {
     String::new()
 }
 
+/// 打开设置中心的默认热键。
+pub fn default_settings_hotkey() -> Vec<String> {
+    vec!["Ctrl".into(), "Alt".into(), "S".into()]
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -251,11 +268,15 @@ impl Default for AppConfig {
             pause_hotkey: vec!["Ctrl".into(), "Alt".into(), "P".into()],
             board_hotkey: vec!["Ctrl".into(), "Alt".into(), "B".into()],
             task_hotkey: vec!["Ctrl".into(), "Alt".into(), "T".into()],
+            settings_hotkey: default_settings_hotkey(),
             pause_from: "12:00".into(),
             pause_to: "13:30".into(),
             video_id: "v1".into(),
             content_dir: String::new(),
             duration: 20,
+            advance: 300,
+            advance_unit: Some(DurationUnit::Min),
+            pre_body: "还有 {remaining}就要休息了。".into(),
             exit_method: ExitMethod::Button,
             volume: 60,
             cue_volume: 60,
@@ -352,15 +373,11 @@ pub struct Reminder {
     pub to: String,
     /// 定时时间点。
     pub times: Vec<String>,
-    /// 提前时间，秒。
-    pub advance: u32,
-    /// 提前时间的显示单位。
+    /// 本提醒锁屏时长（分钟）；0 表示跟随默认值。
     #[serde(default)]
-    pub advance_unit: Option<DurationUnit>,
+    pub lock_duration: u32,
     /// 提醒标题。
     pub title: String,
-    /// 预提醒正文。
-    pub pre_body: String,
     /// 正式锁屏正文。
     pub body: String,
     /// 是否显示视频。
