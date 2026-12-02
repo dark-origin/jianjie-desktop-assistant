@@ -6,11 +6,10 @@
 use jianjie_desktop_assistant_lib::domain::task_tree::{
     ERR_LANE_COLOR_INVALID, ERR_LANE_NAME_EMPTY, ERR_TASK_DEPTH_LIMIT, ERR_TASK_LEVEL_MIN,
     ERR_TASK_NO_PREVIOUS, ERR_TASK_NOT_FOUND, ERR_TASK_TITLE_EMPTY, LANE_COLORS, Lane,
-    MAX_LANE_NAME_CHARS, MAX_QUICK_TITLE_CHARS, TaskLevel, TaskNode, add_child, add_task,
-    descendant_count, done_count, find_task, indent_task, normalize_lane_name,
-    normalize_quick_title, outdent_task, place_as_root, place_beside, remove_task, rename_task,
-    set_done, set_level, stats_for, sync_levels, take_subtree, toggle_task, total_count,
-    validate_lane_color,
+    MAX_QUICK_TITLE_CHARS, TaskLevel, TaskNode, add_child, add_task, descendant_count, done_count,
+    find_task, indent_task, normalize_lane_name, normalize_quick_title, outdent_task,
+    place_as_root, place_beside, remove_task, rename_task, set_done, set_level, stats_for,
+    sync_levels, take_subtree, toggle_task, total_count, validate_lane_color,
 };
 
 /// 造一条任务，测试里不关心 id 规律。
@@ -130,12 +129,9 @@ fn quick_title_is_capped_at_80_chars() {
 }
 
 #[test]
-fn lane_name_is_capped_at_24_chars() {
-    let long = "组".repeat(MAX_LANE_NAME_CHARS + 3);
-    assert_eq!(
-        normalize_lane_name(&long).unwrap().chars().count(),
-        MAX_LANE_NAME_CHARS
-    );
+fn lane_name_keeps_long_titles() {
+    let long = "组".repeat(80);
+    assert_eq!(normalize_lane_name(&long).unwrap(), long);
     assert_eq!(
         normalize_lane_name(" ").unwrap_err().code,
         ERR_LANE_NAME_EMPTY

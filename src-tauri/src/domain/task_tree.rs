@@ -15,9 +15,6 @@ pub const MAX_TASK_DEPTH: u8 = 3;
 /// 快速添加输入框的字数上限（需求 05 的 R05-09、10 的 R10-03）。
 pub const MAX_QUICK_TITLE_CHARS: usize = 80;
 
-/// 看板分组名的字数上限（需求 09 的 R09-08）。
-pub const MAX_LANE_NAME_CHARS: usize = 24;
-
 /// 看板分组可选的六种配色（需求 09 的 R09-08）。
 pub const LANE_COLORS: [&str; 6] = [
     "#07C160", "#576B95", "#A56A00", "#6B6B6B", "#7B5EA7", "#C0392B",
@@ -146,7 +143,7 @@ impl TaskNode {
 pub struct Lane {
     /// 分组标识。
     pub id: Id,
-    /// 分组名称，最多 24 字。
+    /// 分组名称。
     pub name: String,
     /// 分组配色（六选一）。
     pub color: String,
@@ -194,13 +191,13 @@ pub fn normalize_quick_title(raw: &str) -> Result<String, DomainError> {
     Ok(title.chars().take(MAX_QUICK_TITLE_CHARS).collect())
 }
 
-/// 校验并规整分组名：空名称报错，超过 24 字按字符截断（需求 09 的 R09-08）。
+/// 校验并规整分组名：去除首尾空白，空名称报错。
 pub fn normalize_lane_name(raw: &str) -> Result<String, DomainError> {
     let name = raw.trim();
     if name.is_empty() {
         return Err(DomainError::new(ERR_LANE_NAME_EMPTY, "分组名称不能为空"));
     }
-    Ok(name.chars().take(MAX_LANE_NAME_CHARS).collect())
+    Ok(name.to_string())
 }
 
 /// 校验分组配色是否属于六选一（需求 09 的 R09-08）。

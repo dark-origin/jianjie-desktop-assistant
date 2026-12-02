@@ -77,7 +77,6 @@ watch(
           :value="row.name"
           data-act="group-name"
           :data-index="index"
-          maxlength="24"
           aria-label="分组名称"
           @input="emit('rename', index, ($event.target as HTMLInputElement).value)"
         />

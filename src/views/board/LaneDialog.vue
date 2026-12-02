@@ -96,7 +96,6 @@ defineExpose({ focusName });
           v-model="name"
           class="input"
           type="text"
-          maxlength="24"
           placeholder="例如：写作、学习、家务"
           autocomplete="off"
           @keydown="onEnter"
