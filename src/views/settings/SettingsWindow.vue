@@ -115,6 +115,7 @@ function save(): void {
           <AppIcon :name="item.icon" :size="16" />
           <span>{{ item.label }}</span>
         </button>
+        <div class="nav-note">任务</div>
         <button type="button" class="nav-item" data-act="open-window" data-win="board" aria-current="false" @click="openBoard">
           <AppIcon name="columns" :size="16" />
           <span>计划看板</span>
@@ -123,11 +124,11 @@ function save(): void {
           <AppIcon name="list" :size="16" />
           <span>今日任务</span>
         </button>
-        <div class="nav-sep" role="separator" />
         <button type="button" class="nav-item" data-act="settings-tab" data-tab="today" :aria-current="tab === 'today' ? 'true' : 'false'" @click="selectTab('today')">
           <AppIcon name="box" :size="16" />
           <span>今日任务模板</span>
         </button>
+        <div class="nav-sep" role="separator" />
         <div class="nav-note">内容库</div>
         <button
           v-for="item in NAV_CONTENT"
