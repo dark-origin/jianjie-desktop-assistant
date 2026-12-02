@@ -520,7 +520,12 @@ pub fn reorder_to_anchor(
 
 /// 把扁平任务序列化成模板与今日清单共用的 Markdown 方言。
 pub fn markdown_of(items: &[TaskItem]) -> String {
-    markdown::to_markdown(&forest_of(items))
+    markdown_of_visible(items, true)
+}
+
+/// 按显示已完成状态序列化任务 Markdown；过滤时已完成任务及其后代均隐藏。
+pub fn markdown_of_visible(items: &[TaskItem], show_done: bool) -> String {
+    markdown::to_markdown_with_done(&forest_of(items), show_done)
 }
 
 /// 解析 Markdown 文本，按同下标复用旧任务的 id 与附加字段（与前端 Mock 一致）。
@@ -644,7 +649,7 @@ pub fn board_view(board: &BoardData) -> BoardView {
             folded: lane.folded,
             mode: lane.mode.clone(),
             tasks: task_views(&lane.tasks),
-            md_text: markdown_of(&lane.tasks),
+            md_text: markdown_of_visible(&lane.tasks, !board.hide_done),
             done: done_count(&lane.tasks),
             total: lane.tasks.len(),
         })

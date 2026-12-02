@@ -60,7 +60,14 @@ where
 /// 空清单返回空串，与前端 Markdown 编辑区的初始内容一致。
 pub fn to_markdown(tasks: &[TaskNode]) -> String {
     let mut lines = Vec::new();
-    push_markdown(tasks, 1, &mut lines);
+    push_markdown_with_done(tasks, 1, true, &mut lines);
+    lines.join("\n")
+}
+
+/// 按是否显示已完成任务序列化任务树；过滤后保留的节点按实际输出层级缩进。
+pub fn to_markdown_with_done(tasks: &[TaskNode], show_done: bool) -> String {
+    let mut lines = Vec::new();
+    push_markdown_with_done(tasks, 1, show_done, &mut lines);
     lines.join("\n")
 }
 
@@ -117,15 +124,23 @@ where
         .collect()
 }
 
-/// 把看板分组序列化成导出文本（需求 09 的 R09-19）。
+/// 把看板分组序列化成包含全部任务的导出文本（需求 09 的 R09-19）。
 ///
 /// 首行固定为「# 计划任务」，每个分组一行「## 分组名」加组内任务；
 /// 没有分组时仍返回首行标题。
 pub fn to_board_markdown(lanes: &[Lane]) -> String {
+    to_board_markdown_with_done(lanes, true)
+}
+
+/// 把看板分组序列化成导出文本，可选择是否包含已完成任务。
+///
+/// 不包含已完成任务时，已完成节点及其后代均不会写出；空分组保留，
+/// 以保持导入后分组结构与看板一致。
+pub fn to_board_markdown_with_done(lanes: &[Lane], include_done: bool) -> String {
     let mut lines = vec![BOARD_TITLE.to_string(), String::new()];
     for lane in lanes {
         lines.push(format!("## {}", lane.name));
-        push_markdown(&lane.tasks, 1, &mut lines);
+        push_markdown_with_done(&lane.tasks, 1, include_done, &mut lines);
         lines.push(String::new());
     }
     lines.join("\n").trim_end().to_string()
@@ -213,14 +228,22 @@ where
     nodes
 }
 
-/// 把任务树写成带缩进的任务行。
-fn push_markdown(tasks: &[TaskNode], depth: u8, lines: &mut Vec<String>) {
-    let shown_depth = depth.min(MAX_TASK_LEVEL);
+/// 按导出选项递归写任务；过滤已完成父项后，将保留的后代提升到有效层级。
+fn push_markdown_with_done(
+    tasks: &[TaskNode],
+    depth: u8,
+    include_done: bool,
+    lines: &mut Vec<String>,
+) {
     for task in tasks {
+        if !include_done && task.done {
+            continue;
+        }
+        let shown_depth = depth.min(MAX_TASK_LEVEL);
         let indent = " ".repeat(usize::from(shown_depth - 1) * INDENT_WIDTH);
         let mark = if task.done { 'x' } else { ' ' };
         lines.push(format!("{indent}- [{mark}] {}", task.title));
-        push_markdown(&task.children, depth + 1, lines);
+        push_markdown_with_done(&task.children, depth + 1, include_done, lines);
     }
 }
 

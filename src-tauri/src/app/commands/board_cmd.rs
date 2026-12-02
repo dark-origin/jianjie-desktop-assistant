@@ -184,13 +184,17 @@ pub fn toggle_lane_task(lane: &mut LaneData, task_id: &Id) -> Result<(), Command
     })
 }
 
-/// 在分组任务下追加一条「新子任务」。
+/// 在分组任务下追加一条指定标题的子任务。
 ///
 /// # Errors
 /// 任务不存在或已到三级时返回 [`CommandError`]。
-pub fn add_lane_task_child(lane: &mut LaneData, task_id: &Id) -> Result<(), CommandError> {
+pub fn add_lane_task_child(
+    lane: &mut LaneData,
+    task_id: &Id,
+    title: &str,
+) -> Result<(), CommandError> {
     rewrite_tasks(lane, |forest| {
-        task_tree::add_child(forest, task_id, task_shared::new_id("i"), "新子任务")?;
+        task_tree::add_child(forest, task_id, task_shared::new_id("i"), title)?;
         Ok(())
     })
 }
@@ -229,17 +233,13 @@ pub fn import_board(board: &mut BoardData, text: &str, append: bool) -> Option<(
     Some((lanes, tasks))
 }
 
-/// 草稿行的名称规整：去空白、截 24 字，空名称变「未命名分组」。
+/// 草稿行的名称规整：去首尾空白，空名称变「未命名分组」。
 fn normalized_group_name(raw: &str) -> String {
-    let trimmed = raw.trim();
-    let name: String = trimmed
-        .chars()
-        .take(task_tree::MAX_LANE_NAME_CHARS)
-        .collect();
+    let name = raw.trim();
     if name.is_empty() {
         "未命名分组".to_string()
     } else {
-        name
+        name.to_string()
     }
 }
 
@@ -674,25 +674,22 @@ pub fn todo_child(
     app: AppHandle,
     lane_id: Option<String>,
     task_id: String,
+    title: String,
 ) -> Result<Value, CommandError> {
+    let title = task_tree::normalize_task_title(&title)?;
     let added = edit_board(&app, |board| {
         let Some(index) = lane_of_task(board, lane_id.as_ref(), &task_id) else {
             return Ok(None);
         };
         let lane = &mut board.lanes[index];
-        add_lane_task_child(lane, &task_id)?;
+        add_lane_task_child(lane, &task_id, &title)?;
         Ok(Some(lane.name.clone()))
     })?;
     let Some(lane_name) = added else {
         eprintln!("[board] 新增子任务失败：未找到任务 taskId={task_id} laneId={lane_id:?}");
         return snapshot(&app, json!({}));
     };
-    task_shared::toast(
-        &app,
-        None,
-        "子任务已添加",
-        format!("{lane_name} · 新子任务"),
-    );
+    task_shared::toast(&app, None, "子任务已添加", format!("{lane_name} · {title}"));
     publish(&app, json!({}))
 }
 
@@ -905,14 +902,14 @@ pub fn group_color(app: AppHandle, index: f64, color: String) -> Result<Value, C
     snapshot(&app, draft_extras())
 }
 
-/// 修改草稿行的名称，超出 24 字截断。
+/// 修改草稿行的名称。
 #[tauri::command]
 pub fn group_name(app: AppHandle, index: f64, name: String) -> Result<Value, CommandError> {
     let index = index.round().max(0.0) as usize;
     {
         let mut state = ui();
         if let Some(row) = state.group_draft.get_mut(index) {
-            row.name = name.chars().take(task_tree::MAX_LANE_NAME_CHARS).collect();
+            row.name = name;
         }
     }
     snapshot(&app, draft_extras())
@@ -1015,16 +1012,21 @@ pub fn md_import_run(
     publish(&app, json!({}))
 }
 
-/// 导出整块看板为 Markdown；`copy` 为真时只提示已复制。
+/// 导出整块看板为 Markdown；`include_done` 控制是否写出已完成任务，`copy` 为真时只提示已复制。
 #[tauri::command]
-pub fn board_export(app: AppHandle, copy: Option<bool>) -> Result<Value, CommandError> {
+pub fn board_export(
+    app: AppHandle,
+    copy: Option<bool>,
+    include_done: Option<bool>,
+) -> Result<Value, CommandError> {
     if copy == Some(true) {
         task_shared::toast(&app, None, "已复制到剪贴板", "Markdown 已写入剪贴板。");
         return snapshot(&app, json!({}));
     }
     let board = load_board(&app)?;
     let lanes: Vec<task_tree::Lane> = board.lanes.iter().map(LaneData::to_domain).collect();
-    let text = markdown::to_board_markdown(&lanes);
+    let text =
+        markdown::to_board_markdown_with_done(&lanes, include_done.unwrap_or(!board.hide_done));
     snapshot(&app, json!({ "exportText": text }))
 }
 

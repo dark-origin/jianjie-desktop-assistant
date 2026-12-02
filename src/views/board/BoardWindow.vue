@@ -348,7 +348,7 @@ async function submitImport(payload: { text: string; mode: 'replace' | 'append' 
 
 /** 打开导出弹窗并取回文本。 */
 async function openExport(): Promise<void> {
-  const result = await run<BoardState>('board-export');
+  const result = await run<BoardState>('board-export', { includeDone: !view.value?.hideDone });
   exportText.value = result.exportText ?? '';
   exportOpen.value = true;
 }

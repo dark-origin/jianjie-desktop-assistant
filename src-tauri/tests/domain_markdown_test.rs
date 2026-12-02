@@ -5,10 +5,10 @@
 
 use jianjie_desktop_assistant_lib::domain::markdown::{
     BOARD_TITLE, DEFAULT_LANE_NAME, parse_board_markdown, parse_markdown, to_board_markdown,
-    to_markdown,
+    to_board_markdown_with_done, to_markdown,
 };
 use jianjie_desktop_assistant_lib::domain::model::Id;
-use jianjie_desktop_assistant_lib::domain::task_tree::{TaskLevel, TaskNode};
+use jianjie_desktop_assistant_lib::domain::task_tree::{Lane, TaskLevel, TaskNode};
 
 /// 依次生成 `i1`、`i2`……的 id 工厂。
 fn ids() -> impl FnMut() -> Id {
@@ -137,4 +137,39 @@ fn board_dialect_round_trip_is_lossless() {
 fn empty_board_still_has_title() {
     assert_eq!(to_board_markdown(&[]), BOARD_TITLE);
     assert!(parse_board_markdown(BOARD_TITLE, ids()).is_empty());
+}
+
+#[test]
+fn board_export_can_omit_completed_tasks() {
+    let lanes = parse_board_markdown(
+        "## 工作\n- [x] 已完成父任务\n  - 已完成子任务\n- 未完成任务\n",
+        ids(),
+    );
+    let text = to_board_markdown_with_done(&lanes, false);
+    assert!(text.contains("- [ ] 未完成任务"));
+    assert!(!text.contains("已完成父任务"));
+    assert!(!text.contains("已完成子任务"));
+
+    let nested = vec![Lane {
+        id: "lane".into(),
+        name: "工作".into(),
+        color: "#07C160".into(),
+        folded: false,
+        tasks: vec![TaskNode {
+            id: "parent".into(),
+            title: "未完成父任务".into(),
+            done: false,
+            level: TaskLevel::First,
+            children: vec![TaskNode {
+                id: "child".into(),
+                title: "已完成子任务".into(),
+                done: true,
+                level: TaskLevel::Second,
+                children: Vec::new(),
+            }],
+        }],
+    }];
+    let text = to_board_markdown_with_done(&nested, false);
+    assert!(text.contains("- [ ] 未完成父任务"));
+    assert!(!text.contains("已完成子任务"));
 }

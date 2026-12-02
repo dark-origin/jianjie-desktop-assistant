@@ -235,7 +235,7 @@ fn board_toggle_cascades_and_serializes_back() {
     }));
 
     board_cmd::toggle_lane_task(&mut board.lanes[0], &"a".to_string()).expect("勾选应成功");
-    board_cmd::add_lane_task_child(&mut board.lanes[0], &"b".to_string())
+    board_cmd::add_lane_task_child(&mut board.lanes[0], &"b".to_string(), "整理文件")
         .expect("二级子任务应成功");
 
     let value = serde_json::to_value(&board).expect("看板应能序列化");
@@ -243,7 +243,7 @@ fn board_toggle_cascades_and_serializes_back() {
     let tasks = &reparsed.lanes[0].tasks;
     assert_eq!(
         titles(tasks),
-        vec!["整理桌面", "新子任务", "写周报", "收集数据"]
+        vec!["整理桌面", "整理文件", "写周报", "收集数据"]
     );
     assert!(tasks[2..].iter().all(|item| item.done));
     assert!(tasks[..2].iter().all(|item| !item.done));
@@ -252,6 +252,13 @@ fn board_toggle_cascades_and_serializes_back() {
     let view = task_shared::board_view(&reparsed);
     assert_eq!((view.done, view.total), (2, 4));
     assert!(view.lanes[0].md_text.starts_with("- [ ] 整理桌面"));
+    assert!(view.lanes[0].md_text.contains("[x] 写周报"));
+
+    let mut hidden = reparsed;
+    hidden.hide_done = true;
+    let hidden_view = task_shared::board_view(&hidden);
+    assert!(!hidden_view.lanes[0].md_text.contains("写周报"));
+    assert_eq!((hidden_view.done, hidden_view.total), (2, 4));
 }
 
 #[test]
@@ -271,7 +278,7 @@ fn board_task_depth_stops_at_third_level_and_import_roundtrips() {
         }],
         "laneWidth": 360
     }));
-    let err = board_cmd::add_lane_task_child(&mut board.lanes[0], &"a2".to_string())
+    let err = board_cmd::add_lane_task_child(&mut board.lanes[0], &"a2".to_string(), "不能添加")
         .expect_err("三级任务不能再加子任务");
     assert_eq!(err.code, "task-depth-limit");
 
