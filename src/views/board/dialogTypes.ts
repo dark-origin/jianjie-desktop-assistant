@@ -6,6 +6,16 @@
  */
 import type { BoardView, LaneView } from '../../api/types';
 
+/** 类别管理弹窗里的一行。 */
+export interface CategoryRow {
+  /** 类别 id。 */
+  id: string;
+  /** 名称输入值。 */
+  name: string;
+  /** 主题色。 */
+  color: string;
+}
+
 /** 分组管理弹窗里的一行。 */
 export interface GroupRow {
   /** 分组 id。 */
@@ -20,6 +30,8 @@ export interface GroupRow {
 export interface BoardExtras {
   /** 分组管理草稿。 */
   groupDraft?: GroupRow[];
+  /** 类别管理草稿。 */
+  categoryDraft?: CategoryRow[];
   /** 导入弹窗的默认方式。 */
   mdImport?: { text: string; mode: 'replace' | 'append' };
   /** 当前选中的导入方式。 */

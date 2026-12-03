@@ -20,6 +20,17 @@ pub const BOARD_TITLE: &str = "# 计划任务";
 /// 没有分组标题的任务归入的分组名（需求 09 的 R09-18）。
 pub const DEFAULT_LANE_NAME: &str = "导入的分组";
 
+/// 导入结果里的一个类别分区：类别名与它名下的分组。
+///
+/// `category` 为 `None` 表示「未分类」（需求 09 的 R09-27）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardSection {
+    /// 类别名称；`None` 表示未分类。
+    pub category: Option<String>,
+    /// 该类别名下的分组，按文本顺序。
+    pub lanes: Vec<Lane>,
+}
+
 /// 解析结果里的一行任务：标题、深度与完成状态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedLine {
@@ -71,57 +82,131 @@ pub fn to_markdown_with_done(tasks: &[TaskNode], show_done: bool) -> String {
     lines.join("\n")
 }
 
-/// 解析看板导入文本，得到分组列表（需求 09 的 R09-18）。
+/// 解析中的分组：名称与未组装的任务行。
+struct DraftLane {
+    name: String,
+    lines: Vec<ParsedLine>,
+}
+
+/// 解析中的类别分区。
+struct DraftSection {
+    category: Option<String>,
+    lanes: Vec<DraftLane>,
+}
+
+/// 解析看板导入文本，得到按类别分区的分组列表（需求 09 的 R09-18、R09-27）。
 ///
-/// `## 分组名` 开一个新分组；一级标题（如导出的「# 计划任务」）只分隔内容；
-/// 没有分组标题的任务归入「导入的分组」；没有任务的分组不返回。
-/// 分组配色统一用默认色，名称与任务结构来自文本，id 由 `next_id` 依次提供。
-pub fn parse_board_markdown<F>(text: &str, mut next_id: F) -> Vec<Lane>
+/// `# 类别名`（一级标题，非导出首行）开一个新类别分区；`## 分组名` 开一个新分组，
+/// 归入当前类别；没有类别标题的分组归入「未分类」分区；一级标题为文档首行
+/// [`BOARD_TITLE`] 或其它普通一级标题时只分隔内容，不开类别；
+/// 没有任务的分组不保留。
+pub fn parse_board_sections<F>(text: &str, mut next_id: F) -> Vec<BoardSection>
 where
     F: FnMut() -> Id,
 {
-    let mut lanes: Vec<(String, Vec<ParsedLine>)> = Vec::new();
-    let mut current: Option<usize> = None;
+    let mut sections: Vec<DraftSection> = Vec::new();
+    let mut current_section: Option<usize> = None;
+    let mut current_lane: Option<(usize, usize)> = None;
     for raw_line in text.split('\n') {
         let line = raw_line.trim_end_matches('\r');
-        if let Some(name) = parse_lane_heading(line) {
-            lanes.push((name, Vec::new()));
-            current = Some(lanes.len() - 1);
+        if let Some(name) = parse_category_heading(line) {
+            sections.push(DraftSection {
+                category: Some(name),
+                lanes: Vec::new(),
+            });
+            current_section = Some(sections.len() - 1);
+            current_lane = None;
             continue;
         }
         if is_document_heading(line) {
-            current = None;
+            // 一级文档标题只分隔内容：之后的分组回到未分类，除非又有类别标题。
+            current_section = None;
+            current_lane = None;
+            continue;
+        }
+        if let Some(name) = parse_lane_heading(line) {
+            let section_index = ensure_section(&mut sections, &mut current_section);
+            sections[section_index].lanes.push(DraftLane {
+                name,
+                lines: Vec::new(),
+            });
+            current_lane = Some((section_index, sections[section_index].lanes.len() - 1));
             continue;
         }
         let Some(parsed) = parse_task_line(line) else {
             continue;
         };
-        let index = match current {
-            Some(index) => index,
+        let (section_index, lane_index) = match current_lane {
+            Some(indexes) => indexes,
             None => {
-                lanes.push((DEFAULT_LANE_NAME.to_string(), Vec::new()));
-                let index = lanes.len() - 1;
-                current = Some(index);
-                index
+                let section_index = ensure_section(&mut sections, &mut current_section);
+                sections[section_index].lanes.push(DraftLane {
+                    name: DEFAULT_LANE_NAME.to_string(),
+                    lines: Vec::new(),
+                });
+                let indexes = (section_index, sections[section_index].lanes.len() - 1);
+                current_lane = Some(indexes);
+                indexes
             }
         };
-        lanes[index].1.push(parsed);
+        sections[section_index].lanes[lane_index].lines.push(parsed);
     }
-    lanes
+    sections
         .into_iter()
-        .filter(|(_, lines)| !lines.is_empty())
-        .map(|(name, lines)| {
-            let mut cursor = 0;
-            let tasks = build_nodes(&lines, &mut cursor, 1, &mut next_id);
-            Lane {
-                id: next_id(),
-                name,
-                color: DEFAULT_LANE_COLOR.to_string(),
-                folded: false,
-                tasks,
-            }
+        .map(|section| BoardSection {
+            category: section.category,
+            lanes: section
+                .lanes
+                .into_iter()
+                .filter(|lane| !lane.lines.is_empty())
+                .map(|mut lane| {
+                    let mut cursor = 0;
+                    let lines = std::mem::take(&mut lane.lines);
+                    Lane {
+                        id: next_id(),
+                        name: lane.name,
+                        color: DEFAULT_LANE_COLOR.to_string(),
+                        folded: false,
+                        tasks: build_nodes(&lines, &mut cursor, 1, &mut next_id),
+                    }
+                })
+                .collect(),
         })
+        .filter(|section| !section.lanes.is_empty())
         .collect()
+}
+
+/// 拿到当前分区下标：没有就新开一个「未分类」分区。
+fn ensure_section(sections: &mut Vec<DraftSection>, current_section: &mut Option<usize>) -> usize {
+    match *current_section {
+        Some(index) => index,
+        None => {
+            sections.push(DraftSection {
+                category: None,
+                lanes: Vec::new(),
+            });
+            let index = sections.len() - 1;
+            *current_section = Some(index);
+            index
+        }
+    }
+}
+
+/// 解析看板导入文本，得到平铺的分组列表（兼容旧调用方，需求 09 的 R09-18）。
+pub fn parse_board_markdown<F>(text: &str, next_id: F) -> Vec<Lane>
+where
+    F: FnMut() -> Id,
+{
+    let mut remaining = Some(next_id);
+    parse_board_sections(text, move || {
+        let mut inner = remaining.take().expect("next_id 被重复借用");
+        let id = inner();
+        remaining = Some(inner);
+        id
+    })
+    .into_iter()
+    .flat_map(|section| section.lanes)
+    .collect()
 }
 
 /// 把看板分组序列化成包含全部任务的导出文本（需求 09 的 R09-19）。
@@ -130,6 +215,30 @@ where
 /// 没有分组时仍返回首行标题。
 pub fn to_board_markdown(lanes: &[Lane]) -> String {
     to_board_markdown_with_done(lanes, true)
+}
+
+/// 把带类别的看板序列化成导出文本（需求 09 的 R09-27）。
+///
+/// 每个非未分类分区先写「# 类别名」，再写它名下各分组的「## 分组名」与任务；
+/// 未分类分组的「## 分组名」直接跟在文档标题后面。分区为空时与
+/// [`to_board_markdown_with_done`] 输出一致。
+pub fn to_board_markdown_sections(
+    sections: &[(Option<String>, Vec<Lane>)],
+    include_done: bool,
+) -> String {
+    let mut lines = vec![BOARD_TITLE.to_string(), String::new()];
+    for (category, lanes) in sections {
+        if let Some(name) = category {
+            lines.push(format!("# {name}"));
+            lines.push(String::new());
+        }
+        for lane in lanes {
+            lines.push(format!("## {}", lane.name));
+            push_markdown_with_done(&lane.tasks, 1, include_done, &mut lines);
+            lines.push(String::new());
+        }
+    }
+    lines.join("\n").trim_end().to_string()
 }
 
 /// 把看板分组序列化成导出文本，可选择是否包含已完成任务。
@@ -251,6 +360,22 @@ fn push_markdown_with_done(
 fn parse_lane_heading(line: &str) -> Option<String> {
     let rest = line.strip_prefix("##")?;
     if !rest.chars().next().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    let name = rest.trim();
+    if name.is_empty() {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+/// 解析类别标题行「# 名称」；文档首行标题（如「# 计划任务」）不算类别。
+fn parse_category_heading(line: &str) -> Option<String> {
+    if line == BOARD_TITLE {
+        return None;
+    }
+    let rest = line.strip_prefix('#')?;
+    if rest.starts_with('#') || !rest.chars().next().is_some_and(char::is_whitespace) {
         return None;
     }
     let name = rest.trim();

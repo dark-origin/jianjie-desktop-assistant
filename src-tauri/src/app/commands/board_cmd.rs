@@ -5,17 +5,21 @@
 
 use std::sync::Mutex;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::AppHandle;
 
 use crate::app::commands::task_shared::{
-    self, BoardData, BoardView, Domain, GroupRow, LaneData, TaskItem,
+    self, BoardData, BoardView, Domain, GroupRow, LaneCategory, LaneData, TaskItem,
 };
 use crate::app::{engine, events};
 use crate::domain::error::DomainError;
 use crate::domain::markdown;
 use crate::domain::model::{CommandError, Id, ToastKind};
-use crate::domain::task_tree::{self, LANE_COLORS};
+use crate::domain::task_tree::{
+    self, Category, LANE_COLORS, MAX_CATEGORIES, UNCATEGORIZED_ID, ensure_category_capacity,
+    normalize_category_name, validate_lane_color,
+};
 
 /// 看板的界面状态：分组管理草稿与导入方式。
 #[derive(Debug)]
@@ -38,6 +42,36 @@ impl BoardUi {
 
 /// 进程内看板界面状态。
 static UI: Mutex<BoardUi> = Mutex::new(BoardUi::new());
+
+/// 分组管理弹窗里的一行草稿（类别管理共用同一套结构）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryRow {
+    /// 类别 id。
+    pub id: Id,
+    /// 名称输入值。
+    pub name: String,
+    /// 配色。
+    pub color: String,
+}
+
+/// 类别管理弹窗里的草稿状态。
+#[derive(Debug, Default, Clone)]
+struct CategoryDraft {
+    /// 类别管理草稿行。
+    rows: Vec<CategoryRow>,
+}
+
+/// 进程内类别草稿状态。
+static CATEGORY_DRAFT: Mutex<CategoryDraft> = Mutex::new(CategoryDraft { rows: Vec::new() });
+
+/// 读取类别草稿状态。
+fn category_draft() -> std::sync::MutexGuard<'static, CategoryDraft> {
+    CATEGORY_DRAFT.lock().unwrap_or_else(|poison| {
+        eprintln!("[board] CategoryDraft 锁中毒，继续使用最后一致状态：{poison}");
+        poison.into_inner()
+    })
+}
 
 /// 读取界面状态。
 fn ui() -> std::sync::MutexGuard<'static, BoardUi> {
@@ -206,30 +240,73 @@ pub fn apply_lane_markdown(lane: &mut LaneData, text: &str) {
 }
 
 /// 执行导入：覆盖或追加，返回 `(分组数, 任务数)`；没有有效内容时返回 `None`。
+///
+/// `# 类别` 标题会重建类别列表与归属（需求 09 的 R09-27）；
+/// 覆盖模式重置全部类别，追加模式只追加新分区里出现的类别。
 pub fn import_board(board: &mut BoardData, text: &str, append: bool) -> Option<(usize, usize)> {
-    let parsed = markdown::parse_board_markdown(text, || task_shared::new_id("i"));
-    if parsed.is_empty() {
+    let parsed = markdown::parse_board_sections(text, || task_shared::new_id("i"));
+    if parsed.iter().all(|section| section.lanes.is_empty()) {
         return None;
     }
-    let made: Vec<LaneData> = parsed
-        .into_iter()
-        .enumerate()
-        .map(|(index, lane)| LaneData {
-            id: task_shared::new_id("l"),
-            name: lane.name,
-            color: LANE_COLORS[index % LANE_COLORS.len()].to_string(),
-            folded: false,
-            mode: "card".into(),
-            tasks: task_shared::flatten_forest(&lane.tasks),
-        })
-        .collect();
+    let mut made: Vec<LaneData> = Vec::new();
+    let mut assignments: Vec<LaneCategory> = Vec::new();
+    let mut categories: Vec<Category> = Vec::new();
+    for section in &parsed {
+        // 导入的类别名按上限截断；追加模式下同名类别复用已有 id，避免重复。
+        let category_id = section.category.as_ref().map(|name| {
+            let name = normalize_category_name(name).unwrap_or_else(|_| name.clone());
+            if append && let Some(existing) = board.categories.iter().find(|c| c.name == name) {
+                return existing.id.clone();
+            }
+            if let Some(existing) = categories.iter().find(|c| c.name == name) {
+                return existing.id.clone();
+            }
+            let id = task_shared::new_id("c");
+            categories.push(Category {
+                id: id.clone(),
+                name,
+                color: LANE_COLORS[categories.len() % LANE_COLORS.len()].to_string(),
+                folded: false,
+            });
+            id
+        });
+        for (index, lane) in section.lanes.iter().enumerate() {
+            let lane_id = task_shared::new_id("l");
+            if let Some(category_id) = &category_id {
+                assignments.push(LaneCategory {
+                    lane_id: lane_id.clone(),
+                    category_id: Some(category_id.clone()),
+                });
+            }
+            made.push(LaneData {
+                id: lane_id,
+                name: lane.name.clone(),
+                color: LANE_COLORS[index % LANE_COLORS.len()].to_string(),
+                folded: false,
+                mode: "card".into(),
+                tasks: task_shared::flatten_forest(&lane.tasks),
+            });
+        }
+    }
     let lanes = made.len();
     let tasks = made.iter().map(|lane| lane.tasks.len()).sum();
     if append {
         board.lanes.extend(made);
+        board.assignments.extend(assignments);
+        // 追加的类别去重后接入已有列表；超出上限时丢弃多出的类别，分组回落未分类。
+        for category in categories {
+            if board.categories.len() < MAX_CATEGORIES
+                && !board.categories.iter().any(|c| c.id == category.id)
+            {
+                board.categories.push(category);
+            }
+        }
     } else {
         board.lanes = made;
+        board.assignments = assignments;
+        board.categories = categories;
     }
+    board.tidy_assignments();
     Some((lanes, tasks))
 }
 
@@ -264,6 +341,7 @@ pub fn apply_group_draft(board: &mut BoardData, draft: &[GroupRow]) {
         }
     }
     board.lanes = rebuilt;
+    board.tidy_assignments();
 }
 
 /// 把一个分组移到单行里的指定位置，返回是否移动成功。
@@ -448,6 +526,7 @@ pub fn board_fold_title(app: AppHandle) -> Result<Value, CommandError> {
 /// 命令层（`lane_del`、`group_del`）与本测试共用的删除入口，便于断言守卫已移除。
 pub fn remove_lane_by_id(board: &mut BoardData, id: &Id) -> Option<String> {
     let position = board.lanes.iter().position(|lane| lane.id == *id)?;
+    board.assignments.retain(|item| &item.lane_id != id);
     Some(board.lanes.remove(position).name)
 }
 
@@ -991,8 +1070,35 @@ pub fn board_export(
     }
     let board = load_board(&app)?;
     let lanes: Vec<task_tree::Lane> = board.lanes.iter().map(LaneData::to_domain).collect();
-    let text =
-        markdown::to_board_markdown_with_done(&lanes, include_done.unwrap_or(!board.hide_done));
+    // 导出按类别分区：未分类分组的标题直接跟在文档标题后面（需求 09 的 R09-27）。
+    let mut sections: Vec<(Option<String>, Vec<task_tree::Lane>)> = board
+        .categories
+        .iter()
+        .map(|category| {
+            let owned: Vec<task_tree::Lane> = board
+                .lanes
+                .iter()
+                .filter(|lane| board.category_of_lane(&lane.id) == Some(&category.id))
+                .map(LaneData::to_domain)
+                .collect();
+            (Some(category.name.clone()), owned)
+        })
+        .filter(|(_, lanes)| !lanes.is_empty())
+        .collect();
+    let loose: Vec<task_tree::Lane> = board
+        .lanes
+        .iter()
+        .filter(|lane| board.category_of_lane(&lane.id).is_none())
+        .map(LaneData::to_domain)
+        .collect();
+    if !loose.is_empty() {
+        sections.push((None, loose));
+    }
+    let text = if board.categories.is_empty() {
+        markdown::to_board_markdown_with_done(&lanes, include_done.unwrap_or(!board.hide_done))
+    } else {
+        markdown::to_board_markdown_sections(&sections, include_done.unwrap_or(!board.hide_done))
+    };
     snapshot(&app, json!({ "exportText": text }))
 }
 
@@ -1023,4 +1129,225 @@ fn delete_task(
     };
     task_shared::toast(app, None, "任务已删除", title);
     publish(app, json!({}))
+}
+
+/// 类别草稿附加字段。
+fn category_extras() -> Value {
+    let rows = category_draft().rows.clone();
+    json!({ "categoryDraft": rows })
+}
+
+/// 打开类别管理：把当前类别拷进弹窗草稿。
+#[tauri::command]
+pub fn category_open(app: AppHandle) -> Result<Value, CommandError> {
+    let board = load_board(&app)?;
+    let rows: Vec<CategoryRow> = board
+        .categories
+        .iter()
+        .map(|category| CategoryRow {
+            id: category.id.clone(),
+            name: category.name.clone(),
+            color: category.color.clone(),
+        })
+        .collect();
+    category_draft().rows = rows;
+    snapshot(&app, category_extras())
+}
+
+/// 类别管理里新增一行草稿；数量到上限时报错（需求 09 的 R09-22）。
+#[tauri::command]
+pub fn category_add(app: AppHandle) -> Result<Value, CommandError> {
+    let mut draft = category_draft();
+    ensure_category_capacity(draft.rows.len()).map_err(CommandError::from)?;
+    let index = draft.rows.len();
+    draft.rows.push(CategoryRow {
+        id: task_shared::new_id("c"),
+        name: "新类别".into(),
+        color: LANE_COLORS[index % LANE_COLORS.len()].to_string(),
+    });
+    drop(draft);
+    snapshot(&app, category_extras())
+}
+
+/// 草稿行上移。
+#[tauri::command]
+pub fn category_up(app: AppHandle, index: f64) -> Result<Value, CommandError> {
+    let index = index.round().max(0.0) as usize;
+    let mut draft = category_draft();
+    if index > 0 && index < draft.rows.len() {
+        draft.rows.swap(index - 1, index);
+    }
+    drop(draft);
+    snapshot(&app, category_extras())
+}
+
+/// 草稿行下移。
+#[tauri::command]
+pub fn category_down(app: AppHandle, index: f64) -> Result<Value, CommandError> {
+    let index = index.round().max(0.0) as usize;
+    let mut draft = category_draft();
+    if index + 1 < draft.rows.len() {
+        draft.rows.swap(index, index + 1);
+    }
+    drop(draft);
+    snapshot(&app, category_extras())
+}
+
+/// 更换草稿行配色。
+#[tauri::command]
+pub fn category_color(app: AppHandle, index: f64, color: String) -> Result<Value, CommandError> {
+    validate_lane_color(&color).map_err(CommandError::from)?;
+    let index = index.round().max(0.0) as usize;
+    if let Some(row) = category_draft().rows.get_mut(index) {
+        row.color = color;
+    }
+    snapshot(&app, category_extras())
+}
+
+/// 修改草稿行名称；超长截断到类别名上限，空串保存时按「未命名类别」处理。
+#[tauri::command]
+pub fn category_name(app: AppHandle, index: f64, name: String) -> Result<Value, CommandError> {
+    let index = index.round().max(0.0) as usize;
+    if let Some(row) = category_draft().rows.get_mut(index) {
+        row.name = name;
+    }
+    snapshot(&app, category_extras())
+}
+
+/// 删除草稿行：连同草稿一起移除归属，其下分组回落「未分类」（需求 09 的 R09-23）。
+#[tauri::command]
+pub fn category_del(app: AppHandle, index: f64) -> Result<Value, CommandError> {
+    let index = index.round().max(0.0) as usize;
+    let removed = {
+        let mut draft = category_draft();
+        if index >= draft.rows.len() {
+            None
+        } else {
+            Some(draft.rows.remove(index))
+        }
+    };
+    let Some(row) = removed else {
+        return snapshot(&app, category_extras());
+    };
+    edit_board(&app, |board| {
+        board.categories.retain(|category| category.id != row.id);
+        for item in &mut board.assignments {
+            if item.category_id.as_deref() == Some(row.id.as_str()) {
+                item.category_id = None;
+            }
+        }
+        Ok(())
+    })?;
+    task_shared::toast(
+        &app,
+        None,
+        "已删除类别",
+        format!("「{}」下的分组已归入未分类", row.name),
+    );
+    publish(&app, category_extras())
+}
+
+/// 保存类别管理：应用名称、配色与顺序；已删行同步移除归属（需求 09 的 R09-23）。
+#[tauri::command]
+pub fn category_save(app: AppHandle) -> Result<Value, CommandError> {
+    let draft = category_draft().rows.clone();
+    let total = edit_board(&app, |board| {
+        let mut rebuilt = Vec::with_capacity(draft.len());
+        for (index, row) in draft.iter().enumerate() {
+            // 空名称按「未命名类别」落库，与分组管理的口径一致。
+            let name =
+                normalize_category_name(&row.name).unwrap_or_else(|_| "未命名类别".to_string());
+            let color = if row.color.is_empty() {
+                LANE_COLORS[index % LANE_COLORS.len()].to_string()
+            } else {
+                row.color.clone()
+            };
+            match board.categories.iter_mut().find(|c| c.id == row.id) {
+                Some(category) => {
+                    category.name = name;
+                    category.color = color;
+                    rebuilt.push(category.id.clone());
+                }
+                None => {
+                    let id = row.id.clone();
+                    board.categories.push(Category {
+                        id: id.clone(),
+                        name,
+                        color,
+                        folded: false,
+                    });
+                    rebuilt.push(id);
+                }
+            }
+        }
+        // 按草稿顺序重排；被删掉的类别同步清掉归属。
+        board.categories.sort_by_key(|c| {
+            rebuilt
+                .iter()
+                .position(|id| id == &c.id)
+                .unwrap_or(usize::MAX)
+        });
+        board.categories.retain(|c| rebuilt.contains(&c.id));
+        for item in &mut board.assignments {
+            if let Some(id) = &item.category_id
+                && !board.categories.iter().any(|c| &c.id == id)
+            {
+                item.category_id = None;
+            }
+        }
+        Ok(board.categories.len())
+    })?;
+    task_shared::toast(&app, None, "类别已保存", format!("{total} 个类别"));
+    publish(&app, category_extras())
+}
+
+/// 把分组归入指定类别；类别 id 为空表示归入「未分类」（需求 09 的 R09-26）。
+#[tauri::command]
+pub fn lane_categorize(
+    app: AppHandle,
+    lane_id: String,
+    category_id: Option<String>,
+) -> Result<Value, CommandError> {
+    let moved = edit_board(&app, |board| {
+        if !board.lanes.iter().any(|lane| lane.id == lane_id) {
+            return Ok(None);
+        }
+        let target = category_id.filter(|id| !id.is_empty() && id != UNCATEGORIZED_ID);
+        board.assign_lane(&lane_id, target);
+        let owner = board.category_of_lane(&lane_id).cloned();
+        let name = board
+            .categories
+            .iter()
+            .find(|category| Some(&category.id) == owner.as_ref())
+            .map(|category| category.name.clone())
+            .unwrap_or_else(|| "未分类".to_string());
+        Ok(Some(name))
+    })?;
+    let Some(target_name) = moved else {
+        return snapshot(&app, json!({}));
+    };
+    task_shared::toast(
+        &app,
+        None,
+        "分组已移动",
+        format!("已移动到「{target_name}」"),
+    );
+    publish(&app, json!({}))
+}
+
+/// 折叠或展开一个类别：只影响导航栏显示（需求 09 的 R09-25）。
+#[tauri::command]
+pub fn category_fold(app: AppHandle, id: String) -> Result<Value, CommandError> {
+    let found = edit_board(&app, |board| {
+        let Some(category) = board.categories.iter_mut().find(|c| c.id == id) else {
+            return Ok(false);
+        };
+        category.folded = !category.folded;
+        Ok(true)
+    })?;
+    if found {
+        publish(&app, json!({}))
+    } else {
+        snapshot(&app, json!({}))
+    }
 }

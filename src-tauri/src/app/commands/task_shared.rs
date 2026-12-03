@@ -20,7 +20,9 @@ use crate::domain::clock;
 use crate::domain::error::DomainError;
 use crate::domain::markdown;
 use crate::domain::model::{CommandError, Id, SharedData, ToastConfig, ToastKind};
-use crate::domain::task_tree::{self, Lane, MAX_TASK_DEPTH, TaskLevel, TaskNode, TaskStats};
+use crate::domain::task_tree::{
+    self, Category, Lane, MAX_TASK_DEPTH, TaskLevel, TaskNode, TaskStats, UNCATEGORIZED_ID,
+};
 
 /// 扁平任务数据格式不对时的业务码。
 pub const CODE_INVALID_PAYLOAD: &str = "task-invalid-payload";
@@ -187,6 +189,12 @@ pub struct BoardData {
     /// 卡片视图是否把超出一行的标题折叠成单行省略号；只影响显示。
     #[serde(default)]
     pub fold_title: bool,
+    /// 全部类别，按显示顺序；旧存档缺省为空列表（需求 09 的 R09-21）。
+    #[serde(default)]
+    pub categories: Vec<Category>,
+    /// 分组归属：一个分组至多一条，缺省视为未分类。
+    #[serde(default)]
+    pub assignments: Vec<LaneCategory>,
 }
 
 impl Default for BoardData {
@@ -196,6 +204,66 @@ impl Default for BoardData {
             lane_width: DEFAULT_LANE_WIDTH,
             hide_done: false,
             fold_title: false,
+            categories: Vec::new(),
+            assignments: Vec::new(),
+        }
+    }
+}
+
+/// 分组归属记录：分组 → 类别，一对多的一端（需求 09 的 R09-21）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaneCategory {
+    /// 分组 id。
+    pub lane_id: Id,
+    /// 所属类别 id；为 `None` 表示未分类。
+    pub category_id: Option<Id>,
+}
+
+impl BoardData {
+    /// 查一个分组的类别 id；未记录或指向已删类别时按未分类返回。
+    pub fn category_of_lane(&self, lane_id: &Id) -> Option<&Id> {
+        let assigned = self
+            .assignments
+            .iter()
+            .find(|item| &item.lane_id == lane_id)
+            .and_then(|item| item.category_id.as_ref());
+        match assigned {
+            Some(id) if self.categories.iter().any(|c| &c.id == id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// 把分组归入类别；`None` 即未分类。指向不存在类别时按未分类处理。
+    pub fn assign_lane(&mut self, lane_id: &Id, category_id: Option<Id>) {
+        let valid = category_id
+            .as_ref()
+            .is_some_and(|id| self.categories.iter().any(|c| &c.id == id));
+        let target = if valid { category_id } else { None };
+        if let Some(item) = self
+            .assignments
+            .iter_mut()
+            .find(|item| &item.lane_id == lane_id)
+        {
+            item.category_id = target;
+        } else {
+            self.assignments.push(LaneCategory {
+                lane_id: lane_id.clone(),
+                category_id: target,
+            });
+        }
+    }
+
+    /// 清掉指向已删类别的归属，并移除已删分组的归属记录。
+    pub fn tidy_assignments(&mut self) {
+        self.assignments
+            .retain(|item| self.lanes.iter().any(|lane| lane.id == item.lane_id));
+        for item in &mut self.assignments {
+            if let Some(id) = &item.category_id
+                && !self.categories.iter().any(|c| &c.id == id)
+            {
+                item.category_id = None;
+            }
         }
     }
 }
@@ -304,6 +372,8 @@ pub struct LaneView {
     pub folded: bool,
     /// 展示模式。
     pub mode: String,
+    /// 所属类别 id；未分类为 `uncategorized`（需求 09 的 R09-21）。
+    pub category_id: String,
     /// 分组内任务。
     ///
     /// 契约：按显示顺序的**归一化前序**扁平表——层级从 1 开始逐层加一，`level == 1`
@@ -316,6 +386,26 @@ pub struct LaneView {
     pub done: usize,
     /// 任务总数。
     pub total: usize,
+}
+
+/// 看板类别视图：导航栏里的一行（需求 09 的 R09-24）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryView {
+    /// 类别 id；未分类为 `uncategorized`。
+    pub id: Id,
+    /// 显示名。
+    pub name: String,
+    /// 配色。
+    pub color: String,
+    /// 是否折叠。
+    pub folded: bool,
+    /// 该类下已完成任务总数（跨分组汇总）。
+    pub done: usize,
+    /// 该类下任务总数。
+    pub total: usize,
+    /// 该类下分组 id 列表，按看板显示顺序；前端只按它过滤，不算归属。
+    pub lane_ids: Vec<Id>,
 }
 
 /// 看板整页视图。
@@ -334,6 +424,8 @@ pub struct BoardView {
     pub hide_done: bool,
     /// 卡片视图是否折叠超出一行的任务标题。
     pub fold_title: bool,
+    /// 按显示顺序的类别视图；无类别时为空，前端不渲染导航栏。
+    pub categories: Vec<CategoryView>,
 }
 
 /// 分组管理弹窗里的一行草稿。
@@ -654,12 +746,17 @@ pub fn board_view(board: &BoardData) -> BoardView {
             color: lane.color.clone(),
             folded: lane.folded,
             mode: lane.mode.clone(),
+            category_id: board
+                .category_of_lane(&lane.id)
+                .cloned()
+                .unwrap_or_else(|| UNCATEGORIZED_ID.to_string()),
             tasks: task_views(&lane.tasks),
             md_text: markdown_of_visible(&lane.tasks, !board.hide_done),
             done: done_count(&lane.tasks),
             total: lane.tasks.len(),
         })
         .collect();
+    let categories = category_views(board, &lanes);
     let total = board.lanes.iter().map(|lane| lane.tasks.len()).sum();
     let done = board.lanes.iter().map(|lane| done_count(&lane.tasks)).sum();
     BoardView {
@@ -669,7 +766,60 @@ pub fn board_view(board: &BoardData) -> BoardView {
         total,
         hide_done: board.hide_done,
         fold_title: board.fold_title,
+        categories,
     }
+}
+
+/// 拼装类别视图：未分类行按需补在末尾（需求 09 的 R09-24）。
+///
+/// 只要有未归属的分组就出「未分类」行；全部分组都有类别时不占一行。
+fn category_views(board: &BoardData, lanes: &[LaneView]) -> Vec<CategoryView> {
+    let mut views: Vec<CategoryView> = board
+        .categories
+        .iter()
+        .map(|category| CategoryView {
+            id: category.id.clone(),
+            name: category.name.clone(),
+            color: category.color.clone(),
+            folded: category.folded,
+            done: 0,
+            total: 0,
+            lane_ids: Vec::new(),
+        })
+        .collect();
+    for lane in lanes {
+        let index = views.iter().position(|view| view.id == lane.category_id);
+        let Some(index) = index else {
+            continue;
+        };
+        views[index].done += lane.done;
+        views[index].total += lane.total;
+        views[index].lane_ids.push(lane.id.clone());
+    }
+    let uncategorized = lanes
+        .iter()
+        .any(|lane| lane.category_id == UNCATEGORIZED_ID);
+    if uncategorized {
+        let mut view = CategoryView {
+            id: UNCATEGORIZED_ID.to_string(),
+            name: "未分类".to_string(),
+            color: "#6B6B6B".to_string(),
+            folded: false,
+            done: 0,
+            total: 0,
+            lane_ids: Vec::new(),
+        };
+        for lane in lanes
+            .iter()
+            .filter(|lane| lane.category_id == UNCATEGORIZED_ID)
+        {
+            view.done += lane.done;
+            view.total += lane.total;
+            view.lane_ids.push(lane.id.clone());
+        }
+        views.push(view);
+    }
+    views
 }
 
 /// 拼装追加弹窗视图。

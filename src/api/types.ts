@@ -404,12 +404,32 @@ export interface LaneView {
   folded: boolean;
   /** 展示模式。 */
   mode: LaneMode;
+  /** 所属类别 id；未分类为 `uncategorized`。 */
+  categoryId: string;
   /** 分组内任务。 */
   tasks: TaskView[];
   /** 已完成任务数。 */
   done: number;
   /** 任务总数。 */
   total: number;
+}
+
+/** 看板类别视图：导航栏里的一行。 */
+export interface CategoryView {
+  /** 类别 id；未分类为 `uncategorized`。 */
+  id: Id;
+  /** 显示名。 */
+  name: string;
+  /** 配色。 */
+  color: string;
+  /** 是否折叠。 */
+  folded: boolean;
+  /** 该类下已完成任务总数。 */
+  done: number;
+  /** 该类下任务总数。 */
+  total: number;
+  /** 该类下分组 id 列表，按看板显示顺序。 */
+  laneIds: Id[];
 }
 
 /** 看板整页视图。 */
@@ -426,6 +446,8 @@ export interface BoardView {
   hideDone: boolean;
   /** 卡片视图是否把超出一行的标题折叠成单行省略号。 */
   foldTitle: boolean;
+  /** 按显示顺序的类别视图；无类别时为空，不渲染导航栏。 */
+  categories: CategoryView[];
 }
 
 /** 今日任务窗口的视图。 */

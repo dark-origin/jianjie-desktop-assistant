@@ -12,7 +12,8 @@ import AppIcon from '../../components/AppIcon.vue';
 import WinFrame from '../../components/WinFrame.vue';
 import { confirm } from '../../composables/useConfirm';
 import { useBoardStore } from '../../stores/useBoardStore';
-import type { BoardLaneState, BoardState, GroupRow, LaneState } from './dialogTypes';
+import type { BoardLaneState, BoardState, CategoryRow, GroupRow, LaneState } from './dialogTypes';
+import CategoryDialog from './CategoryDialog.vue';
 import GroupDialog from './GroupDialog.vue';
 import LaneColumn from './LaneColumn.vue';
 import MdExportDialog from './MdExportDialog.vue';
@@ -23,7 +24,7 @@ const board = useBoardStore();
 
 /** 看板视图；`null` 表示尚未加载。 */
 const view = computed<BoardLaneState | null>(() => board.state as BoardLaneState | null);
-/** 分组列表。 */
+/** 分组列表（全部）。 */
 const lanes = computed<LaneState[]>(() => view.value?.lanes ?? []);
 /** 每个分组所在列的序号（从 1 开始），等于它在 `lanes` 里的下标 + 1。 */
 const columns = computed<Map<string, number>>(() => {
@@ -31,10 +32,33 @@ const columns = computed<Map<string, number>>(() => {
   lanes.value.forEach((lane, index) => result.set(lane.id, index + 1));
   return result;
 });
-/** 网格列数：分组固定单行，列数即分组数。 */
-const columnCount = computed(() => Math.max(1, lanes.value.length));
+/** 网格列数：分组固定单行，列数即显示中的分组数。 */
+const columnCount = computed(() => Math.max(1, visibleLanes.value.length));
 /** 分组管理草稿。 */
 const groupRows = computed<GroupRow[]>(() => view.value?.groupDraft ?? []);
+/** 类别管理草稿。 */
+const categoryRows = computed<CategoryRow[]>(() => view.value?.categoryDraft ?? []);
+/** 类别视图：导航栏数据，来自后端投影。 */
+const categories = computed(() => view.value?.categories ?? []);
+/** 是否需要渲染导航栏：只有存在类别视图时才出现。 */
+const hasCategories = computed(() => categories.value.length > 0);
+/** 当前选中的类别 id；`all` 表示全部。纯界面状态，不落盘。 */
+const activeCategory = ref<string>('all');
+
+/** 显示中的分组：按选中类别过滤，折叠类别下的分组整列隐藏（需求 09 的 R09-25）。 */
+const visibleLanes = computed<LaneState[]>(() => {
+  const active = activeCategory.value;
+  if (!hasCategories.value || active === 'all') {
+    const foldedIds = new Set(
+      categories.value.filter((item) => item.folded).flatMap((item) => item.laneIds),
+    );
+    return lanes.value.filter((lane) => !foldedIds.has(lane.id));
+  }
+  const category = categories.value.find((item) => item.id === active);
+  if (!category) return lanes.value;
+  const ids = new Set(category.laneIds);
+  return lanes.value.filter((lane) => ids.has(lane.id));
+});
 
 const taskRef = ref<InstanceType<typeof TaskEditDialog> | null>(null);
 const exportRef = ref<InstanceType<typeof MdExportDialog> | null>(null);
@@ -46,6 +70,7 @@ const taskTitle = ref('');
 /** 新建子任务时的父任务 id；空串表示编辑已有任务。 */
 const parentTaskId = ref('');
 const groupOpen = ref(false);
+const categoryOpen = ref(false);
 const mdOpen = ref(false);
 const mdMode = ref<'replace' | 'append'>('replace');
 const exportOpen = ref(false);
@@ -364,6 +389,68 @@ async function saveGroups(): Promise<void> {
   groupOpen.value = false;
 }
 
+/** 打开类别管理，草稿从命令取。 */
+async function openCategoryDialog(): Promise<void> {
+  await run('category-open');
+  categoryOpen.value = true;
+}
+
+/** 删除类别管理里的一行：先确认再让命令立即删除，其下分组回落未分类。 */
+async function removeCategoryRow(index: number): Promise<void> {
+  const row = categoryRows.value[index];
+  if (!row) return;
+  const ok = await confirm({
+    title: '删除类别',
+    body: `「${row.name}」会被删除，它名下的分组归入「未分类」，操作不可撤销。`,
+    okLabel: '删除',
+    danger: true,
+  });
+  if (ok) await run('category-del', { index });
+}
+
+/** 保存类别管理；若当前选中的类别被删，回退到「全部」。 */
+async function saveCategories(): Promise<void> {
+  await run('category-save');
+  categoryOpen.value = false;
+  if (!categories.value.some((item) => item.id === activeCategory.value)) {
+    activeCategory.value = 'all';
+  }
+}
+
+/** 选择导航栏里的一个类别。 */
+function selectCategory(id: string): void {
+  activeCategory.value = id;
+}
+
+/** 折叠或展开类别。 */
+function toggleCategoryFold(id: string): void {
+  void run('category-fold', { id });
+}
+
+/** 把分组拖到导航栏某个类别上：跨类移动（需求 09 的 R09-26）。 */
+function onCategoryDrop(categoryId: string, event: DragEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const id = dragging.value;
+  if (!id) return;
+  cancelDrag();
+  const lane = lanes.value.find((item) => item.id === id);
+  if (!lane || lane.categoryId === categoryId) return;
+  void run('lane-categorize', {
+    laneId: id,
+    categoryId: categoryId === 'uncategorized' ? '' : categoryId,
+  });
+}
+
+/** 导航栏类别行允许拖放。 */
+function onCategoryDragOver(categoryId: string, event: DragEvent): void {
+  if (!dragging.value) return;
+  const lane = lanes.value.find((item) => item.id === dragging.value);
+  if (lane && lane.categoryId === categoryId) return;
+  event.preventDefault();
+  event.dataTransfer && (event.dataTransfer.dropEffect = 'move');
+}
+
 /** 打开导入弹窗，方式由命令给出。 */
 async function openImport(): Promise<void> {
   const result = await run<BoardState>('board-import');
@@ -497,15 +584,66 @@ async function copyExport(text: string): Promise<void> {
             />
           </div>
         </div>
+        <button type="button" class="icon-btn" data-act="category-open" aria-label="类别管理" title="类别管理" @click="openCategoryDialog">
+          <svg class="od-icon" style="--od-icon-size: 15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18M6 12h15M9 18h12" />
+          </svg>
+        </button>
         <button type="button" class="icon-btn" data-act="group-open" aria-label="分组管理" title="分组管理" @click="openGroupDialog">
           <AppIcon name="sliders" :size="15" />
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="board-import" @click="openImport">导入 Markdown</button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="board-export" @click="openExport">导出 Markdown</button>
       </div>
-      <div
-        class="lanes"
-        id="lanes"
+      <div class="board-main">
+        <nav v-if="hasCategories" class="category-nav" id="category-nav" aria-label="类别导航">
+          <button
+            type="button"
+            class="cat-row"
+            data-act="cat-all"
+            :data-active="activeCategory === 'all' ? 'true' : 'false'"
+            @click="selectCategory('all')"
+            @dragover.prevent
+            @drop="onCategoryDrop('uncategorized', $event)"
+          >
+            <span class="cat-name">全部</span>
+            <span class="cat-count">{{ view?.done ?? 0 }} / {{ view?.total ?? 0 }}</span>
+          </button>
+          <div
+            v-for="category in categories"
+            :key="category.id"
+            class="cat-item"
+            :data-cid="category.id"
+          >
+            <button
+              type="button"
+              class="cat-row"
+              data-act="cat-select"
+              :data-cid="category.id"
+              :data-active="activeCategory === category.id ? 'true' : 'false'"
+              @click="selectCategory(category.id)"
+              @dragover="onCategoryDragOver(category.id, $event)"
+              @drop="onCategoryDrop(category.id, $event)"
+            >
+              <button
+                type="button"
+                class="cat-fold"
+                data-act="cat-fold"
+                :data-cid="category.id"
+                :aria-label="category.folded ? '展开类别' : '折叠类别'"
+                @click.stop="toggleCategoryFold(category.id)"
+              >
+                {{ category.folded ? '▸' : '▾' }}
+              </button>
+              <span class="cat-dot" :style="{ background: category.color }" />
+              <span class="cat-name">{{ category.name }}</span>
+              <span class="cat-count">{{ category.done }} / {{ category.total }}</span>
+            </button>
+          </div>
+        </nav>
+        <div
+          class="lanes"
+          id="lanes"
         aria-label="任务分组泳道"
         :data-hide-done="view?.hideDone ? 'true' : 'false'"
         :data-fold-title="view?.foldTitle ? 'true' : 'false'"
@@ -516,7 +654,7 @@ async function copyExport(text: string): Promise<void> {
         @drop="onLanesDrop"
       >
         <LaneColumn
-          v-for="lane in lanes"
+          v-for="lane in visibleLanes"
           :key="lane.id"
           :lane="lane"
           :style="laneStyle(lane)"
@@ -531,6 +669,7 @@ async function copyExport(text: string): Promise<void> {
           @drop="commitDrop"
           @dragend="cancelDrag"
         />
+        </div>
       </div>
     </div>
 
@@ -554,6 +693,18 @@ async function copyExport(text: string): Promise<void> {
       @rename="(index, name) => run('group-name', { index, name })"
       @remove="removeGroupRow"
       @save="saveGroups"
+    />
+    <CategoryDialog
+      :open="categoryOpen"
+      :rows="categoryRows"
+      @close="categoryOpen = false"
+      @add="run('category-add')"
+      @up="run('category-up', { index: $event })"
+      @down="run('category-down', { index: $event })"
+      @color="(index, color) => run('category-color', { index, color })"
+      @rename="(index, name) => run('category-name', { index, name })"
+      @remove="removeCategoryRow"
+      @save="saveCategories"
     />
     <MdImportDialog
       :open="mdOpen"

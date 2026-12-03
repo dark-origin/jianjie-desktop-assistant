@@ -37,6 +37,34 @@ pub const ERR_TASK_NO_PREVIOUS: &str = "task-no-previous-sibling";
 pub const ERR_LANE_NAME_EMPTY: &str = "lane-name-empty";
 /// 分组配色不在六选一之内。
 pub const ERR_LANE_COLOR_INVALID: &str = "lane-color-invalid";
+/// 类别名称为空。
+pub const ERR_CATEGORY_NAME_EMPTY: &str = "category-name-empty";
+/// 类别数量已到上限。
+pub const ERR_CATEGORY_LIMIT: &str = "category-limit";
+
+/// 看板类别数量上限（需求 09 的 R09-22）。
+pub const MAX_CATEGORIES: usize = 20;
+/// 类别名称的最大字数（需求 09 的 R09-22）。
+pub const MAX_CATEGORY_NAME: usize = 24;
+/// 「未分类」的固定虚拟 id：不落盘、不出现在类别列表里，只出现在视图与提示里。
+pub const UNCATEGORIZED_ID: &str = "uncategorized";
+
+/// 看板类别：一组分组的上一层归属。
+///
+/// 归属是一对多：一个类别装多个分组，一个分组只属于一个类别或「未分类」
+/// （需求 09 的 R09-21）。类别只管归属与导航，不改变分组内部的任何任务规则。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Category {
+    /// 类别 id。
+    pub id: Id,
+    /// 类别名称，最多 24 字（需求 09 的 R09-22）。
+    pub name: String,
+    /// 类别配色（与分组共用六色制）。
+    pub color: String,
+    /// 导航栏里是否折叠；只影响显示，不影响数据（需求 09 的 R09-25）。
+    #[serde(default)]
+    pub folded: bool,
+}
 
 /// 任务层级，最多三级。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +237,40 @@ pub fn validate_lane_color(color: &str) -> Result<(), DomainError> {
             ERR_LANE_COLOR_INVALID,
             format!("分组配色只能是 {}", LANE_COLORS.join("、")),
         ))
+    }
+}
+
+/// 校验并规整类别名：去除首尾空白，空名称报错，超长按字符截断（需求 09 的 R09-22）。
+pub fn normalize_category_name(raw: &str) -> Result<String, DomainError> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(DomainError::new(
+            ERR_CATEGORY_NAME_EMPTY,
+            "类别名称不能为空",
+        ));
+    }
+    Ok(name.chars().take(MAX_CATEGORY_NAME).collect())
+}
+
+/// 校验类别数量是否还在上限之内（需求 09 的 R09-22）。
+///
+/// # Errors
+/// 已有 [`MAX_CATEGORIES`] 个类别时返回 [`ERR_CATEGORY_LIMIT`]。
+pub fn ensure_category_capacity(existing: usize) -> Result<(), DomainError> {
+    if existing >= MAX_CATEGORIES {
+        return Err(DomainError::new(
+            ERR_CATEGORY_LIMIT,
+            format!("类别最多 {MAX_CATEGORIES} 个"),
+        ));
+    }
+    Ok(())
+}
+
+/// 分组归属是否指向一个真实存在的类别；未分类（`None`）或指向已删类别都算无效。
+pub fn category_assigned(categories: &[Category], category_id: &Option<Id>) -> bool {
+    match category_id {
+        Some(id) => categories.iter().any(|category| &category.id == id),
+        None => false,
     }
 }
 
