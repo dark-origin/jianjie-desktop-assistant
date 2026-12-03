@@ -201,7 +201,8 @@ pub fn scan_entries(dir: &Path, covers: &Path) -> Vec<ScannedItem> {
         }
         let (duration, cover) = match kind {
             LibraryKind::Video => (
-                probe_duration(&path),
+                // 时长探测统一走媒体元数据缓存，重复扫描不重复解析容器头。
+                crate::app::media_meta::probe_media(&path).duration_secs,
                 video_cover(&path, &covers.join(format!("{id}.png"))),
             ),
             LibraryKind::Image => (0, Some(path.clone())),
@@ -277,6 +278,9 @@ fn apply(app: &AppHandle, library: Library) {
     };
     engine::after_data_changed(app, &changed);
     crate::app::commands::data_cmd::notify(app);
+    // 重扫完成后给每个页签推一次视图，设置中心的列表立即更新。
+    crate::app::commands::library_cmd::publish(app, LibraryKind::Video);
+    crate::app::commands::library_cmd::publish(app, LibraryKind::Image);
 }
 
 /// 放行内容目录与封面目录的 asset 协议读取。

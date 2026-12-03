@@ -317,6 +317,9 @@ pub struct NoiseItem {
     pub builtin: Option<NoiseBuiltin>,
     /// 文件字节数。
     pub size: u64,
+    /// 音频时长，秒；解析失败时为 0，界面显示为「—」。
+    #[serde(default)]
+    pub duration: u32,
 }
 
 /// 白噪音库：不再保留任何内置声源，全部条目来自用户导入。

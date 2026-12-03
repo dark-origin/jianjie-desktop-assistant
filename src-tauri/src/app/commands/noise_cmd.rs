@@ -171,7 +171,13 @@ pub fn noise_rescan(app: AppHandle) {
                     continue;
                 }
             };
-            let mut item = match noise::import_item(&next, &file_name, String::new(), size) {
+            let mut item = match noise::import_item(
+                &next,
+                &file_name,
+                String::new(),
+                size,
+                crate::app::media_meta::probe_media(&path).duration_secs,
+            ) {
                 Ok(item) => item,
                 Err(err) => {
                     eprintln!("[noise] 重扫跳过 {}：{}", path.display(), err.message);
@@ -254,7 +260,7 @@ fn import_one(app: &AppHandle, lib: &mut NoiseLibrary, source: &Path) -> Result<
             io_error("读取音频文件失败", &err)
         })?
         .len();
-    let mut item = noise::import_item(lib, &file_name, String::new(), size)?;
+    let mut item = noise::import_item(lib, &file_name, String::new(), size, 0)?;
     let target = noise_store::audio_dir(app).join(format!("{}.{}", item.id, extension_of(source)));
     if let Err(err) = fs::copy(source, &target) {
         eprintln!(
@@ -273,6 +279,8 @@ fn import_one(app: &AppHandle, lib: &mut NoiseLibrary, source: &Path) -> Result<
         return Err(io_error("复制音频文件失败", &err));
     }
     item.src = target.to_string_lossy().into_owned();
+    // 文件已在数据目录内，统一走媒体元数据缓存探测时长。
+    item.duration = crate::app::media_meta::probe_media(&target).duration_secs;
     lib.items.push(item);
     Ok(())
 }

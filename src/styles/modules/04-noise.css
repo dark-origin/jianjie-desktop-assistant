@@ -19,7 +19,7 @@
 
 .noise-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px auto;
+  grid-template-columns: minmax(0, 1fr) 72px 56px auto;
   gap: 12px;
   align-items: center;
   padding: 9px 12px;
@@ -61,6 +61,10 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+
+.noise-duration {
+  width: 56px;
 }
 
 .noise-acts {

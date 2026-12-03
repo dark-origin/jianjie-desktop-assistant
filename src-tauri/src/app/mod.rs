@@ -10,6 +10,7 @@ pub mod events;
 pub mod hotkeys;
 pub mod library_scan;
 pub mod media;
+pub mod media_meta;
 pub mod noise_store;
 pub mod single_instance;
 pub mod state;

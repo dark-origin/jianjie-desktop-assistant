@@ -35,6 +35,18 @@ serde_yaml_ng = "0.10"
 tokio = { version = "1", features = ["time"] }
 rand = "0.9"
 chrono = { version = "0.4", features = ["clock"] }
+# 音频时长解析：纯 Rust 解码探测 MP3/WAV/OGG/M4A/FLAC 的容器时长，
+# 只用探测头（probe + 母节点信息），不解码整段音频。
+symphonia = { version = "0.5", default-features = false, features = [
+    "mp3",
+    "wav",
+    "ogg",
+    "aac",
+    "flac",
+    "isomp4",
+] }
+# 门面 crate 只重导出 `core`，probe 与 meta 直接用 core 子 crate（已在依赖树内）。
+symphonia-core = "0.5"
 
 # 开机自启要写 HKCU\...\Run（需求 R02-07）。tauri 的传递依赖里已锁了同一版本，
 # 直接引用不新增下载，`cargo build --offline` 可用。

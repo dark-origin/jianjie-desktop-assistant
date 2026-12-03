@@ -74,7 +74,7 @@ fn rule_noise_default_library_is_empty() {
 #[test]
 fn rule_noise_import_rejects_unknown_extension() {
     let lib = NoiseLibrary::default();
-    let err = import_item(&lib, "rain.txt", String::new(), 1024).expect_err("非法扩展名应被拒绝");
+    let err = import_item(&lib, "rain.txt", String::new(), 1024, 0).expect_err("非法扩展名应被拒绝");
 
     assert_eq!(err.code, "extension", "错误码应为 extension");
     assert!(!err.ok, "命令错误必须是失败形状");
@@ -85,12 +85,12 @@ fn rule_noise_import_rejects_unknown_extension() {
 fn rule_noise_import_rejects_oversized_file() {
     let lib = NoiseLibrary::default();
 
-    let err = import_item(&lib, "rain.mp3", String::new(), MAX_NOISE_BYTES + 1)
+    let err = import_item(&lib, "rain.mp3", String::new(), MAX_NOISE_BYTES + 1, 0)
         .expect_err("超过 20MB 应被拒绝");
     assert_eq!(err.code, "too-large", "错误码应为 too-large");
 
     let ok =
-        import_item(&lib, "rain.mp3", String::new(), MAX_NOISE_BYTES).expect("恰好 20MB 应通过");
+        import_item(&lib, "rain.mp3", String::new(), MAX_NOISE_BYTES, 0).expect("恰好 20MB 应通过");
     assert_eq!(ok.size, MAX_NOISE_BYTES, "应保留文件大小");
 }
 
@@ -99,17 +99,17 @@ fn rule_noise_import_rejects_oversized_file() {
 fn rule_noise_import_dedupes_names_and_increments_ids() {
     let mut lib = NoiseLibrary::default();
 
-    let first = import_item(&lib, "雨声.mp3", "a".into(), 10).expect("首次导入应成功");
+    let first = import_item(&lib, "雨声.mp3", "a".into(), 10, 0).expect("首次导入应成功");
     assert_eq!(first.name, "雨声", "没有重名条目时沿用文件主名");
     assert_eq!(first.id, "noise-1", "首个导入 id 应为 noise-1");
     lib.items.push(first);
 
-    let second = import_item(&lib, "雨声.mp3", "b".into(), 10).expect("再次导入应成功");
+    let second = import_item(&lib, "雨声.mp3", "b".into(), 10, 0).expect("再次导入应成功");
     assert_eq!(second.name, "雨声 (2)", "再次重名应追加计数后缀");
     assert_eq!(second.id, "noise-2", "id 应在最大编号上加一");
     lib.items.push(second);
 
-    let third = import_item(&lib, "rain.flac", "c".into(), 10).expect("第三次导入应成功");
+    let third = import_item(&lib, "rain.flac", "c".into(), 10, 0).expect("第三次导入应成功");
     assert_eq!(third.name, "rain", "不重名时沿用文件主名");
     assert_eq!(third.id, "noise-3", "id 应继续递增");
     assert!(third.builtin.is_none(), "导入的声源不是内置声源");
@@ -119,7 +119,7 @@ fn rule_noise_import_dedupes_names_and_increments_ids() {
 #[test]
 fn rule_noise_delete_default_falls_back() {
     let mut lib = NoiseLibrary::default();
-    let item = import_item(&lib, "rain.mp3", "rain-src".into(), 10).expect("导入应成功");
+    let item = import_item(&lib, "rain.mp3", "rain-src".into(), 10, 0).expect("导入应成功");
     lib.items.push(item);
     lib.default_id = "noise-1".into();
 
@@ -127,7 +127,7 @@ fn rule_noise_delete_default_falls_back() {
     assert_eq!(removed.as_deref(), Some("rain-src"), "应返回被删声源地址");
     assert_eq!(lib.default_id, "", "删空后默认项应为空串");
 
-    let item = import_item(&lib, "wind.wav", "wind-src".into(), 10).expect("导入应成功");
+    let item = import_item(&lib, "wind.wav", "wind-src".into(), 10, 0).expect("导入应成功");
     let second_id = item.id.clone();
     lib.items.push(item);
     lib.default_id = second_id.clone();
@@ -142,7 +142,7 @@ fn rule_noise_delete_last_item_clears_default() {
         items: Vec::new(),
         default_id: String::new(),
     };
-    let item = import_item(&lib, "rain.mp3", "src".into(), 10).expect("导入应成功");
+    let item = import_item(&lib, "rain.mp3", "src".into(), 10, 0).expect("导入应成功");
     lib.items.push(item);
     lib.default_id = "noise-1".into();
 
@@ -175,7 +175,7 @@ fn rule_noise_delete_missing_rejected() {
 fn rule_noise_set_default_checks_existence() {
     let mut lib = NoiseLibrary::default();
 
-    let item = import_item(&lib, "rain.mp3", "src".into(), 10).expect("导入应成功");
+    let item = import_item(&lib, "rain.mp3", "src".into(), 10, 0).expect("导入应成功");
     let id = item.id.clone();
     lib.items.push(item);
 
@@ -196,7 +196,7 @@ fn rule_noise_library_round_trips_through_yaml_file() {
 
     let mut lib = NoiseLibrary::default();
     lib.items
-        .push(import_item(&lib, "rain.mp3", "noise/noise-1.mp3".into(), 42).expect("导入应成功"));
+        .push(import_item(&lib, "rain.mp3", "noise/noise-1.mp3".into(), 42, 0).expect("导入应成功"));
     lib.default_id = "noise-1".into();
     write_yaml(&path, &lib).expect("写入应成功");
 
@@ -240,12 +240,12 @@ fn rule_noise_sanitize_drops_outside_src_and_fixes_default() {
         .into_owned();
 
     let mut lib = NoiseLibrary::default();
-    let kept = import_item(&lib, "keep.mp3", inside, 10).expect("导入应成功");
+    let kept = import_item(&lib, "keep.mp3", inside, 10, 0).expect("导入应成功");
     lib.items.push(kept);
-    let mut escaped = import_item(&lib, "escape.mp3", outside, 10).expect("导入应成功");
+    let mut escaped = import_item(&lib, "escape.mp3", outside, 10, 0).expect("导入应成功");
     escaped.id = "noise-2".into();
     lib.items.push(escaped);
-    let mut sneaky = import_item(&lib, "sneaky.mp3", traversal, 10).expect("导入应成功");
+    let mut sneaky = import_item(&lib, "sneaky.mp3", traversal, 10, 0).expect("导入应成功");
     sneaky.id = "noise-3".into();
     lib.items.push(sneaky);
     lib.default_id = "noise-2".into();
@@ -274,7 +274,7 @@ fn rule_noise_import_names_and_ids_stay_unique() {
     };
     let mut names = Vec::new();
     for _ in 0..3 {
-        let item = import_item(&lib, "名字.mp3", "src".into(), 10).expect("导入应成功");
+        let item = import_item(&lib, "名字.mp3", "src".into(), 10, 0).expect("导入应成功");
         names.push(item.name.clone());
         lib.items.push(item);
     }
@@ -301,7 +301,7 @@ fn rule_noise_backup_recovers_corrupt_file() {
 
     let mut lib = NoiseLibrary::default();
     let src = dir.join("noise-1.mp3").to_string_lossy().into_owned();
-    let item = import_item(&lib, "rain.mp3", src, 42).expect("导入应成功");
+    let item = import_item(&lib, "rain.mp3", src, 42, 0).expect("导入应成功");
     lib.items.push(item);
     lib.default_id = "noise-1".into();
 

@@ -320,6 +320,8 @@ export interface NoiseItem {
   builtin: NoiseBuiltin | null;
   /** 文件大小，字节。 */
   size: number;
+  /** 音频时长，秒；解析失败时为 0，界面显示为「—」。 */
+  duration: number;
 }
 
 /** 音频管理视图，设置中心音频页签与锁屏、弹窗共用。 */

@@ -68,6 +68,8 @@ async function importAudio(): Promise<void> {
   importing.value = true;
   try {
     await reportFailure(await run('noise_import'));
+    // 导入完成后立即重扫：以数据目录实际文件为准重建列表。
+    run('noise_rescan');
   } finally {
     importing.value = false;
   }
@@ -127,6 +129,17 @@ function sizeText(size: number): string {
   if (size <= 0) return '—';
   if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(size / 1024))} KB`;
+}
+
+/**
+ * 音频时长文案：秒数格式化成 `mm:ss`；解析失败显示横线。
+ *
+ * @param totalSeconds 时长秒数，0 表示未知
+ */
+function durationText(totalSeconds: number): string {
+  if (totalSeconds <= 0) return '—';
+  const safe = Math.round(totalSeconds);
+  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
 }
 
 /** 在系统文件管理器里打开音频数据目录。 */
@@ -204,6 +217,7 @@ onBeforeUnmount(() => {
           <span v-if="item.id === defaultId" class="noise-badge">默认</span>
         </span>
         <span class="noise-size">{{ sizeText(item.size) }}</span>
+        <span class="noise-size noise-duration">{{ durationText(item.duration) }}</span>
         <div class="noise-acts">
           <button
             type="button"

@@ -37,6 +37,7 @@ pub fn import_item(
     file_name: &str,
     src: String,
     size: u64,
+    duration: u32,
 ) -> Result<NoiseItem, CommandError> {
     let path = Path::new(file_name);
     let ext = path
@@ -63,6 +64,7 @@ pub fn import_item(
         src,
         builtin: None,
         size,
+        duration,
     })
 }
 
