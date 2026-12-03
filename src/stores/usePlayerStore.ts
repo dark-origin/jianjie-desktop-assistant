@@ -48,7 +48,7 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null, se
     whiteNoise: false,
     tasksOpen: true,
     videoIndex: 0,
-    videoPlaying: true,
+    videoPlaying: false,
     videoElapsed: 0,
     noiseId: '',
   };
@@ -94,7 +94,7 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null, se
       cueVolume: 60,
     };
   }
-  // 新开一次锁屏时用后端带出的音量初始化，视频从头播放；同一锁屏的后续事件保留本地偏好。
+  // 新开一次锁屏时用后端带出的音量初始化，视频停在第 0 秒等用户起播；同一锁屏的后续事件保留本地偏好。
   const isNewLock = previous === null || !previous.open;
   const isVideo = lock.mode === 'video';
   const isImage = lock.mode === 'image';
@@ -106,7 +106,8 @@ function mergeLock(lock: LockSessionView | null, previous: PlayerView | null, se
       noiseId: isImage ? resolveLockNoiseId(lock, session) : '',
       tasksOpen: base.tasksOpen,
       videoIndex: isVideo ? 0 : base.videoIndex,
-      videoPlaying: isVideo ? true : base.videoPlaying,
+      // 进入锁屏（含预览）时视频默认不播放，等用户点画面或播放按钮起播。
+      videoPlaying: false,
       videoElapsed: isVideo ? 0 : base.videoElapsed,
     }
     : base;

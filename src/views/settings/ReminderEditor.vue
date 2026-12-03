@@ -47,11 +47,17 @@ const emit = defineEmits<{
 /** 是否为锁屏型提醒，决定底部预览按钮。 */
 const isLock = computed(() => props.reminder.kind === 'lock');
 
+/** 下拉里「默认不播放」的哨兵值；空字符串会被 el-select 当成未选择而显示占位符。 */
+const NOISE_NONE = 'none';
+
 /** 背景音乐下拉的当前取值：关开关即「默认不播放」，特殊值与声源 id 直读。 */
 const noiseSelect = computed(() => {
   const reminder = props.reminder;
-  if (!reminder.noiseEnabled) return '';
-  return reminder.noiseId || 'default';
+  // 后端把「默认不播放」存成关开关 + `default`，两种形态都归到哨兵值。
+  if (!reminder.noiseEnabled || !reminder.noiseId || reminder.noiseId === 'default') {
+    return NOISE_NONE;
+  }
+  return reminder.noiseId;
 });
 
 /**
@@ -69,7 +75,7 @@ const noiseOptions = computed<{ label: string; options: { value: string; label: 
     {
       label: '播放方式',
       options: [
-        { value: '', label: '默认不播放' },
+        { value: NOISE_NONE, label: '默认不播放' },
         { value: 'random-noise', label: '随机播放' },
       ],
     },
@@ -79,6 +85,11 @@ const noiseOptions = computed<{ label: string; options: { value: string; label: 
   }
   return groups;
 });
+
+/** 把下拉取值交回后端：哨兵值对应「默认不播放」。 */
+function onNoisePick(value: string): void {
+  emit('field', 'noiseId', value === NOISE_NONE ? 'default' : value);
+}
 
 /** 读取名称输入框的文本并交给命令。 */
 function onName(event: Event): void {
@@ -138,7 +149,7 @@ function onName(event: Event): void {
           :data-id="reminder.id"
           data-field="noiseId"
           aria-label="背景音乐"
-          @change="(value: string) => emit('field', 'noiseId', value)"
+          @change="(value: string) => onNoisePick(value)"
         >
           <el-option-group
             v-for="group in noiseOptions"

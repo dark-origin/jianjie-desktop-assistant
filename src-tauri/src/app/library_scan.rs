@@ -363,9 +363,22 @@ pub fn render_cover(source: &Path, target: &Path) -> bool {
 /// 用 Windows Shell 缩略图生成封面；失败只告警，不影响扫描。
 #[cfg(windows)]
 fn shell_cover(source: &Path, target: &Path) -> bool {
+    // 重扫与重命名可能同时触发两次扫描，两条线程会为同一条目生成同一张封面；
+    // 串行化写入并先把「已经生成好」当成功，避免后到的一次拿 Status 7。
+    static COVER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = COVER_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    if target.is_file() {
+        return true;
+    }
     match thumb::save_thumbnail(source, target) {
         Ok(()) => true,
         Err(err) => {
+            // 另一条线程可能刚写完同样的封面，此时失败不算错误。
+            if target.is_file() {
+                return true;
+            }
             eprintln!("[library] 生成封面失败 {}：{err}", source.display());
             false
         }
@@ -688,14 +701,41 @@ mod thumb {
     });
 
     /// 取 Shell 缩略图并写成 PNG；任何一步失败都返回可读的错误消息。
+    ///
+    /// 先写到同目录的临时文件再改名：任何一步失败都不会留下半张封面，
+    /// 也不会因目标文件被占用而把整次生成判成失败。
     pub fn save_thumbnail(source: &Path, target: &Path) -> Result<(), String> {
         if let Err(err) = &*GDI_PLUS {
             return Err(err.clone());
         }
         let bitmap = shell_bitmap(source)?;
-        let result = save_png(bitmap, target);
+        let temp = temp_cover_path(target);
+        let result = save_png(bitmap, &temp);
         unsafe { DeleteObject(bitmap) };
-        result
+        if let Err(err) = result {
+            let _ = std::fs::remove_file(&temp);
+            return Err(err);
+        }
+        if let Some(parent) = target.parent()
+            && let Err(err) = std::fs::create_dir_all(parent)
+        {
+            let _ = std::fs::remove_file(&temp);
+            return Err(format!("创建封面目录失败：{err}"));
+        }
+        std::fs::rename(&temp, target).map_err(|err| {
+            let _ = std::fs::remove_file(&temp);
+            format!("落位封面失败：{err}")
+        })
+    }
+
+    /// 临时封面路径：`<target>.<进程号>.<序号>.tmp`，避免并发扫描互相覆盖。
+    fn temp_cover_path(target: &Path) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let mut name = target.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{}.{seq}.tmp", std::process::id()));
+        target.with_file_name(name)
     }
 
     /// 申请 `IShellItemImageFactory` 并取缩略图位图。

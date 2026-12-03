@@ -87,11 +87,6 @@ function cancel(): void {
   void settings.dispatch('settings-cancel');
 }
 
-/** 应用改动（保留未保存标记）。 */
-function apply(): void {
-  void settings.dispatch('settings-apply');
-}
-
 /** 保存改动，刷新保存基线。 */
 function save(): void {
   void settings.dispatch('settings-save');
@@ -159,7 +154,6 @@ function save(): void {
         <div class="set-actions">
           <span class="dirty" :class="{ 'is-hidden': !dirty }" id="dirty"><i />有未保存的修改</span>
           <button type="button" class="btn btn-quiet" data-act="settings-cancel" @click="cancel">取消</button>
-          <button type="button" class="btn btn-ghost" data-act="settings-apply" :disabled="!dirty" @click="apply">应用</button>
           <button type="button" class="btn btn-primary" data-act="settings-save" :disabled="!dirty" @click="save">保存</button>
         </div>
       </div>
