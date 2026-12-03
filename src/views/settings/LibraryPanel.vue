@@ -25,8 +25,11 @@ const props = defineProps<{
 
 const library = useLibraryStore();
 
-/** 当前页签的视图；首次加载前为 `null`。 */
-const view = computed<LibraryResult | null>(() => library.state as LibraryResult | null);
+/** 当前页签的视图；首次加载前为 `null`。视图按页签分桶，互不串页。 */
+const view = computed<LibraryResult | null>(() => {
+  const own = library.viewOf(props.kind);
+  return own ? (own as LibraryResult) : null;
+});
 
 /** 常驻的导入要求说明：格式、建议尺寸与封面说明，按页签区分，置于窗口顶部。 */
 const importHint = computed(() =>
@@ -59,9 +62,9 @@ let unsubLibrary: Unsubscribe | null = null;
 
 onMounted(async () => {
   run('lib-search', { kind: props.kind, query: '', reset: true });
-  // 打开页签时先拉一次最新视图，再触发目录重扫并订阅变更事件，
+  // 打开页签时先拉一次本页签最新视图，再触发目录重扫并订阅变更事件，
   // 重扫完成后由 `library://changed` 把目录内最新文件载入列表。
-  if (!library.state) await library.load();
+  if (!library.viewOf(props.kind)) await library.load(props.kind);
   library.rescan();
   unsubLibrary = await library.onEvent();
 });
@@ -182,6 +185,22 @@ function fmt(totalSeconds: number): string {
 function closeDialog(): void {
   dialogItem.value = null;
 }
+
+/** 已探测到的图片尺寸（宽×高），按条目 id 记录，来自图片自然尺寸。 */
+const imageSizes = ref<Record<string, string>>({});
+
+/**
+ * 图片封面加载完成后记下自然尺寸，右上角 label 显示 `W×H`。
+ *
+ * @param item 目标条目
+ * @param event 加载事件
+ */
+function recordSize(item: LibraryItem, event: Event): void {
+  if (item.type !== 'image') return;
+  const img = event.target as HTMLImageElement | null;
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  imageSizes.value[item.id] = `${img.naturalWidth}×${img.naturalHeight}`;
+}
 </script>
 
 <template>
@@ -256,8 +275,10 @@ function closeDialog(): void {
               width="1280"
               height="853"
               loading="lazy"
+              @load="recordSize(item, $event)"
             />
             <span v-if="item.type === 'video' && item.duration > 0" class="dur">{{ fmt(item.duration) }}</span>
+            <span v-if="item.type === 'image' && imageSizes[item.id]" class="dur">{{ imageSizes[item.id] }}</span>
           </span>
           <span v-if="item.id === view.defaultVideoId" class="cc-badge">锁屏</span>
           <span class="cc-body">

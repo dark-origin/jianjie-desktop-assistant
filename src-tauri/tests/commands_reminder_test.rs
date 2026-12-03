@@ -15,7 +15,6 @@ fn reminders_get_returns_list_and_selection() {
     assert_eq!(view.reminders.len(), 2);
     assert_eq!(view.selected_id, "r1");
     assert!(view.can_delete_selected);
-    assert_eq!(view.videos.len(), 2);
     assert_eq!(view.backgrounds.len(), 2);
     assert_eq!(view.reminders[0].kind_label, "锁屏");
 }

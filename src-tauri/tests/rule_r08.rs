@@ -180,14 +180,10 @@ fn rule_r08_23_manual_complete_opens_layer() {
     let mut last_bg: Option<String> = None;
     session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
 
-    session.lock_complete(&config, NOW);
-    let view = session.view(false);
-    let lock = view.lock.as_ref().expect("完成层仍在锁屏会话里");
-
-    assert!(lock.complete, "点休息完成后应立刻进入完成层");
-    assert_eq!(lock.complete_title, "休息完成", "正式完成层标题");
-    assert_eq!(lock.elapsed_sec, 20 * 60, "手动完成应把已休息时长补满");
-    assert_eq!(lock.auto_close_left, 15, "完成层自动关闭倒计时 15 秒");
+    // 新行为：正式锁屏点「休息完成」直接关窗，不弹完成层；预览仍走完成层。
+    let effects = session.lock_complete(&config, NOW);
+    assert_close_lock(&effects);
+    assert_eq!(session.kind(), SessionKind::None, "手动完成后锁屏应直接关闭");
 }
 
 /// R08-24 + R08-27：正式完成层 15 秒后自动关闭，并提示「休息结束」。
@@ -198,11 +194,11 @@ fn rule_r08_24_complete_layer_auto_closes() {
     let mut session = Session::default();
     let mut last_bg: Option<String> = None;
     session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
-    session.lock_complete(&config, NOW);
+    // 计时到点后 15 秒内未点完成，锁屏也自动收场。
+    session.tick(&config, &reminders, &library, NOW + 20 * 60 * 1000);
+    let effects = session.tick(&config, &reminders, &library, NOW + 20 * 60 * 1000 + 15_000);
 
-    let effects = session.tick(&config, &reminders, &library, NOW + 15_000);
-
-    assert_eq!(session.kind(), SessionKind::None, "15 秒后完成层应关闭");
+    assert_eq!(session.kind(), SessionKind::None, "计时到点后 15 秒应自动关闭");
     assert_close_lock(&effects);
     let toast = effects.iter().find_map(|effect| match effect {
         SessionEffect::Toast { title, .. } => Some(title.as_str()),
@@ -434,11 +430,17 @@ fn regression_m3_seek_uses_paused_base() {
 #[test]
 fn regression_l4_seek_after_complete_keeps_auto_close() {
     let (config, reminders, library) = seed();
-    let r1 = reminder(&reminders, "r1");
     let mut session = Session::default();
-    let mut last_bg: Option<String> = None;
-    session.open_from_fire(FirePlan::Lock, &r1, &config, &library, &mut last_bg, NOW);
 
+    // 预览态保留完成层，用于回归完成层内拖动失效的场景。
+    let request = PreviewRequest {
+        kind: SessionKind::Lock,
+        form: None,
+        reminder: None,
+        reminder_id: None,
+        item_id: None,
+    };
+    session.open_preview(&request, &config, &reminders, &library, NOW).expect("预览应能打开");
     session.lock_complete(&config, NOW);
     let dragged = session.lock_seek(10, NOW + 1000);
     assert!(
@@ -453,7 +455,10 @@ fn regression_l4_seek_after_complete_keeps_auto_close() {
         "完成层已休息时长不应被改写"
     );
 
-    let effects = session.tick(&config, &reminders, &library, NOW + 15_000);
+    session.tick(&config, &reminders, &library, NOW + 15_000);
+    // 预览完成层不自动关窗，需显式退出。
+    assert_eq!(session.kind(), SessionKind::Lock, "预览完成层不自动关窗");
+    let effects = session.lock_exit(&config, None);
     assert_close_lock(&effects);
     assert_eq!(
         session.kind(),

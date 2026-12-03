@@ -107,17 +107,13 @@ fn deleting_default_video_rebinds_first_remaining() {
         reminder_with("r1", ReminderKind::Lock),
         reminder_with("r2", ReminderKind::Popup),
     ];
-    reminders[0].content_video = "v1".to_string();
-    reminders[1].content_video = "v2".to_string();
 
     let outcome = delete(&mut library, &mut reminders, "v1").unwrap();
     assert_eq!(outcome.kind, LibraryKind::Video);
     assert!(outcome.removed_default_video);
     assert_eq!(outcome.new_default_video.as_deref(), Some("v2"));
     assert_eq!(library.default_video_id.as_deref(), Some("v2"));
-    assert_eq!(outcome.reset_reminder_ids, vec!["r1".to_string()]);
-    assert_eq!(reminders[0].content_video, RANDOM_CONTENT);
-    assert_eq!(reminders[1].content_video, "v2");
+    assert!(outcome.reset_reminder_ids.is_empty());
 }
 
 #[test]

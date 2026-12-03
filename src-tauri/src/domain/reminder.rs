@@ -6,7 +6,7 @@
 
 use crate::domain::error::DomainError;
 use crate::domain::model::{DurationUnit, Id, Reminder, ReminderKind, ReminderMode};
-use crate::domain::pick::{NO_VIDEO, RANDOM_CONTENT};
+use crate::domain::pick::RANDOM_CONTENT;
 use crate::domain::settings::{DomainResult, MAX_DURATION_MINUTES, is_hhmm};
 
 /// 间隔分钟数下限，需求 R03-06。
@@ -60,8 +60,6 @@ pub enum ReminderField {
     NoiseEnabled(bool),
     /// 白噪音声源 id，`default` 表示跟随默认声源。
     NoiseId(String),
-    /// 弹出内容 · 视频。
-    ContentVideo(String),
     /// 弹出内容 · 背景图。
     ContentBg(String),
     /// 提醒类型；需求 R03-03 规定新增后不可改，写入时返回错误。
@@ -110,8 +108,6 @@ pub fn create(id: Id, kind: ReminderKind) -> Reminder {
         lock_duration_unit: DurationUnit::Min,
         title: title.to_string(),
         body: body.to_string(),
-        show_video: true,
-        content_video: RANDOM_CONTENT.to_string(),
         content_bg: RANDOM_CONTENT.to_string(),
         popup_hold: DEFAULT_POPUP_HOLD,
         popup_hold_unit: DurationUnit::Min,
@@ -157,13 +153,18 @@ pub fn set_field(reminder: &mut Reminder, field: ReminderField) -> DomainResult<
         ReminderField::LockDurationUnit(unit) => reminder.lock_duration_unit = unit,
         ReminderField::NoiseEnabled(on) => reminder.noise_enabled = on,
         ReminderField::NoiseId(id) => {
-            reminder.noise_id = if id.is_empty() {
-                "default".to_string()
+            // 「默认不播放」用空 id + 关开关表达；随机播放是独立特殊值。
+            if id == crate::domain::pick::NOISE_RANDOM {
+                reminder.noise_enabled = true;
+                reminder.noise_id = crate::domain::pick::NOISE_RANDOM.to_string();
+            } else if id.is_empty() || id == "default" {
+                reminder.noise_enabled = false;
+                reminder.noise_id = "default".to_string();
             } else {
-                id
-            };
+                reminder.noise_enabled = true;
+                reminder.noise_id = id;
+            }
         }
-        ReminderField::ContentVideo(value) => set_content_video(reminder, &value),
         ReminderField::ContentBg(value) => {
             reminder.content_bg = if value.is_empty() {
                 RANDOM_CONTENT.to_string()
@@ -358,21 +359,6 @@ pub fn remove(list: &mut Vec<Reminder>, id: &str) -> DomainResult<()> {
     Ok(())
 }
 
-/// 写入「弹出内容 · 视频」：`none` 表示只显示背景图，空串表示随机轮换。
-fn set_content_video(reminder: &mut Reminder, value: &str) {
-    if value == NO_VIDEO {
-        reminder.show_video = false;
-        reminder.content_video = NO_VIDEO.to_string();
-        return;
-    }
-    reminder.show_video = true;
-    reminder.content_video = if value.is_empty() {
-        RANDOM_CONTENT.to_string()
-    } else {
-        value.to_string()
-    };
-}
-
 /// 把一条（可能来自旧数据或导入文本的）提醒整形到合法范围。
 ///
 /// 数值夹取、标题截断、非法时间点丢弃、空内容回落随机轮换；
@@ -398,10 +384,6 @@ pub fn normalize(reminder: &mut Reminder) {
             reminder.from.clear();
             reminder.to.clear();
         }
-    }
-    if reminder.content_video.is_empty() {
-        reminder.show_video = true;
-        reminder.content_video = RANDOM_CONTENT.to_string();
     }
     if reminder.content_bg.is_empty() {
         reminder.content_bg = RANDOM_CONTENT.to_string();

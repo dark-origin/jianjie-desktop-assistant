@@ -1,5 +1,5 @@
 /**
- * 白噪音状态镜像：声源列表与默认声源都读这里。
+ * 背景音乐状态镜像：声源列表与默认声源都读这里。
  *
  * 声源目录由原生侧维护，本 store 只做两件事：把 `noise_get` 的视图存下来，
  * 把导入/删除/设默认的返回视图覆盖到本地；命令失败时保留旧视图并写一条控制台告警。
@@ -13,13 +13,13 @@ import type { NoiseView } from '../api/types';
 import { asView, decodeCommandResult, registerViewSink } from './viewSink';
 
 export const useNoiseStore = defineStore('noise', () => {
-  /** 白噪音视图；`null` 表示尚未加载。 */
+  /** 背景音乐视图；`null` 表示尚未加载。 */
   const state = ref<NoiseView | null>(null);
 
   /**
-   * 整体替换白噪音视图，供事件与 `also` 下发使用。
+   * 整体替换背景音乐视图，供事件与 `also` 下发使用。
    *
-   * @param view 新的白噪音视图。
+   * @param view 新的背景音乐视图。
    */
   function setView(view: unknown): void {
     state.value = view as NoiseView;
@@ -27,14 +27,14 @@ export const useNoiseStore = defineStore('noise', () => {
 
   registerViewSink('noise', setView);
 
-  /** 拉取一次白噪音视图。 */
+  /** 拉取一次背景音乐视图。 */
   async function load(): Promise<void> {
     const view = asView<NoiseView>(await callCommand<unknown>('noise_get'));
     if (view) state.value = view;
   }
 
   /**
-   * 执行一个白噪音命令，并用返回视图覆盖本地状态。
+   * 执行一个背景音乐命令，并用返回视图覆盖本地状态。
    *
    * 导入、删除与设默认都可能被原生侧拒绝（文件不可读、内置项不可删），
    * 失败对象不带视图，此时保留旧列表并写控制台告警，界面由调用方自行提示。
@@ -53,13 +53,13 @@ export const useNoiseStore = defineStore('noise', () => {
     } else if (result && typeof result === 'object' && 'ok' in result && result.ok === false) {
       const code = 'code' in result && typeof result.code === 'string' ? result.code : 'unknown';
       const message = 'message' in result && typeof result.message === 'string' ? result.message : '';
-      console.warn(`白噪音命令失败：${name}（${code}）${message}`);
+      console.warn(`背景音乐命令失败：${name}（${code}）${message}`);
     }
     return result as T;
   }
 
   /**
-   * 订阅白噪音变更事件。
+   * 订阅背景音乐变更事件。
    *
    * @returns 取消订阅函数。
    */

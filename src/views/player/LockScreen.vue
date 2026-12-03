@@ -3,8 +3,8 @@
  * 健康锁屏：顶栏 / 主体（任务面板 + 文案与视频轮播）/ 底栏三段布局。
  *
  * 计时、完成层、暂停与退出方式都由后端的会话状态决定，本窗口只镜像它并按命令转发；
- * 音量、静音、白噪音、视频轮播与任务面板是窗口本地状态，走播放器 store。
- * 白噪音声源菜单是自绘下拉，只改本地选择，不参与后端的会话判定。
+ * 音量、静音、背景音乐、视频轮播与任务面板是窗口本地状态，走播放器 store。
+ * 背景音乐声源菜单是自绘下拉，只改本地选择，不参与后端的会话判定。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -34,7 +34,7 @@ const view = computed(() => store.state);
 /** 全部视频面板的开合，纯界面状态。 */
 const pickerOpen = ref(false);
 
-/** 白噪音声源菜单是否展开，纯界面状态。 */
+/** 背景音乐声源菜单是否展开，纯界面状态。 */
 const noiseOpen = ref(false);
 
 /** 把秒数格式化成 `mm:ss`，四舍五入与原型一致。 */
@@ -52,7 +52,7 @@ const durationText = computed(() => fmt(view.value?.durationSec ?? 0));
 /** 剩余时长文案。 */
 const remainText = computed(() => fmt(Math.max(0, (view.value?.durationSec ?? 0) - (view.value?.elapsedSec ?? 0))));
 
-/** 发一条窗口本地的播放器命令（音量、静音、白噪音、视频轮播）。 */
+/** 发一条窗口本地的播放器命令（音量、静音、背景音乐、视频轮播）。 */
 function runLocal(name: string, args?: Record<string, unknown>): void {
   void store.dispatch(name, args);
 }
@@ -88,8 +88,8 @@ function setVolume(event: Event): void {
   runLocal('player-volume', { volume: value });
 }
 
-/** 白噪音按钮文字。 */
-const soundText = computed(() => `白噪音 ${view.value?.whiteNoise ? '开' : '关'}`);
+/** 背景音乐按钮文字。 */
+const soundText = computed(() => `背景音乐 ${view.value?.whiteNoise ? '开' : '关'}`);
 
 /** 当前选中的声源 id：没有单独选择时按默认声源高亮。 */
 const currentNoiseId = computed(() => view.value?.noiseId || view.value?.noiseDefaultId || '');
@@ -100,7 +100,7 @@ function toggleNoiseMenu(): void {
 }
 
 /**
- * 选择一条白噪音；空 id 表示关闭白噪音，选择后收起菜单。
+ * 选择一条背景音乐；空 id 表示关闭背景音乐，选择后收起菜单。
  *
  * @param id 声源 id，空串表示关闭
  */
@@ -203,13 +203,13 @@ watch(
               class="p-btn p-noise-pick"
               data-act="player-noise-pick"
               id="p-noise"
-              aria-label="选择白噪音声源"
+              aria-label="选择背景音乐声源"
               :aria-expanded="noiseOpen"
               @click="toggleNoiseMenu"
             >
               声源
             </button>
-            <div v-if="noiseOpen" class="p-noise-menu" role="menu" aria-label="选择白噪音声源">
+            <div v-if="noiseOpen" class="p-noise-menu" role="menu" aria-label="选择背景音乐声源">
               <button
                 v-for="item in view.noiseItems"
                 :key="item.id"
@@ -232,7 +232,7 @@ watch(
                 :aria-checked="currentNoiseId === ''"
                 @click="pickNoise('')"
               >
-                关闭白噪音
+                关闭背景音乐
               </button>
             </div>
           </template>

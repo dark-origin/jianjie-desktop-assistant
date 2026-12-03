@@ -236,31 +236,21 @@ pub fn place_corner(app: &AppHandle, label: &str, position: PopupPosition, size:
 
 /// 显示锁屏：铺满整块主屏（含系统任务栏）、置顶、聚焦。
 ///
-/// 不用 `maximize()`，因为最大化只会铺到工作区，任务栏仍会把窗口挤上去。
-/// 取不到主屏时退回最大化，至少保证窗口可见。
+/// 优先用系统级全屏（覆盖任务栏且位置准确）；取不到主屏时退回最大化，
+/// 至少保证窗口可见。窗口需允许 resize，否则全屏态设置不生效。
 pub fn show_lock(app: &AppHandle) {
     let Some(window) = app.get_webview_window(LOCK_LABEL) else {
         eprintln!("[windows] 找不到锁屏窗口");
         return;
     };
-    match screen_area(app) {
-        Some(area) => {
-            // 先前若处于最大化，必须先还原，否则设置尺寸与位置不生效。
-            if let Err(err) = window.unmaximize() {
-                eprintln!("[windows] 锁屏还原最大化失败：{err}");
-            }
-            if let Err(err) = window.set_position(LogicalPosition::new(area.x, area.y)) {
-                eprintln!("[windows] 锁屏设置位置失败：{err}");
-            }
-            if let Err(err) = window.set_size(LogicalSize::new(area.w, area.h)) {
-                eprintln!("[windows] 锁屏设置尺寸失败：{err}");
-            }
-        }
-        None => {
-            eprintln!("[windows] 取不到主屏，锁屏退回最大化");
-            if let Err(err) = window.maximize() {
-                eprintln!("[windows] 锁屏最大化失败：{err}");
-            }
+    let on_primary = screen_area(app).is_some();
+    if let Err(err) = window.set_fullscreen(on_primary) {
+        eprintln!("[windows] 锁屏切换全屏失败：{err}");
+    }
+    if !on_primary {
+        eprintln!("[windows] 取不到主屏，锁屏退回最大化");
+        if let Err(err) = window.maximize() {
+            eprintln!("[windows] 锁屏最大化失败：{err}");
         }
     }
     if let Err(err) = window.set_always_on_top(true) {

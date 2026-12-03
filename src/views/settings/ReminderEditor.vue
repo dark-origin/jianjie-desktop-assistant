@@ -15,13 +15,11 @@ import ReminderScheduleFields from './ReminderScheduleFields.vue';
 const props = defineProps<{
   /** 当前编辑的提醒，字段已由 Mock 换算好显示值。 */
   reminder: ReminderView;
-  /** 「弹出内容 · 视频」的可选项。 */
-  videos: ReminderContentOption[];
-  /** 「弹出内容 · 背景」的可选项。 */
+  /** 「背景图片」的可选项。 */
   backgrounds: ReminderContentOption[];
-  /** 可选白噪音声源，来自白噪音管理页签。 */
+  /** 可选背景音乐声源，来自背景音乐管理页签。 */
   noiseItems: NoiseItem[];
-  /** 默认白噪音 id，用于标注「默认」选项落到哪一条。 */
+  /** 默认背景音乐 id，用于标注「默认」选项落到哪一条。 */
   noiseDefaultId: string;
 }>();
 
@@ -49,10 +47,17 @@ const emit = defineEmits<{
 /** 是否为锁屏型提醒，决定底部预览按钮。 */
 const isLock = computed(() => props.reminder.kind === 'lock');
 
-/** 「默认白噪音」选项文案：带上默认声源的名字，用户不用回管理页确认。 */
+/** 「默认音频」选项文案：带上默认声源的名字，用户不用回管理页确认。 */
 const defaultNoiseLabel = computed(() => {
   const item = props.noiseItems.find((noise) => noise.id === props.noiseDefaultId);
-  return item ? `默认白噪音（${item.name}）` : '默认白噪音';
+  return item ? `默认音频（${item.name}）` : '';
+});
+
+/** 背景音乐下拉的当前取值：关开关即「默认不播放」，特殊值与声源 id 直读。 */
+const noiseSelect = computed(() => {
+  const reminder = props.reminder;
+  if (!reminder.noiseEnabled) return '';
+  return reminder.noiseId || 'default';
 });
 
 /** 读取名称输入框的文本并交给命令。 */
@@ -96,7 +101,6 @@ function onName(event: Event): void {
 
     <ReminderScheduleFields
       :reminder="reminder"
-      :videos="videos"
       :backgrounds="backgrounds"
       @field="(field: string, value: unknown) => emit('field', field, value)"
       @mode="(mode: ReminderMode) => emit('mode', mode)"
@@ -105,29 +109,22 @@ function onName(event: Event): void {
       @time="(index: number, value: string) => emit('time', index, value)"
     />
     <div class="set-row">
-      <div class="set-label"><span>白噪音</span><p>休息时播放的背景声，音量随锁屏音量</p></div>
+      <div class="set-label"><span>背景音乐</span><p>休息时播放的背景声，音量随锁屏音量</p></div>
       <div class="set-control">
-        <el-switch
-          :model-value="reminder.noiseEnabled"
-          data-act="rem-field"
-          :data-id="reminder.id"
-          data-field="noiseEnabled"
-          aria-label="白噪音开关"
-          @change="(value: boolean) => emit('field', 'noiseEnabled', value)"
-        />
         <el-select
-          :model-value="reminder.noiseId || 'default'"
-          style="min-width: 132px"
-          :disabled="!reminder.noiseEnabled"
+          :model-value="noiseSelect"
+          style="min-width: 180px"
           data-act="rem-field"
           :data-id="reminder.id"
           data-field="noiseId"
-          aria-label="白噪音声源"
+          aria-label="背景音乐"
           @change="(value: string) => emit('field', 'noiseId', value)"
         >
-          <el-option value="default" :label="defaultNoiseLabel" />
+          <el-option value="" label="默认不播放" />
+          <el-option value="random-noise" label="随机播放" />
+          <el-option value="default" v-if="defaultNoiseLabel" :label="defaultNoiseLabel" />
           <el-option v-for="item in noiseItems" :key="item.id" :value="item.id" :label="item.name" />
-          <el-option v-if="!noiseItems.length" value="" label="尚未添加声源" disabled />
+          <el-option v-if="!noiseItems.length" value="default" label="尚未添加音频" disabled />
         </el-select>
       </div>
     </div>

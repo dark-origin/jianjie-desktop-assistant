@@ -100,22 +100,17 @@ pub fn delete(
     let mut reset_reminder_ids = Vec::new();
     for reminder in reminders.iter_mut() {
         let hit = match kind {
-            LibraryKind::Video => reminder.content_video == id,
             LibraryKind::Image => reminder.content_bg == id,
+            // 视频不再按提醒绑定；删视频只需清理默认锁屏视频。
+            LibraryKind::Video => false,
         };
         if !hit {
             continue;
         }
-        match kind {
-            LibraryKind::Video => {
-                reminder.show_video = true;
-                reminder.content_video = RANDOM_CONTENT.to_string();
-            }
-            LibraryKind::Image => {
-                reminder.content_bg = RANDOM_CONTENT.to_string();
-            }
+        if kind == LibraryKind::Image {
+            reminder.content_bg = RANDOM_CONTENT.to_string();
+            reset_reminder_ids.push(reminder.id.clone());
         }
-        reset_reminder_ids.push(reminder.id.clone());
     }
 
     Ok(DeleteOutcome {

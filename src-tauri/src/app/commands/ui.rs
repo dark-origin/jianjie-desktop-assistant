@@ -210,7 +210,6 @@ pub fn reminders_view(state: &AppState, ui: &mut UiState) -> RemindersView {
         reminders: view_items,
         selected_id,
         can_delete_selected: list.len() >= 2,
-        videos: content_options(&lib, LibraryKind::Video),
         backgrounds: content_options(&lib, LibraryKind::Image),
     }
 }
@@ -620,8 +619,6 @@ pub struct RemindersView {
     pub selected_id: Id,
     /// 选中项是否允许删除。
     pub can_delete_selected: bool,
-    /// 可选视频。
-    pub videos: Vec<ContentOption>,
     /// 可选背景图。
     pub backgrounds: Vec<ContentOption>,
 }

@@ -5,7 +5,6 @@ mod commands_support;
 use commands_support as support;
 use jianjie_desktop_assistant_lib::app::commands::library_cmd::rules;
 use jianjie_desktop_assistant_lib::domain::model::{LibraryKind, SessionKind};
-use jianjie_desktop_assistant_lib::domain::pick::RANDOM_CONTENT;
 
 #[test]
 fn library_get_returns_video_tab() {
@@ -139,9 +138,6 @@ fn lib_delete_rebinds_default_and_resets_reminder_content() {
     let data = state.store.data().unwrap();
     assert_eq!(data.library.default_video_id.as_deref(), Some("v2"));
     assert_eq!(data.config_saved.video_id, "v2");
-    assert_eq!(data.reminders_saved[0].content_video, RANDOM_CONTENT);
-    let draft = ui.reminders_draft.as_ref().unwrap();
-    assert_eq!(draft[0].content_video, RANDOM_CONTENT);
     assert_eq!(
         rules::delete(&mut state, &mut ui, "v1").unwrap_err().code,
         "library-not-found"

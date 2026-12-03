@@ -1,7 +1,7 @@
 /**
  * 健康锁屏状态镜像：后端下发的会话数据 + 本窗口的播放偏好。
  *
- * 计时、完成层、退出提示都由后端决定；音量、静音、白噪音、任务面板开合、视频进度
+ * 计时、完成层、退出提示都由后端决定；音量、静音、背景音乐、任务面板开合、视频进度
  * 是纯本地状态，只影响这一扇窗口，不进共享数据。
  */
 import { defineStore } from 'pinia';
@@ -13,14 +13,14 @@ import type { LockSessionView, PlayerView, SessionView } from '../api/types';
 import { registerViewSink } from './viewSink';
 
 /**
- * 解析新锁屏要展示的白噪音 id，规则与播放层一致。
+ * 解析新锁屏要展示的背景音乐 id，规则与播放层一致。
  *
  * 先处理提醒里的 `default` 占位；得到的 id 不在本次会话的声源目录里时回落到
  * 默认声源，默认声源也不可用时返回空串。
  *
  * @param lock 后端下发的锁屏数据
  * @param session 会话视图，提供声源目录与默认声源
- * @returns 可直接展示的白噪音 id
+ * @returns 可直接展示的背景音乐 id
  */
 function resolveLockNoiseId(lock: LockSessionView, session: SessionView): string {
   const requested = lock.noiseId === 'default' ? session.noiseDefaultId : lock.noiseId;
@@ -32,9 +32,9 @@ function resolveLockNoiseId(lock: LockSessionView, session: SessionView): string
 /**
  * 把会话里的锁屏数据合并成本窗口的播放器视图。
  *
- * 声源列表与默认 id 属于后端下发的目录，每次都跟着会话刷新；白噪音开关与选中的
+ * 声源列表与默认 id 属于后端下发的目录，每次都跟着会话刷新；背景音乐开关与选中的
  * 声源是本地偏好，同一场锁屏内保留用户操作，新开一场时按提醒配置初始化。
- * 白噪音与视频互斥：只有背景图模式会带起白噪音，视频模式一律静音起步。
+ * 背景音乐与视频互斥：只有背景图模式会带起背景音乐，视频模式一律静音起步。
  *
  * @param lock 后端下发的锁屏数据；`null` 表示当前没有锁屏。
  * @param previous 上一次的视图，用于保留本地播放偏好。
@@ -177,7 +177,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   /**
-   * 订阅会话与播放器事件：会话带来锁屏数据，播放器事件在自动启停白噪音后广播最新视图。
+   * 订阅会话与播放器事件：会话带来锁屏数据，播放器事件在自动启停背景音乐后广播最新视图。
    *
    * @returns 同时退订两个事件的函数。
    */

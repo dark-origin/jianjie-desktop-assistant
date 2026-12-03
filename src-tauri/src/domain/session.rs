@@ -273,16 +273,12 @@ impl Session {
         } else {
             reminder.title.clone()
         };
-        let videos = if reminder.show_video {
-            library
-                .items
-                .iter()
-                .filter(|item| item.kind == LibraryKind::Video)
-                .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let videos: Vec<_> = library
+            .items
+            .iter()
+            .filter(|item| item.kind == LibraryKind::Video)
+            .cloned()
+            .collect();
         ReminderCardView {
             kind: ReminderKind::Popup,
             reminder_id: reminder.id.clone(),
@@ -440,8 +436,6 @@ fn build_lock(
         lock_duration_unit: DurationUnit::Min,
         title: "休息一下".into(),
         body: "离开屏幕走动一下，让眼睛放松。".into(),
-        show_video: true,
-        content_video: crate::domain::pick::RANDOM_CONTENT.into(),
         content_bg: crate::domain::pick::RANDOM_CONTENT.into(),
         popup_hold: 20,
         popup_hold_unit: DurationUnit::Min,
@@ -1020,33 +1014,38 @@ impl Session {
         Vec::new()
     }
 
-    /// 点「休息完成」：立刻进入完成层。
+    /// 点「休息完成」：正式休息直接结束锁屏，不弹完成层；预览保留完成层。
     pub fn lock_complete(&mut self, config: &AppConfig, now: i64) -> Vec<SessionEffect> {
+        let Some(view) = self.lock.as_ref() else {
+            return Vec::new();
+        };
+        if view.complete {
+            return Vec::new();
+        }
+        if view.preview {
+            // 预览态保留完成层提示，让用户看清预览已结束。
+            return self.complete_preview(config, now);
+        }
+        let mut effects = Vec::new();
+        effects.extend(self.clear());
+        if config.cue_end {
+            effects.push(SessionEffect::Cue { start: false });
+        }
+        effects
+    }
+
+    /// 预览态的完成层展示：与原逻辑一致。
+    fn complete_preview(&mut self, config: &AppConfig, now: i64) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
         let Some(view) = self.lock.as_mut() else {
             return effects;
         };
-        if view.complete {
-            return effects;
-        }
-        let preview = view.preview;
         view.elapsed_sec = view.duration_sec;
         view.playing = false;
         view.complete = true;
-        view.complete_title = if preview {
-            "预览结束".into()
-        } else {
-            "休息完成".into()
-        };
-        view.complete_text = if preview {
-            "这是一次预览，未计入休息时长。".into()
-        } else {
-            format!(
-                "已休息 {}，工作现场已恢复。",
-                text::fmt_clock(f64::from(view.elapsed_sec))
-            )
-        };
-        view.auto_close_left = if preview { 0 } else { COMPLETE_AUTO_CLOSE_SEC };
+        view.complete_title = "预览结束".into();
+        view.complete_text = "这是一次预览，未计入休息时长。".into();
+        view.auto_close_left = 0;
         self.timing.completed_at = Some(now);
         if config.cue_end {
             effects.push(SessionEffect::Cue { start: false });

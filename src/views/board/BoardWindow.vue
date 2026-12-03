@@ -20,6 +20,9 @@ import MdExportDialog from './MdExportDialog.vue';
 import MdImportDialog from './MdImportDialog.vue';
 import TaskEditDialog from './TaskEditDialog.vue';
 
+/** 分组可用的六种主题色，与后端 `LANE_COLORS` 一致。 */
+const LANE_COLORS = ['#07C160', '#576B95', '#A56A00', '#6B6B6B', '#C75450', '#1A615A'] as const;
+
 const board = useBoardStore();
 
 /** 看板视图；`null` 表示尚未加载。 */
@@ -44,6 +47,170 @@ const categories = computed(() => view.value?.categories ?? []);
 const hasCategories = computed(() => categories.value.length > 0);
 /** 当前选中的类别 id；`all` 表示全部。纯界面状态，不落盘。 */
 const activeCategory = ref<string>('all');
+
+/** 类别侧栏是否展开；折叠后只留一个展开按钮。纯界面状态。 */
+const navOpen = ref(true);
+
+/** 类别侧栏宽度（像素）；纯界面状态，拖动右缘把手调整。 */
+const navWidth = ref(168);
+
+/** 类别侧栏宽度的可调范围。 */
+const NAV_MIN_W = 120;
+const NAV_MAX_W = 360;
+
+/** 拖拽调宽中。 */
+let resizingNav = false;
+
+/** 开始拖拽侧栏右缘。 */
+function startNavResize(event: MouseEvent): void {
+  event.preventDefault();
+  resizingNav = true;
+  window.addEventListener('mousemove', onNavResize);
+  window.addEventListener('mouseup', endNavResize);
+}
+
+/** 拖拽中按指针横坐标更新宽度。 */
+function onNavResize(event: MouseEvent): void {
+  if (!resizingNav) return;
+  const nav = document.getElementById('category-nav');
+  if (!nav) return;
+  const rect = nav.getBoundingClientRect();
+  navWidth.value = Math.min(NAV_MAX_W, Math.max(NAV_MIN_W, event.clientX - rect.left));
+}
+
+/** 结束拖拽并解绑监听。 */
+function endNavResize(): void {
+  resizingNav = false;
+  window.removeEventListener('mousemove', onNavResize);
+  window.removeEventListener('mouseup', endNavResize);
+}
+
+/** 分组右键菜单状态：目标分组、坐标与编辑草稿。 */
+const laneMenu = ref<null | {
+  x: number;
+  y: number;
+  lane: LaneState;
+  name: string;
+  color: string;
+  categoryId: string;
+}>(null);
+
+/** 类别右键菜单状态：目标类别、坐标与草稿。 */
+const categoryMenu = ref<null | { x: number; y: number; id: string; name: string; color: string }>(null);
+
+/** 类别行拖动排序的插入提示：目标类别与相对方向。 */
+const catDropHint = ref<null | { id: string; side: 'before' | 'after' }>(null);
+
+/** 正在拖动排序的类别 id；空串表示未在拖动。 */
+let draggingCategory = '';
+
+/** 打开分组右键菜单。 */
+function openLaneMenu(lane: LaneState, event: MouseEvent): void {
+  event.preventDefault();
+  categoryMenu.value = null;
+  laneMenu.value = {
+    x: event.clientX,
+    y: event.clientY,
+    lane,
+    name: lane.name,
+    color: lane.color,
+    categoryId: lane.categoryId ?? '',
+  };
+}
+
+/** 打开类别右键菜单。 */
+function openCategoryMenu(category: { id: string; name: string; color: string }, event: MouseEvent): void {
+  event.preventDefault();
+  laneMenu.value = null;
+  categoryMenu.value = { x: event.clientX, y: event.clientY, ...category };
+}
+
+/** 关闭两个右键菜单。 */
+function closeMenus(): void {
+  laneMenu.value = null;
+  categoryMenu.value = null;
+}
+
+/** 右键菜单的防溢出定位样式。 */
+function ctxStyle(x: number, y: number, w: number, h: number): Record<string, string> {
+  return {
+    left: `${Math.min(x, window.innerWidth - w)}px`,
+    top: `${Math.min(y, window.innerHeight - h)}px`,
+  };
+}
+
+/** 提交分组右键菜单的修改。 */
+function applyLaneEdit(): void {
+  const menu = laneMenu.value;
+  if (!menu) return;
+  const name = menu.name.trim();
+  if (!name) return;
+  void run('lane-edit', {
+    id: menu.lane.id,
+    name,
+    color: menu.color,
+    categoryId: menu.categoryId,
+  });
+  closeMenus();
+}
+
+/** 提交类别右键菜单的修改；空白处菜单走新建。 */
+function applyCategoryEdit(): void {
+  const menu = categoryMenu.value;
+  if (!menu) return;
+  const name = menu.name.trim();
+  if (!name) return;
+  const index = categories.value.findIndex((item) => item.id === menu.id);
+  if (index >= 0) {
+    void run('category-name', { index, name });
+    void run('category-color', { index, color: menu.color });
+    void run('category-save');
+  }
+  closeMenus();
+}
+
+/** 在导航栏空白处右键新建类别。 */
+function createCategoryFromBlank(): void {
+  closeMenus();
+  void openCategoryDialog();
+}
+
+/** 开始拖动一个类别排序。 */
+function startCategoryDrag(id: string): void {
+  draggingCategory = id;
+}
+
+/** 拖动经过某个类别行：按指针在行的上/下半区提示插入位置。 */
+function onCategoryRowDragOver(id: string, event: DragEvent): void {
+  if (!draggingCategory || draggingCategory === id) return;
+  event.preventDefault();
+  const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  catDropHint.value = {
+    id,
+    side: event.clientY < row.top + row.height / 2 ? 'before' : 'after',
+  };
+}
+
+/** 松手提交类别顺序；插入下标按移除自身后的序列计算。 */
+function onCategoryRowDrop(_id: string, event: DragEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const hint = catDropHint.value;
+  catDropHint.value = null;
+  const fromId = draggingCategory;
+  draggingCategory = '';
+  if (!fromId || !hint || fromId === hint.id) return;
+  const others = categories.value.filter((item) => item.id !== fromId);
+  const base = others.findIndex((item) => item.id === hint.id);
+  if (base < 0) return;
+  const index = hint.side === 'before' ? base : base + 1;
+  void run('category-move', { id: fromId, index });
+}
+
+/** 离开类别行时清掉插入提示。 */
+function onCategoryRowDragLeave(): void {
+  catDropHint.value = null;
+}
 
 /** 显示中的分组：按选中类别过滤，折叠类别下的分组整列隐藏（需求 09 的 R09-25）。 */
 const visibleLanes = computed<LaneState[]>(() => {
@@ -247,11 +414,15 @@ function onZoomWheel(event: WheelEvent): void {
 
 onMounted(() => {
   window.addEventListener('wheel', onZoomWheel, { passive: false });
+  // 点菜单外任意位置收起看板右键菜单。
+  document.addEventListener('click', closeMenus);
   void syncAlwaysOnTop();
 });
 onBeforeUnmount(() => {
   cancelDrag();
   window.removeEventListener('wheel', onZoomWheel);
+  document.removeEventListener('click', closeMenus);
+  endNavResize();
 });
 
 /** 分组在网格里的位置与主题色。 */
@@ -442,6 +613,15 @@ function onCategoryDrop(categoryId: string, event: DragEvent): void {
   });
 }
 
+/** 分组拖到导航栏空白处：归入未分类。 */
+function onCategoryBlankDrop(event: DragEvent): void {
+  if (dragging.value) {
+    onCategoryDrop('uncategorized', event);
+  } else {
+    event.preventDefault();
+  }
+}
+
 /** 导航栏类别行允许拖放。 */
 function onCategoryDragOver(categoryId: string, event: DragEvent): void {
   if (!dragging.value) return;
@@ -596,7 +776,33 @@ async function copyExport(text: string): Promise<void> {
         <button type="button" class="btn btn-ghost btn-sm" data-act="board-export" @click="openExport">导出 Markdown</button>
       </div>
       <div class="board-main">
-        <nav v-if="hasCategories" class="category-nav" id="category-nav" aria-label="类别导航">
+        <button
+          v-if="hasCategories && !navOpen"
+          type="button"
+          class="cat-nav-toggle"
+          data-act="cat-nav-open"
+          aria-label="展开分类菜单"
+          title="展开分类菜单"
+          @click="navOpen = true"
+        >
+          <svg class="od-icon" style="--od-icon-size: 15px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6 12h15M9 18h12" /></svg>
+        </button>
+        <nav
+          v-if="hasCategories && navOpen"
+          class="category-nav"
+          id="category-nav"
+          aria-label="类别导航"
+          :style="{ '--cat-nav-w': `${navWidth}px` }"
+          @dragover.prevent
+          @drop="onCategoryBlankDrop"
+        >
+          <div
+            class="cat-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整分类栏宽度"
+            @mousedown="startNavResize"
+          ></div>
           <button
             type="button"
             class="cat-row"
@@ -614,16 +820,23 @@ async function copyExport(text: string): Promise<void> {
             :key="category.id"
             class="cat-item"
             :data-cid="category.id"
+            draggable="true"
+            @dragstart="startCategoryDrag(category.id)"
+            @dragover="onCategoryRowDragOver(category.id, $event)"
+            @dragleave="onCategoryRowDragLeave"
+            @drop="onCategoryRowDrop(category.id, $event)"
           >
             <button
               type="button"
               class="cat-row"
+              :class="catDropHint?.id === category.id ? `cat-drop-${catDropHint.side}` : ''"
               data-act="cat-select"
               :data-cid="category.id"
               :data-active="activeCategory === category.id ? 'true' : 'false'"
               @click="selectCategory(category.id)"
               @dragover="onCategoryDragOver(category.id, $event)"
               @drop="onCategoryDrop(category.id, $event)"
+              @contextmenu="openCategoryMenu(category, $event)"
             >
               <button
                 type="button"
@@ -640,6 +853,17 @@ async function copyExport(text: string): Promise<void> {
               <span class="cat-count">{{ category.done }} / {{ category.total }}</span>
             </button>
           </div>
+          <button
+            type="button"
+            class="cat-row cat-new"
+            data-act="cat-new"
+            aria-label="新建分类"
+            title="新建分类"
+            @click="createCategoryFromBlank"
+          >
+            <AppIcon name="plus" :size="12" />
+            <span class="cat-name">新建分类</span>
+          </button>
         </nav>
         <div
           class="lanes"
@@ -668,6 +892,7 @@ async function copyExport(text: string): Promise<void> {
           @dragover="hoverLane"
           @drop="commitDrop"
           @dragend="cancelDrag"
+          @headmenu="openLaneMenu(lane, $event)"
         />
         </div>
       </div>
@@ -720,6 +945,67 @@ async function copyExport(text: string): Promise<void> {
       @close="exportOpen = false"
       @copy="copyExport"
     />
+
+    <!-- 分组标题右键菜单：改名、换色、换分类。 -->
+    <Teleport to="body">
+      <div
+        v-if="laneMenu"
+        class="board-ctx"
+        :style="ctxStyle(laneMenu.x, laneMenu.y, 240, 260)"
+        role="menu"
+        aria-label="分组操作"
+        @click.stop
+      >
+        <label class="board-ctx-field">
+          <span>名称</span>
+          <input v-model="laneMenu.name" class="input" aria-label="分组名称" @keydown.enter.prevent="applyLaneEdit" />
+        </label>
+        <label class="board-ctx-field">
+          <span>颜色</span>
+          <select v-model="laneMenu.color" aria-label="分组颜色">
+            <option v-for="color in LANE_COLORS" :key="color" :value="color">{{ color }}</option>
+          </select>
+        </label>
+        <label v-if="categories.length" class="board-ctx-field">
+          <span>分类</span>
+          <select v-model="laneMenu.categoryId" aria-label="所属分类">
+            <option value="">未分类</option>
+            <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+          </select>
+        </label>
+        <div class="board-ctx-acts">
+          <button type="button" class="btn btn-quiet btn-sm" @click="closeMenus">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" @click="applyLaneEdit">保存</button>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 类别右键菜单：改名与换色；空白处右键见「新建分类」按钮。 -->
+    <Teleport to="body">
+      <div
+        v-if="categoryMenu"
+        class="board-ctx"
+        :style="ctxStyle(categoryMenu.x, categoryMenu.y, 240, 220)"
+        role="menu"
+        aria-label="分类操作"
+        @click.stop
+      >
+        <label class="board-ctx-field">
+          <span>名称</span>
+          <input v-model="categoryMenu.name" class="input" aria-label="分类名称" @keydown.enter.prevent="applyCategoryEdit" />
+        </label>
+        <label class="board-ctx-field">
+          <span>颜色</span>
+          <select v-model="categoryMenu.color" aria-label="分类颜色">
+            <option v-for="color in LANE_COLORS" :key="color" :value="color">{{ color }}</option>
+          </select>
+        </label>
+        <div class="board-ctx-acts">
+          <button type="button" class="btn btn-quiet btn-sm" @click="closeMenus">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" @click="applyCategoryEdit">保存</button>
+        </div>
+      </div>
+    </Teleport>
   </WinFrame>
 </template>
 

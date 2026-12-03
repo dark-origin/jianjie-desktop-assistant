@@ -93,7 +93,7 @@
         "decorations": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "resizable": false,
+        "resizable": true,
         "minimizable": false,
         "visible": false,
         "focus": false,

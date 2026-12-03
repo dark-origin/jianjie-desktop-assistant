@@ -99,6 +99,15 @@ fn next_id(lib: &NoiseLibrary) -> String {
 pub fn sanitize(lib: &mut NoiseLibrary, allowed_dir: &Path) {
     lib.items
         .retain(|item| !item.src.is_empty() && under_dir(Path::new(&item.src), allowed_dir));
+    // 目录名统一成小写后，把索引里的历史大写目录段同步改写，避免展示旧路径。
+    let canonical = normalize(allowed_dir);
+    for item in &mut lib.items {
+        let path = normalize(Path::new(&item.src));
+        if let Ok(rest) = path.strip_prefix(&canonical) {
+            let rewritten = canonical.join(rest);
+            item.src = rewritten.to_string_lossy().into_owned();
+        }
+    }
     if !lib.items.iter().any(|item| item.id == lib.default_id) {
         lib.default_id = lib
             .items

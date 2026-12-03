@@ -191,16 +191,17 @@ fn visual_of(state: &AppState, now: i64) -> TrayVisual {
 fn build_menu(app: &AppHandle, visual: &TrayVisual) -> tauri::Result<Menu<Wry>> {
     // 顶部标题项：只展示，不响应点击，让菜单第一眼有「品牌 + 状态」的层次。
     let header = MenuItem::with_id(app, "tray-header", header_label(visual), false, None::<&str>)?;
-    let status = MenuItem::with_id(app, "tray-status", format!("状态：{}", visual.status), false, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "   打开设置中心", true, None::<&str>)?;
-    let board = MenuItem::with_id(app, "board", "   打开任务看板", true, None::<&str>)?;
-    let today = MenuItem::with_id(app, "today", "   打开今日任务", true, None::<&str>)?;
-    let lock = MenuItem::with_id(app, "lock", "   开始健康锁屏", true, None::<&str>)?;
-    let pause = MenuItem::with_id(app, "pause", pause_label(visual), true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "   退出程序", true, None::<&str>)?;
+    let status = MenuItem::with_id(app, "tray-status", format!("　　◆ {}", visual.status), false, None::<&str>)?;
     let sep_top = PredefinedMenuItem::separator(app)?;
+    // 主功能区：每项带符号前缀，视觉宽度统一、一目了然。
+    let settings = MenuItem::with_id(app, "settings", "⚙　打开设置中心", true, None::<&str>)?;
+    let board = MenuItem::with_id(app, "board", "🗂　打开任务看板", true, None::<&str>)?;
+    let today = MenuItem::with_id(app, "today", "📋　打开今日任务", true, None::<&str>)?;
+    let lock = MenuItem::with_id(app, "lock", "🌙　开始健康锁屏", true, None::<&str>)?;
     let sep_mid = PredefinedMenuItem::separator(app)?;
+    let pause = MenuItem::with_id(app, "pause", pause_label(visual), true, None::<&str>)?;
     let sep_bottom = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "⏻　退出程序", true, None::<&str>)?;
     Menu::with_items(
         app,
         &[
@@ -226,17 +227,17 @@ fn header_label(visual: &TrayVisual) -> String {
         TrayDotState::Paused => "○",
         TrayDotState::Reminding => "◆",
     };
-    format!("简颉桌面助手  {dot}")
+    format!("　简颉桌面助手　{dot}")
 }
 
-/// 暂停项文字：动词随暂停状态取反，后缀是当前状态文字。
+/// 暂停项文字：动词随暂停状态取反，符号提示动作方向。
 fn pause_label(visual: &TrayVisual) -> String {
-    let verb = if visual.paused {
-        "恢复所有提醒"
+    let label = if visual.paused {
+        "▶　恢复所有提醒"
     } else {
-        "暂停所有提醒"
+        "⏸　暂停所有提醒"
     };
-    format!("{verb} · {}", visual.status)
+    format!("{label}　·　{}", visual.status)
 }
 
 /// 悬停提示。

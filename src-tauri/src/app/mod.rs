@@ -196,6 +196,8 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::board_cmd::category_save,
             commands::board_cmd::lane_categorize,
             commands::board_cmd::category_fold,
+            commands::board_cmd::category_move,
+            commands::board_cmd::lane_edit,
             // today 组（11）
             commands::today_cmd::today_get,
             commands::today_cmd::today_add,

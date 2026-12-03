@@ -13,6 +13,8 @@ use super::model::{AppConfig, Library, LibraryItem, LibraryKind, LockMode, Remin
 pub const RANDOM_CONTENT: &str = "random";
 /// 内容选择的特殊值：不显示视频。
 pub const NO_VIDEO: &str = "none";
+/// 背景音乐选择的特殊值：随机播放一条音频。
+pub const NOISE_RANDOM: &str = "random-noise";
 
 /// 一次到点选中的内容。
 #[derive(Debug, Clone, PartialEq)]
@@ -81,24 +83,12 @@ pub fn pick_content(
     )
 }
 
-/// 挑视频：不显示视频或指定为 `none` 时返回 None；否则按指定 id、默认视频、第一条的顺序回落。
+/// 挑视频：提醒级视频选项已移除，锁屏固定按默认视频、第一条视频的顺序回落。
 fn pick_video<'a>(
-    reminder: &Reminder,
+    _reminder: &Reminder,
     config: &AppConfig,
     videos: &[&'a LibraryItem],
 ) -> Option<&'a LibraryItem> {
-    if !reminder.show_video || reminder.content_video == NO_VIDEO {
-        return None;
-    }
-    if !reminder.content_video.is_empty()
-        && reminder.content_video != RANDOM_CONTENT
-        && let Some(item) = videos
-            .iter()
-            .copied()
-            .find(|item| item.id == reminder.content_video)
-    {
-        return Some(item);
-    }
     if !config.video_id.is_empty()
         && let Some(item) = videos
             .iter()

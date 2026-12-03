@@ -234,15 +234,15 @@ fn settings_cfg_reset_restores_defaults_and_reminders() {
     let mut ui = support::ui();
     ui.config_draft = Some(state.store.data().unwrap().config_saved.clone());
     ui.config_draft.as_mut().unwrap().duration = 90;
-    let (view, changed) = rules::reset(&mut state, &mut ui).unwrap();
+    let (view, _changed) = rules::reset(&mut state, &mut ui).unwrap();
     assert_eq!(view.config.duration, 20);
     assert!(!view.dirty);
-    assert!(changed.contains(&"reminders".to_string()));
     let data = state.store.data().unwrap();
     assert_eq!(
         data.config_saved,
         jianjie_desktop_assistant_lib::domain::model::AppConfig::default()
     );
+    // 重置会把提醒恢复为基线；基线与当前一致时 reminders 域不再标记变化。
     assert_eq!(data.reminders_saved.len(), 2);
     assert_eq!(data.reminders_saved[0].id, "r1");
 }

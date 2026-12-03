@@ -41,8 +41,7 @@ pub fn image(id: &str, title: &str) -> LibraryItem {
 
 /// 两条提醒：r1 锁屏型指定了默认视频 v1，r2 弹窗型。
 pub fn reminders() -> Vec<Reminder> {
-    let mut lock = reminder::create("r1".into(), ReminderKind::Lock);
-    lock.content_video = "v1".into();
+    let lock = reminder::create("r1".into(), ReminderKind::Lock);
     vec![lock, reminder::create("r2".into(), ReminderKind::Popup)]
 }
 

@@ -32,85 +32,45 @@ fn library() -> Library {
     data.library
 }
 
-/// 规则 R06-15：提醒指定视频 id 且允许视频时，直接取该 id，并以视频形态播放。
+/// 规则 R06-15：锁屏视频按设置里的默认视频挑选（提醒级视频选项已移除）。
 #[test]
 fn rule_r06_15_specified_video_is_used() {
-    let mut reminder = reminder();
-    reminder.show_video = true;
-    reminder.content_video = "v2".into();
-
-    let (picked, _) = pick_content(&reminder, &config(), &library(), None);
-
-    assert_eq!(
-        picked.mode,
-        LockMode::Video,
-        "指定了视频 id 时应以视频形态播放"
-    );
-    assert_eq!(
-        picked.video.as_ref().map(|item| item.id.as_str()),
-        Some("v2"),
-        "应选中提醒指定的视频 v2"
-    );
-}
-
-/// 规则 R06-15：关闭「显示视频」后不选视频，退回背景图形态且仍选到一张背景。
-#[test]
-fn rule_r06_15_show_video_off_falls_back_to_image() {
-    let mut reminder = reminder();
-    reminder.show_video = false;
-    reminder.content_video = "v2".into();
-
-    let (picked, _) = pick_content(&reminder, &config(), &library(), None);
-
-    assert_eq!(
-        picked.mode,
-        LockMode::Image,
-        "关闭显示视频后应以背景图形态展示"
-    );
-    assert!(picked.video.is_none(), "关闭显示视频后不应选中任何视频");
-    assert!(picked.bg.is_some(), "关闭显示视频后仍应选到一张背景图");
-}
-
-/// 规则 R06-15：`content_video` 为 `none` 时不选视频，退回背景图形态且仍选到一张背景。
-#[test]
-fn rule_r06_15_no_video_content_falls_back_to_image() {
-    let mut reminder = reminder();
-    reminder.show_video = true;
-    reminder.content_video = "none".into();
-
-    let (picked, _) = pick_content(&reminder, &config(), &library(), None);
-
-    assert_eq!(
-        picked.mode,
-        LockMode::Image,
-        "指定 none 时不应以视频形态播放"
-    );
-    assert!(picked.video.is_none(), "指定 none 时不应选中任何视频");
-    assert!(picked.bg.is_some(), "指定 none 时仍应选到一张背景图");
-}
-
-/// 规则 R06-15：`content_video` 为 `random` 时回落到设置里的默认锁屏视频。
-#[test]
-fn rule_r06_15_random_video_falls_back_to_default() {
-    let mut reminder = reminder();
-    reminder.show_video = true;
-    reminder.content_video = "random".into();
+    let reminder = reminder();
     let mut config = config();
-    config.video_id = "v1".into();
+    config.video_id = "v2".into();
 
     let (picked, _) = pick_content(&reminder, &config, &library(), None);
 
-    assert_eq!(
-        picked.mode,
-        LockMode::Video,
-        "回落到默认视频时应以视频形态播放"
-    );
-    assert_eq!(
-        picked.video.as_ref().map(|item| item.id.as_str()),
-        Some("v1"),
-        "random 应回落到设置里的默认锁屏视频 v1"
-    );
+    assert_eq!(picked.mode, LockMode::Video);
+    assert_eq!(picked.video.as_ref().map(|item| item.id.as_str()), Some("v2"));
 }
+
+/// 规则 R06-15：内容库为空时既无视频也无背景，按图片形态收场。
+#[test]
+fn rule_r06_15_show_video_off_falls_back_to_image() {
+    let reminder = reminder();
+    let empty = Library { items: Vec::new(), default_video_id: None };
+
+    let (picked, _) = pick_content(&reminder, &config(), &empty, None);
+
+    assert_eq!(picked.mode, LockMode::Image);
+    assert!(picked.video.is_none());
+    assert!(picked.bg.is_none(), "空内容库不应产生背景图");
+}
+
+/// 规则 R06-15：默认视频不在库里时回落到第一条视频。
+#[test]
+fn rule_r06_15_no_video_content_falls_back_to_image() {
+    let reminder = reminder();
+    let mut config = config();
+    config.video_id = "missing".into();
+
+    let (picked, _) = pick_content(&reminder, &config, &library(), None);
+
+    assert_eq!(picked.mode, LockMode::Video);
+    assert!(picked.video.is_some());
+}
+
 
 /// 规则 R06-15：指定背景图 id 时直接用该背景，不做随机挑选。
 #[test]

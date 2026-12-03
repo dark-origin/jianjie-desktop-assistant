@@ -266,10 +266,6 @@ pub mod rules {
     fn reset_content_refs(list: &mut [Reminder], id: &str, kind: LibraryKind) {
         for reminder in list {
             match kind {
-                LibraryKind::Video if reminder.content_video == id => {
-                    reminder.show_video = true;
-                    reminder.content_video = RANDOM_CONTENT.to_string();
-                }
                 LibraryKind::Image if reminder.content_bg == id => {
                     reminder.content_bg = RANDOM_CONTENT.to_string();
                 }
@@ -578,12 +574,6 @@ pub fn lib_bind(
         }
     };
     ui::finish(&app, &changed)?;
-    ui::toast(
-        &app,
-        ToastKind::Ok,
-        "已设为锁屏视频",
-        "锁屏播放器会优先播放它。",
-    );
     publish(&app, LibraryKind::Video);
     Ok(view)
 }
@@ -615,12 +605,6 @@ pub fn lib_delete(
     publish(&app, kind);
     // 扫描式内容库：删条目等价于删文件，再重扫一次让其它窗口的清单跟上。
     if crate::app::library_scan::delete_entry_file(&app, &id).is_some() {
-        ui::toast(
-            &app,
-            ToastKind::Ok,
-            "文件已删除",
-            "该文件已从内容文件夹直接删除，并重新扫描。",
-        );
         crate::app::library_scan::spawn(&app);
     }
     Ok(view)
@@ -652,16 +636,6 @@ pub fn lib_field(
     let kind = view.kind;
     if empty {
         ui::toast(&app, ToastKind::Warn, "标题不能为空", "保留原标题不变。");
-    } else {
-        ui::toast(
-            &app,
-            ToastKind::Ok,
-            "内容已更新",
-            view.detail
-                .as_ref()
-                .map(|d| d.title.clone())
-                .unwrap_or_default(),
-        );
     }
     publish(&app, kind);
     Ok(view)

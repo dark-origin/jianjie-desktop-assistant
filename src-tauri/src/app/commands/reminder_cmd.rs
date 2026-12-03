@@ -233,7 +233,6 @@ pub mod rules {
             "popupHold" => Some(ReminderField::PopupHold(amount(raw))),
             "noiseEnabled" => raw.as_bool().map(ReminderField::NoiseEnabled),
             "noiseId" => Some(ReminderField::NoiseId(text(raw))),
-            "contentVideo" => Some(ReminderField::ContentVideo(text(raw))),
             "contentBg" => Some(ReminderField::ContentBg(text(raw))),
             _ => None,
         }
@@ -339,12 +338,6 @@ pub fn rem_add(
         rules::add(&guard, &mut ui, kind)
     };
     publish(&app);
-    let title = if kind == ReminderKind::Lock {
-        "已新增锁屏提醒"
-    } else {
-        "已新增弹窗提醒"
-    };
-    ui::toast(&app, ToastKind::Ok, title, "补全内容与时间后保存。");
     Ok(view)
 }
 

@@ -48,9 +48,19 @@ pub fn cache_dir() -> PathBuf {
     ensure(root_dir().join("cache"))
 }
 
-/// 音频目录 `<root>/data/Audio`，不存在时创建。
+/// 音频目录 `<root>/data/audio`，不存在时创建。
+///
+/// 历史目录名是大写的 `Audio`；首次访问时把旧目录整体改名成小写，老用户
+/// 的音频文件与索引里的相对路径随之保持有效。
 pub fn noise_audio_dir() -> PathBuf {
-    ensure(data_dir().join("Audio"))
+    let dir = data_dir().join("audio");
+    let legacy = data_dir().join("Audio");
+    if !dir.exists() && legacy.is_dir()
+        && let Err(err) = std::fs::rename(&legacy, &dir)
+    {
+        eprintln!("[paths] 迁移音频目录 {} → {} 失败：{err}", legacy.display(), dir.display());
+    }
+    ensure(dir)
 }
 
 /// 视频目录 `<root>/data/video`，不存在时创建。

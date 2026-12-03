@@ -45,6 +45,8 @@ const emit = defineEmits<{
   drop: [];
   /** 拖动结束（含取消），用于清理落点提示。 */
   dragend: [];
+  /** 分组标题右键，交由父级弹编辑菜单。 */
+  headmenu: [event: MouseEvent];
 }>();
 
 const board = useBoardStore();
@@ -224,7 +226,7 @@ onBeforeUnmount(stopResize);
     @dragend="onLaneDragEnd"
   >
     <span v-if="dropSide" class="lane-drop-mark" :data-drop-mark="dropSide" aria-hidden="true" />
-    <header class="lane-head">
+    <header class="lane-head" @contextmenu="emit('headmenu', $event)">
       <span class="lane-dot" aria-hidden="true" />
       <div>
         <p class="lane-title">{{ lane.name }}</p>

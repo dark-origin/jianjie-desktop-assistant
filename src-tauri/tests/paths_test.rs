@@ -74,7 +74,7 @@ fn child_dirs_are_created_and_nested_under_data() {
         let picture = paths::picture_dir();
         let data = home.join("data");
 
-        assert_eq!(noise, data.join("Audio"));
+        assert_eq!(noise, data.join("audio"));
         assert_eq!(video, data.join("video"));
         assert_eq!(picture, data.join("picture"));
         assert!(noise.is_dir(), "音频目录应由调用创建");

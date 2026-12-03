@@ -616,7 +616,6 @@ pub fn lane_move(app: AppHandle, id: String, index: f64) -> Result<Value, Comman
     if !moved {
         return snapshot(&app, json!({}));
     }
-    task_shared::toast(&app, None, "分组已排序", "看板会按新的顺序排列。");
     publish(&app, json!({}))
 }
 
@@ -642,10 +641,9 @@ pub fn lane_task_add(
         );
         Ok(Some(lane.name.clone()))
     })?;
-    let Some(lane_name) = inserted else {
+    let Some(_lane_name) = inserted else {
         return snapshot(&app, json!({}));
     };
-    task_shared::toast(&app, None, "任务已添加", format!("{lane_name} · {title}"));
     publish(&app, json!({}))
 }
 
@@ -706,10 +704,9 @@ pub fn todo_level(
         };
         Ok(Some(level))
     })?;
-    let Some(level) = level else {
+    let Some(_level) = level else {
         return snapshot(&app, json!({}));
     };
-    task_shared::toast(&app, None, "层级已调整", format!("第 {level} 级"));
     publish(&app, json!({}))
 }
 
@@ -730,11 +727,10 @@ pub fn todo_child(
         add_lane_task_child(lane, &task_id, &title)?;
         Ok(Some(lane.name.clone()))
     })?;
-    let Some(lane_name) = added else {
+    let Some(_lane_name) = added else {
         eprintln!("[board] 新增子任务失败：未找到任务 taskId={task_id} laneId={lane_id:?}");
         return snapshot(&app, json!({}));
     };
-    task_shared::toast(&app, None, "子任务已添加", format!("{lane_name} · {title}"));
     publish(&app, json!({}))
 }
 
@@ -766,8 +762,7 @@ pub fn todo_move(
         move_task_between_lanes(board, &from_lane, &task_id, &to_lane, index)
     })?;
     match outcome {
-        MovedTask::Moved { title, target } => {
-            task_shared::toast(&app, None, "任务已移动", format!("{title} → {target}"));
+        MovedTask::Moved { .. } => {
             publish(&app, json!({}))
         }
         MovedTask::SameLane | MovedTask::Missing | MovedTask::Unchanged => {
@@ -806,8 +801,7 @@ pub fn todo_reorder(
         reorder_task_in_lane(board, &lane_id, &task_id, &anchor_id, before, level)
     })?;
     match outcome {
-        MovedTask::Moved { title, target: _ } => {
-            task_shared::toast(&app, None, "任务已移动", format!("{title} · 第 {level} 级"));
+        MovedTask::Moved { .. } => {
             publish(&app, json!({}))
         }
         MovedTask::SameLane | MovedTask::Missing | MovedTask::Unchanged => {
@@ -981,16 +975,10 @@ pub fn group_del(app: AppHandle, index: f64) -> Result<Value, CommandError> {
 #[tauri::command]
 pub fn group_save(app: AppHandle) -> Result<Value, CommandError> {
     let draft = ui().group_draft.clone();
-    let total = edit_board(&app, |board| {
+    edit_board(&app, |board| {
         apply_group_draft(board, &draft);
-        Ok(board.lanes.len())
+        Ok(())
     })?;
-    let word = if total == 0 {
-        "看板已清空".to_string()
-    } else {
-        format!("{total} 个分组")
-    };
-    task_shared::toast(&app, None, "分组已保存", word);
     publish(&app, draft_extras())
 }
 
@@ -1065,7 +1053,6 @@ pub fn board_export(
     include_done: Option<bool>,
 ) -> Result<Value, CommandError> {
     if copy == Some(true) {
-        task_shared::toast(&app, None, "已复制到剪贴板", "Markdown 已写入剪贴板。");
         return snapshot(&app, json!({}));
     }
     let board = load_board(&app)?;
@@ -1251,7 +1238,7 @@ pub fn category_del(app: AppHandle, index: f64) -> Result<Value, CommandError> {
 #[tauri::command]
 pub fn category_save(app: AppHandle) -> Result<Value, CommandError> {
     let draft = category_draft().rows.clone();
-    let total = edit_board(&app, |board| {
+    edit_board(&app, |board| {
         let mut rebuilt = Vec::with_capacity(draft.len());
         for (index, row) in draft.iter().enumerate() {
             // 空名称按「未命名类别」落库，与分组管理的口径一致。
@@ -1297,7 +1284,6 @@ pub fn category_save(app: AppHandle) -> Result<Value, CommandError> {
         }
         Ok(board.categories.len())
     })?;
-    task_shared::toast(&app, None, "类别已保存", format!("{total} 个类别"));
     publish(&app, category_extras())
 }
 
@@ -1350,4 +1336,63 @@ pub fn category_fold(app: AppHandle, id: String) -> Result<Value, CommandError> 
     } else {
         snapshot(&app, json!({}))
     }
+}
+
+/// 从分组标题右键菜单直接修改分组：名称、颜色与所属类别。
+///
+/// 名称与颜色分别校验；类别为空串表示归入「未分类」。
+#[tauri::command]
+pub fn lane_edit(
+    app: AppHandle,
+    id: String,
+    name: Option<String>,
+    color: Option<String>,
+    category_id: Option<String>,
+) -> Result<Value, CommandError> {
+    let target = category_id
+        .map(|cid| cid.trim().to_string())
+        .filter(|cid| !cid.is_empty() && cid != UNCATEGORIZED_ID);
+    if let Some(color) = &color {
+        task_tree::validate_lane_color(color)?;
+    }
+    let edited = edit_board(&app, |board| {
+        let Some(lane) = board.lanes.iter_mut().find(|lane| lane.id == id) else {
+            return Ok(false);
+        };
+        if let Some(name) = &name {
+            let normalized = task_tree::normalize_lane_name(name)
+                .map_err(CommandError::from)?;
+            lane.name = normalized;
+        }
+        if let Some(color) = &color {
+            lane.color = color.clone();
+        }
+        if let Some(target) = &target {
+            board.assign_lane(&id, Some(target.clone()));
+        }
+        Ok(true)
+    });
+    let edited = edited.unwrap_or(false);
+    if !edited {
+        return snapshot(&app, json!({}));
+    }
+    publish(&app, json!({}))
+}
+
+/// 拖动类别行调整顺序；目标下标按移除自身后的序列计算。
+#[tauri::command]
+pub fn category_move(app: AppHandle, id: String, index: f64) -> Result<Value, CommandError> {
+    let moved = edit_board(&app, |board| {
+        let Some(from) = board.categories.iter().position(|c| c.id == id) else {
+            return Ok(false);
+        };
+        let category = board.categories.remove(from);
+        let index = (index.round().max(0.0) as usize).min(board.categories.len());
+        board.categories.insert(index, category);
+        Ok(true)
+    });
+    if !moved.unwrap_or(false) {
+        return snapshot(&app, json!({}));
+    }
+    publish(&app, json!({}))
 }

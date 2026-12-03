@@ -367,10 +367,6 @@ pub struct Reminder {
     pub title: String,
     /// 正式锁屏正文。
     pub body: String,
-    /// 是否显示视频。
-    pub show_video: bool,
-    /// 指定视频 id，或 `random`、`none`。
-    pub content_video: String,
     /// 指定背景图 id，或特殊值。
     pub content_bg: String,
     /// 弹窗自动收起时长数值，单位取 `popup_hold_unit`；0 表示不收起。

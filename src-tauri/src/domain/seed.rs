@@ -17,9 +17,6 @@ use crate::domain::model::{
 /// 内容选择里表示「随机轮换」的特殊值。
 const RANDOM_CONTENT: &str = "random";
 
-/// 内容选择里表示「不显示视频」的特殊值。
-const NO_VIDEO: &str = "none";
-
 /// 看板分组默认宽度，与前端 `DEFAULT_LANE_WIDTH` 一致。
 const DEFAULT_LANE_WIDTH: u32 = 360;
 
@@ -60,8 +57,6 @@ fn reminder_base(id: &str, name: &str) -> Reminder {
         lock_duration_unit: DurationUnit::Min,
         title: String::new(),
         body: String::new(),
-        show_video: true,
-        content_video: RANDOM_CONTENT.to_string(),
         content_bg: RANDOM_CONTENT.to_string(),
         popup_hold: 0,
         popup_hold_unit: DurationUnit::Min,
@@ -113,8 +108,6 @@ fn reminders() -> Vec<Reminder> {
             times: vec!["10:00".to_string()],
             title: "看向 6 米外".to_string(),
             body: "20 秒后再回到屏幕，眼睛会舒服很多。".to_string(),
-            show_video: false,
-            content_video: NO_VIDEO.to_string(),
             content_bg: "b1".to_string(),
             popup_hold: 10,
             ..reminder_base("r4", "20-20-20 护眼")
@@ -125,7 +118,7 @@ fn reminders() -> Vec<Reminder> {
             times: vec!["09:30".to_string()],
             title: "今天想完成什么".to_string(),
             body: "用两分钟写下今天最重要的三件事。".to_string(),
-            content_video: "v3".to_string(),
+            content_bg: "b2".to_string(),
             ..reminder_base("r5", "今日任务")
         },
     ]

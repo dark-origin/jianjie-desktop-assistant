@@ -89,17 +89,24 @@
   color: var(--fg);
 }
 
-/* 任务弹窗里的「连续创建」选项：单选框与说明同一行，说明自动换行。 */
+/* 任务弹窗里的「连续创建」选项：单选框与说明同一行、同高对齐。 */
 .task-continuous {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   margin-top: 4px;
+  min-height: 24px;
+}
+
+.task-continuous .el-checkbox {
+  height: 24px;
+  margin: 0;
 }
 
 .task-continuous .hint {
   flex: 1 1 auto;
-  line-height: 1.5;
+  line-height: 24px;
+  white-space: nowrap;
 }
 
 /* ---------- 类别导航栏（需求 09 的 R09-21~27） ---------- */
@@ -114,12 +121,46 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 168px;
+  width: var(--cat-nav-w, 168px);
+  min-width: 120px;
+  max-width: 360px;
   flex-shrink: 0;
   padding: 8px;
   border-radius: 12px;
   background: var(--panel, rgba(0, 0, 0, 0.04));
   overflow-y: auto;
+  position: relative;
+}
+/* 侧栏右缘拖拽调宽把手。 */
+.cat-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+}
+.cat-resizer:hover {
+  background: var(--panel-active, rgba(7, 193, 96, 0.2));
+  border-radius: 4px;
+}
+/* 折叠侧栏后留下的展开按钮。 */
+.cat-nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.cat-nav-toggle:hover {
+  background: var(--panel-active, rgba(7, 193, 96, 0.14));
 }
 .cat-row {
   display: flex;
@@ -170,4 +211,55 @@
   font-size: 12px;
   color: var(--text-dim, #888);
   flex-shrink: 0;
+}
+
+/* ---------- 右键菜单（分组标题 / 分类行） ---------- */
+.board-ctx {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg, #fff);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+}
+.board-ctx-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.board-ctx-field span {
+  width: 32px;
+  flex-shrink: 0;
+  color: var(--fg-soft, #666);
+}
+.board-ctx-field .input,
+.board-ctx-field select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.15));
+  font: inherit;
+  font-size: 12px;
+}
+.board-ctx-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* 类别行拖动排序的插入指示线。 */
+.cat-row.cat-drop-before {
+  box-shadow: inset 2px 0 0 var(--accent, #07c160);
+}
+.cat-row.cat-drop-after {
+  box-shadow: inset -2px 0 0 var(--accent, #07c160);
+}
+.cat-row.cat-new {
+  color: var(--fg-soft, #666);
 }

@@ -1,4 +1,4 @@
-/* 04 白噪音管理：页签内的列表样式，卡片外壳沿用 settings.css 的 `.panel`。 */
+/* 04 背景音乐管理：页签内的列表样式，卡片外壳沿用 settings.css 的 `.panel`。 */
 .noise-bar {
   display: flex;
   align-items: center;

@@ -177,20 +177,15 @@ export type ReminderField =
   | 'lockDuration'
   | 'lockDurationUnit'
   | 'popupHoldUnit'
-  | 'contentVideo'
   | 'contentBg'
   | 'popupHold'
   | 'title'
   | 'body'
-  | 'showVideo'
   | 'noiseEnabled'
   | 'noiseId';
 
-/** 视频选择的特殊值：随机轮换。 */
+/** 背景图片选择的特殊值：随机轮换。 */
 export const RANDOM_CONTENT = 'random';
-
-/** 视频选择的特殊值：不显示视频，改用背景图。 */
-export const NO_VIDEO = 'none';
 
 /** 提醒配置，编辑区直接绑定的数据。 */
 export interface Reminder {
@@ -222,19 +217,15 @@ export interface Reminder {
   title: string;
   /** 正式锁屏页正文。 */
   body: string;
-  /** 是否显示视频。 */
-  showVideo: boolean;
-  /** 指定视频 id，或 `RANDOM_CONTENT` / `NO_VIDEO`。 */
-  contentVideo: string;
   /** 指定背景图 id，或特殊值。 */
   contentBg: string;
   /** 弹窗自动收起时长数值，单位取 `popupHoldUnit`；0 表示不自动收起。 */
   popupHold: number;
   /** 弹窗时长的显示单位。 */
   popupHoldUnit?: DurationUnit;
-  /** 会话开始时是否播放白噪音。 */
+  /** 会话开始时是否播放背景音乐。 */
   noiseEnabled: boolean;
-  /** 播放的白噪音 id，`default` 表示跟随默认项。 */
+  /** 播放的背景音乐 id，`default` 表示跟随默认项。 */
   noiseId: string;
 }
 
@@ -248,9 +239,9 @@ export interface ReminderView extends Reminder {
   gapDisplay: number;
 }
 
-/** 提醒编辑区下拉里的内容选项：视频或背景图。 */
+/** 提醒编辑区下拉里的内容选项：背景图片。 */
 export interface ReminderContentOption {
-  /** 内容 id，可直接写进 `contentVideo` / `contentBg`。 */
+  /** 内容 id，可直接写进 `contentBg`。 */
   id: Id;
   /** 下拉里显示的名称。 */
   title: string;
@@ -264,9 +255,7 @@ export interface RemindersView {
   selectedId: Id;
   /** 选中项是否允许删除（仅剩一条时禁用）。 */
   canDeleteSelected: boolean;
-  /** 「弹出内容 · 视频」的可选内容。 */
-  videos: ReminderContentOption[];
-  /** 「弹出内容 · 背景」的可选内容。 */
+  /** 「背景图片」的可选内容。 */
   backgrounds: ReminderContentOption[];
 }
 
@@ -500,7 +489,7 @@ export interface PlayerView {
   muted: boolean;
   /** 当前音量，0–100。 */
   volume: number;
-  /** 白噪音开关。 */
+  /** 背景音乐开关。 */
   whiteNoise: boolean;
   /** 是否处于舞台全屏。 */
   stageFullscreen: boolean;
@@ -538,11 +527,11 @@ export interface PlayerView {
   cueEnd: boolean;
   /** 提示音音量，0–100。 */
   cueVolume: number;
-  /** 可选白噪音列表。 */
+  /** 可选背景音乐列表。 */
   noiseItems: NoiseItem[];
-  /** 默认白噪音 id。 */
+  /** 默认背景音乐 id。 */
   noiseDefaultId: string;
-  /** 当前本地选择的白噪音 id，空串表示关闭。 */
+  /** 当前本地选择的背景音乐 id，空串表示关闭。 */
   noiseId: string;
 }
 
@@ -580,9 +569,9 @@ export interface ReminderCardView {
   holdSec: number;
   /** 标题字符数。 */
   titleCount: number;
-  /** 是否播放白噪音。 */
+  /** 是否播放背景音乐。 */
   noiseEnabled: boolean;
-  /** 播放的白噪音 id。 */
+  /** 播放的背景音乐 id。 */
   noiseId: string;
 }
 
@@ -656,9 +645,9 @@ export interface LockSessionView {
   volume: number;
   /** 提示音音量，0–100。 */
   cueVolume: number;
-  /** 是否播放白噪音。 */
+  /** 是否播放背景音乐。 */
   noiseEnabled: boolean;
-  /** 播放的白噪音 id。 */
+  /** 播放的背景音乐 id。 */
   noiseId: string;
 }
 
@@ -676,9 +665,9 @@ export interface SessionView {
   lock: LockSessionView | null;
   /** 提醒是否暂停中。 */
   paused: boolean;
-  /** 可选白噪音列表。 */
+  /** 可选背景音乐列表。 */
   noises: NoiseItem[];
-  /** 默认白噪音 id。 */
+  /** 默认背景音乐 id。 */
   noiseDefaultId: string;
 }
 

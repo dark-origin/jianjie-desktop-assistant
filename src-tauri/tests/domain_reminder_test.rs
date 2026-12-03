@@ -6,7 +6,7 @@
 use jianjie_desktop_assistant_lib::domain::model::{
     DurationUnit, Reminder, ReminderKind, ReminderMode,
 };
-use jianjie_desktop_assistant_lib::domain::pick::{NO_VIDEO, RANDOM_CONTENT};
+use jianjie_desktop_assistant_lib::domain::pick::RANDOM_CONTENT;
 use jianjie_desktop_assistant_lib::domain::reminder::{
     DEFAULT_INTERVAL_FROM, DEFAULT_INTERVAL_TO, DEFAULT_POPUP_HOLD, DurationField, MAX_GAP_MINUTES,
     MAX_POPUP_HOLD_SEC, MAX_TITLE_CHARS, MIN_GAP_MINUTES, REMAINING_VAR, ReminderField, add_time,
@@ -26,7 +26,6 @@ fn create_fills_lock_and_popup_defaults() {
     assert_eq!(lock.lock_duration, 0, "新建锁屏提醒跟随全局默认时长");
     assert_eq!(lock.times, vec!["12:00".to_string()]);
     assert_eq!(lock.popup_hold, DEFAULT_POPUP_HOLD);
-    assert!(lock.show_video);
 
     let popup = sample(ReminderKind::Popup);
     assert_eq!(popup.name, "新提醒");
@@ -167,21 +166,6 @@ fn kind_cannot_be_changed() {
 }
 
 #[test]
-fn content_video_maps_special_values() {
-    let mut reminder = sample(ReminderKind::Lock);
-    set_field(&mut reminder, ReminderField::ContentVideo("none".into())).unwrap();
-    assert!(!reminder.show_video);
-    assert_eq!(reminder.content_video, NO_VIDEO);
-
-    set_field(&mut reminder, ReminderField::ContentVideo(String::new())).unwrap();
-    assert!(reminder.show_video);
-    assert_eq!(reminder.content_video, RANDOM_CONTENT);
-
-    set_field(&mut reminder, ReminderField::ContentVideo("v3".into())).unwrap();
-    assert_eq!(reminder.content_video, "v3");
-}
-
-#[test]
 fn delete_protects_last_reminder() {
     let mut list = vec![sample(ReminderKind::Lock)];
     assert_eq!(remove(&mut list, "r1").unwrap_err().code, "reminder-last");
@@ -204,7 +188,6 @@ fn normalize_repairs_legacy_values() {
     reminder.popup_hold = 9999;
     reminder.title = "字".repeat(60);
     reminder.times = vec!["9:00".into(), "10:00".into(), "25:00".into()];
-    reminder.content_video.clear();
     reminder.content_bg.clear();
     reminder.gap_unit = Some(DurationUnit::Hour);
 
@@ -214,7 +197,6 @@ fn normalize_repairs_legacy_values() {
     assert_eq!(reminder.popup_hold, MAX_POPUP_HOLD_SEC);
     assert_eq!(title_len(&reminder.title), MAX_TITLE_CHARS);
     assert_eq!(reminder.times, vec!["10:00".to_string()]);
-    assert_eq!(reminder.content_video, RANDOM_CONTENT);
     assert_eq!(reminder.content_bg, RANDOM_CONTENT);
     assert_eq!(reminder.gap_unit, Some(DurationUnit::Min));
 

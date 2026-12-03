@@ -3,7 +3,7 @@
  * 提醒管理页签：左侧提醒清单 + 右侧选中项的编辑器 + 底部两个新增按钮。
  *
  * 页面只做四件事：渲染 `RemindersView`、把用户动作转成 `reminders` 命令、删除前按
- *  `canDeleteSelected` 弹确认框、把白噪音声源列表交给编辑器。
+ *  `canDeleteSelected` 弹确认框、把背景音乐声源列表交给编辑器。
  * 所有文案、默认值、上下限与脏标记都由 Mock 负责。
  */
 import { computed, onBeforeUnmount, onMounted } from 'vue';
@@ -20,9 +20,9 @@ const reminders = useRemindersStore();
 const noise = useNoiseStore();
 const { confirm } = useConfirm();
 
-/** 白噪音视图；编辑器只用到声源列表与默认 id。 */
+/** 背景音乐视图；编辑器只用到声源列表与默认 id。 */
 const noiseView = computed(() => noise.state);
-/** 白噪音变更事件的取消订阅函数。 */
+/** 背景音乐变更事件的取消订阅函数。 */
 let unsubNoise: Unsubscribe | null = null;
 
 /** 提醒管理视图；未加载时为 `null`。 */
@@ -142,7 +142,6 @@ onBeforeUnmount(() => {
         <ReminderEditor
           v-if="selected"
           :reminder="selected"
-          :videos="view.videos"
           :backgrounds="view.backgrounds"
           :noise-items="noiseView?.items ?? []"
           :noise-default-id="noiseView?.defaultId ?? ''"

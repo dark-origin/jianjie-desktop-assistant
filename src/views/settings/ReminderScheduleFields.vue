@@ -7,7 +7,6 @@
 import { computed } from 'vue';
 
 import {
-  NO_VIDEO,
   RANDOM_CONTENT,
   type DurationUnit,
   type ReminderContentOption,
@@ -19,9 +18,7 @@ import AppIcon from '../../components/AppIcon.vue';
 const props = defineProps<{
   /** 当前编辑的提醒。 */
   reminder: ReminderView;
-  /** 「弹出内容 · 视频」的可选项。 */
-  videos: ReminderContentOption[];
-  /** 「弹出内容 · 背景」的可选项。 */
+  /** 「背景图片」的可选项。 */
   backgrounds: ReminderContentOption[];
 }>();
 
@@ -54,12 +51,6 @@ const popupHoldDisplay = computed(() => {
   const unit = props.reminder.popupHoldUnit ?? 'min';
   const value = unit === 'hour' ? seconds / 3600 : unit === 'min' ? seconds / 60 : seconds;
   return Math.round(value * 100) / 100;
-});
-/** 视频下拉的当前取值：不显示视频时统一显示为 `NO_VIDEO`。 */
-const videoValue = computed(() => {
-  const reminder = props.reminder;
-  if (reminder.showVideo === false || reminder.contentVideo === NO_VIDEO) return NO_VIDEO;
-  return reminder.contentVideo || RANDOM_CONTENT;
 });
 /** 背景图下拉的当前取值。 */
 const backgroundValue = computed(() => props.reminder.contentBg || RANDOM_CONTENT);
@@ -243,26 +234,11 @@ function onUnit(field: 'gapUnit', value: string): void {
 
   <div class="set-row">
     <div class="set-label">
-      <span v-if="isLock">弹出内容 · 视频</span>
-      <span v-else>弹出时长</span>
-      <p v-if="isLock">选「不显示视频」只保留背景图，也可以固定播放某一段</p>
-      <p v-else>弹窗停留多久后自动收起</p>
+      <span v-if="!isLock">弹出时长</span>
+      <p v-if="!isLock">弹窗停留多久后自动收起</p>
     </div>
-    <div class="set-control">
-      <el-select
-        v-if="isLock"
-        :model-value="videoValue"
-        data-act="rem-field"
-        :data-id="reminder.id"
-        data-field="contentVideo"
-        aria-label="弹出视频"
-        @change="(value: string) => emit('field', 'contentVideo', value)"
-      >
-        <el-option :value="NO_VIDEO" label="不显示视频" />
-        <el-option :value="RANDOM_CONTENT" label="随机轮换" />
-        <el-option v-for="video in videos" :key="video.id" :value="video.id" :label="video.title" />
-      </el-select>
-      <div v-else class="unit-row">
+    <div v-if="!isLock" class="set-control">
+      <div class="unit-row">
         <el-input-number
           class="rem-duration"
           :model-value="popupHoldDisplay"
@@ -291,7 +267,7 @@ function onUnit(field: 'gapUnit', value: string): void {
   </div>
 
   <div class="set-row">
-    <div class="set-label"><span>弹出内容 · 背景</span><p>作为锁屏与弹窗背后的整屏底图</p></div>
+    <div class="set-label"><span>背景图片</span><p>作为锁屏与弹窗背后的整屏底图</p></div>
     <div class="set-control">
       <el-select
         :model-value="backgroundValue"

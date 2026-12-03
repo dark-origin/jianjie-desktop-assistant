@@ -155,7 +155,6 @@ fn rule_r07_03_no_auto_close_waits_for_user() {
 fn rule_r07_14_popup_card_video_thumbs() {
     let (config, reminders, library) = seed();
     let r2 = reminder(&reminders, "r2");
-    assert!(r2.show_video, "r2 的固件配置允许显示视频");
     let v1 = library
         .items
         .iter()
