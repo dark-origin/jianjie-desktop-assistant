@@ -3,10 +3,23 @@
  * 任务编辑弹窗：渲染原型的 `#dlg-task`，只负责标题输入、连续创建选项与三个按钮。
  *
  * 标题校验、任务增删由看板命令完成；标题为空时父组件保持弹窗打开并让输入框重新聚焦。
+ * 标题里含换行符或 Markdown 标记时，后端给出红色提示与清洗后的文本，本组件只负责展示
+ * 与把清洗结果写回输入框（`task-title-check`）。
  */
 import { computed, nextTick, ref, watch } from 'vue';
 
+import { callCommand } from '../../api/commands';
 import { useBackdropClose } from '../../composables/useBackdropClose';
+
+/** `task-title-check` 的返回结构。 */
+interface TitleCheckResult {
+  /** 是否含有会破坏 Markdown 解析的内容。 */
+  hasIssue?: boolean;
+  /** 清洗后的标题。 */
+  cleaned?: string;
+  /** 给用户看的提示文案。 */
+  message?: string;
+}
 
 const props = defineProps<{
   /** 是否打开。 */
@@ -32,6 +45,9 @@ const creating = computed(() => !props.canDelete);
 /** 是否勾选了「连续创建」。 */
 const continuous = ref(false);
 
+/** 标题里的问题提示；空串表示没有发现问题。 */
+const titleIssue = ref('');
+
 /** 提交当前草稿；`continuous` 为真表示本次保存后继续新建同级任务。 */
 function submit(continuousNow: boolean): void {
   const keep = creating.value && (continuousNow || continuous.value);
@@ -56,6 +72,32 @@ const draft = ref('');
 /** 点击遮罩（dialog 元素本身）即请求关闭，与叉、取消、Esc 一致。 */
 useBackdropClose(dialogRef, () => emit('close'));
 
+/**
+ * 让后端检查标题并刷新红色提示。
+ *
+ * 检查失败只写控制台：界面保持上一次的提示，不影响继续编辑。
+ */
+async function refreshCheck(): Promise<void> {
+  const result = await callCommand<TitleCheckResult | null>('task-title-check', {
+    title: draft.value,
+  });
+  if (!result || result.hasIssue === undefined) return;
+  titleIssue.value = result.hasIssue ? (result.message ?? '标题里有需要清理的字符。') : '';
+}
+
+/** 清掉标题里会破坏 Markdown 解析的字符，并把光标放到末尾。 */
+async function cleanTitle(): Promise<void> {
+  const result = await callCommand<TitleCheckResult | null>('task-title-check', {
+    title: draft.value,
+  });
+  if (!result || typeof result.cleaned !== 'string') return;
+  draft.value = result.cleaned;
+  titleIssue.value = '';
+  await nextTick();
+  titleRef.value?.focus();
+  titleRef.value?.setSelectionRange(draft.value.length, draft.value.length);
+}
+
 watch(
   () => props.open,
   async (open) => {
@@ -64,6 +106,7 @@ watch(
     if (open) {
       draft.value = props.title;
       continuous.value = false;
+      titleIssue.value = '';
       if (!dialog.open) dialog.showModal();
       await nextTick();
       titleRef.value?.select();
@@ -73,6 +116,11 @@ watch(
   },
   { flush: 'post' },
 );
+
+/** 标题变化后重新检查，输入过程中的提示只在本地显示。 */
+watch(draft, () => {
+  void refreshCheck();
+});
 
 /** 在编辑框末尾追加当前本地时间戳。 */
 function appendCurrentTime(): void {
@@ -123,9 +171,21 @@ defineExpose({ focusTitle, resetForNext });
           class="textarea"
           @keydown="onTitleKeydown"
           rows="4"
-          placeholder="输入任务内容，可多行"
+          placeholder="输入任务内容，建议单行"
         />
-        <button type="button" class="task-time-label" data-act="task-insert-current-time" @click="appendCurrentTime">当前时间</button>
+        <div class="task-title-tools">
+          <button
+            type="button"
+            class="btn btn-quiet btn-sm"
+            data-act="task-clean-title"
+            :disabled="!titleIssue"
+            @click="cleanTitle"
+          >
+            清理标题
+          </button>
+          <button type="button" class="task-time-label" data-act="task-insert-current-time" @click="appendCurrentTime">当前时间</button>
+        </div>
+        <p v-if="titleIssue" id="te-title-issue" class="task-title-issue" role="alert">{{ titleIssue }}</p>
       </div>
       <p class="hint">拖动任务卡片可调整顺序和层级，最多三级</p>
       <label v-if="creating" class="task-continuous">

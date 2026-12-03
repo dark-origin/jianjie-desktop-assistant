@@ -596,7 +596,7 @@ impl Session {
         } else {
             SessionKind::Popup
         });
-        self.form = SessionForm::Corner;
+        self.form = SessionForm::Fullscreen;
         self.preview = false;
         self.card = Some(card);
         self.lock = None;
@@ -611,7 +611,7 @@ impl Session {
         };
         effects.push(SessionEffect::OpenCard {
             label: label.into(),
-            form: SessionForm::Corner,
+            form: SessionForm::Fullscreen,
             position: config.position,
         });
         effects

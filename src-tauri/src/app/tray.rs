@@ -1,15 +1,14 @@
-//! 系统托盘图标与托盘菜单。
+//! 系统托盘图标与托盘面板。
 //!
-//! 托盘是应用的主入口：左键打开设置中心，右键弹出固定菜单。图标右下角画一个
-//! 状态圆点，菜单里的暂停项文字随调度状态切换。这里只负责图标与菜单的渲染和
-//! 转发，菜单项的实际行为统一交给 [`crate::app::engine::handle_tray_item`]，
-//! 避免同一套规则在托盘与快捷键两处各写一遍。
+//! 托盘是应用的主入口：左键打开设置中心，右键弹出 `tray` 窗口里的自绘面板。
+//! 图标右下角画一个状态圆点，面板里的暂停项文字随调度状态切换。这里只负责
+//! 图标渲染与面板开关，菜单项的实际行为统一交给
+//! [`crate::app::engine::handle_tray_item`]，避免同一套规则在两处各写一遍。
 
 use std::sync::Mutex;
 
 use chrono::Local;
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -64,30 +63,30 @@ impl Default for TrayVisual {
     }
 }
 
-/// 建立托盘：图标、菜单、左键打开设置中心。
+/// 建立托盘：图标、菜单、左键打开设置中心，右键弹出托盘面板。
+///
+/// 右键不再使用系统原生菜单：系统菜单无法定制外观，改为打开 `tray` 窗口里
+/// 自绘的面板，样式与其它窗口一致（参考 WPS 的托盘右键面板）。
 ///
 /// # Errors
 /// 图标或菜单构建失败时原样返回 Tauri 的错误。
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let visual = visual(app);
-    let menu = build_menu(app, &visual)?;
     let mut builder = TrayIconBuilder::<Wry>::with_id(TRAY_ID)
-        .menu(&menu)
         .tooltip(tooltip(&visual.status))
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| {
-            let id = event.id().0.clone();
-            crate::app::engine::handle_tray_item(app, &id);
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } = event
-            {
-                windows::show_main(tray.app_handle(), "settings");
-            }
+            } => windows::show_main(tray.app_handle(), "settings"),
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Up,
+                ..
+            } => windows::toggle_tray_panel(tray.app_handle()),
+            _ => {}
         });
     if let Some(icon) = render_icon(app, visual.dot) {
         builder = builder.icon(icon);
@@ -96,16 +95,16 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 刷新图标圆点、悬停提示与暂停项文字；状态未变时直接返回。
+/// 刷新图标圆点与悬停提示；状态未变时直接返回。
 ///
-/// 状态锁只在比较与更新缓存时短暂持有，`set_icon` / `set_menu` 都在释放锁之后调用，
+/// 状态锁只在比较与更新缓存时短暂持有，`set_icon` 在释放锁之后调用，
 /// 避免持有全局状态锁时进入 Tauri 的窗口与消息循环。
 pub fn refresh(app: &AppHandle) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         eprintln!("[tray] 托盘图标尚未建立，跳过本次刷新");
         return;
     };
-    let Some((visual, icon_changed, menu_changed)) = take_change(app) else {
+    let Some((visual, icon_changed, tooltip_changed)) = take_change(app) else {
         return;
     };
     if icon_changed
@@ -114,23 +113,14 @@ pub fn refresh(app: &AppHandle) {
     {
         eprintln!("[tray] 更新图标失败：{err}");
     }
-    if !menu_changed {
-        return;
-    }
-    if let Err(err) = tray.set_tooltip(Some(tooltip(&visual.status))) {
+    if tooltip_changed
+        && let Err(err) = tray.set_tooltip(Some(tooltip(&visual.status)))
+    {
         eprintln!("[tray] 更新悬停提示失败：{err}");
-    }
-    match build_menu(app, &visual) {
-        Ok(menu) => {
-            if let Err(err) = tray.set_menu(Some(menu)) {
-                eprintln!("[tray] 更新菜单失败：{err}");
-            }
-        }
-        Err(err) => eprintln!("[tray] 重建菜单失败：{err}"),
     }
 }
 
-/// 比较当前托盘状态与缓存，返回状态本身以及图标、菜单是否需要重建。
+/// 比较当前托盘状态与缓存，返回状态本身以及图标、提示是否需要重建。
 ///
 /// # Returns
 /// 状态与缓存相同（无需刷新）时为 `None`；否则把新状态写回缓存并返回。
@@ -146,11 +136,11 @@ fn take_change(app: &AppHandle) -> Option<(TrayVisual, bool, bool)> {
     let icon_changed = previous
         .as_ref()
         .is_none_or(|last| last.dot != next.dot || last.style != next.style);
-    let menu_changed = previous
+    let tooltip_changed = previous
         .as_ref()
         .is_none_or(|last| last.status != next.status || last.paused != next.paused);
     guard.last_tray = Some(next.clone());
-    Some((next, icon_changed, menu_changed))
+    Some((next, icon_changed, tooltip_changed))
 }
 
 /// 读取当前托盘状态；状态锁拿不到时退回默认设置，不 panic。
@@ -184,66 +174,11 @@ fn visual_of(state: &AppState, now: i64) -> TrayVisual {
     }
 }
 
-/// 按当前状态重建整套菜单。
-///
-/// # Errors
-/// 任一菜单项或分隔线创建失败时返回该错误。
-fn build_menu(app: &AppHandle, visual: &TrayVisual) -> tauri::Result<Menu<Wry>> {
-    // 顶部标题项：只展示，不响应点击，让菜单第一眼有「品牌 + 状态」的层次。
-    let header = MenuItem::with_id(app, "tray-header", header_label(visual), false, None::<&str>)?;
-    let status = MenuItem::with_id(app, "tray-status", format!("　　◆ {}", visual.status), false, None::<&str>)?;
-    let sep_top = PredefinedMenuItem::separator(app)?;
-    // 主功能区：每项带符号前缀，视觉宽度统一、一目了然。
-    let settings = MenuItem::with_id(app, "settings", "⚙　打开设置中心", true, None::<&str>)?;
-    let board = MenuItem::with_id(app, "board", "🗂　打开任务看板", true, None::<&str>)?;
-    let today = MenuItem::with_id(app, "today", "📋　打开今日任务", true, None::<&str>)?;
-    let lock = MenuItem::with_id(app, "lock", "🌙　开始健康锁屏", true, None::<&str>)?;
-    let sep_mid = PredefinedMenuItem::separator(app)?;
-    let pause = MenuItem::with_id(app, "pause", pause_label(visual), true, None::<&str>)?;
-    let sep_bottom = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "⏻　退出程序", true, None::<&str>)?;
-    Menu::with_items(
-        app,
-        &[
-            &header,
-            &status,
-            &sep_top,
-            &settings,
-            &board,
-            &today,
-            &lock,
-            &sep_mid,
-            &pause,
-            &sep_bottom,
-            &quit,
-        ],
-    )
-}
-
-/// 菜单标题项：品牌名加状态圆点符号，视觉上先把菜单「撑开」。
-fn header_label(visual: &TrayVisual) -> String {
-    let dot = match visual.dot {
-        TrayDotState::Normal | TrayDotState::Eyecare => "●",
-        TrayDotState::Paused => "○",
-        TrayDotState::Reminding => "◆",
-    };
-    format!("　简颉桌面助手　{dot}")
-}
-
-/// 暂停项文字：动词随暂停状态取反，符号提示动作方向。
-fn pause_label(visual: &TrayVisual) -> String {
-    let label = if visual.paused {
-        "▶　恢复所有提醒"
-    } else {
-        "⏸　暂停所有提醒"
-    };
-    format!("{label}　·　{}", visual.status)
-}
-
 /// 悬停提示。
 fn tooltip(status: &str) -> String {
     format!("简颉 · {status}")
 }
+
 
 /// 生成带状态圆点的新图标；应用没有默认图标时返回 `None`。
 ///

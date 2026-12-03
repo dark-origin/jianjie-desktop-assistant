@@ -413,6 +413,8 @@ export interface CategoryView {
   color: string;
   /** 是否折叠。 */
   folded: boolean;
+  /** 该类下分组数，导航栏右侧显示的数量。 */
+  laneCount: number;
   /** 该类下已完成任务总数。 */
   done: number;
   /** 该类下任务总数。 */

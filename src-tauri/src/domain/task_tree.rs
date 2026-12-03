@@ -210,6 +210,68 @@ pub fn normalize_task_title(raw: &str) -> Result<String, DomainError> {
     Ok(title.to_string())
 }
 
+/// 标题里会破坏 Markdown 单行解析的字符：换行与制表符会改变行数与层级。
+fn is_breaking_char(ch: char) -> bool {
+    matches!(ch, '\n' | '\r' | '\t')
+}
+
+/// 任务标题的检查结果：是否含非法内容、清洗后的标题与提示文案。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleInspection {
+    /// 是否含有会破坏 Markdown 解析的内容。
+    pub has_issue: bool,
+    /// 清洗后的标题，可直接回写输入框。
+    pub cleaned: String,
+    /// 给用户看的提示文案；没有问题时为空串。
+    pub message: String,
+}
+
+/// 检查任务标题里是否含会破坏 Markdown 解析的字符，并给出清洗结果。
+///
+/// 规则：换行、回车、制表符会被替换成空格；行首的 `-`、`*`、`[ ]`、`[x]`
+/// 会被识别成任务标记或完成状态，因此也一并去掉。清洗只作用于首尾与行首，
+/// 不会改动标题正文（需求 09 的 R09-15 编辑弹窗）。
+pub fn inspect_task_title(raw: &str) -> TitleInspection {
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut previous_space = false;
+    for ch in raw.chars() {
+        let next = if is_breaking_char(ch) { ' ' } else { ch };
+        if next == ' ' {
+            if previous_space {
+                continue;
+            }
+            previous_space = true;
+        } else {
+            previous_space = false;
+        }
+        cleaned.push(next);
+    }
+    let mut cleaned = cleaned.trim().to_string();
+    // 行首任务标记与完成状态会被 Markdown 解析成别的语义，循环剥掉。
+    loop {
+        let before = cleaned.clone();
+        for prefix in ["- ", "* ", "[ ] ", "[x] ", "[X] "] {
+            if let Some(rest) = cleaned.strip_prefix(prefix) {
+                cleaned = rest.trim_start().to_string();
+            }
+        }
+        if cleaned == before {
+            break;
+        }
+    }
+    let has_issue = cleaned != raw.trim();
+    let message = if has_issue {
+        "标题里含有换行符或 Markdown 标记，导出时会变成别的任务行。请删掉这些字符，或点「清理标题」。".to_string()
+    } else {
+        String::new()
+    };
+    TitleInspection {
+        has_issue,
+        cleaned,
+        message,
+    }
+}
+
 /// 校验快速添加输入：空内容报错，超过 80 字按字符截断（需求 05 的 R05-09、10 的 R10-03）。
 pub fn normalize_quick_title(raw: &str) -> Result<String, DomainError> {
     let title = raw.trim();

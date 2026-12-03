@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 整屏提醒页容器：透明底、左上角返回按钮与位置标签、按落点定位的卡片。
+ * 整屏提醒页容器：透明底、左上角返回按钮与位置标签，中央放提醒卡片。
  *
- * 卡片数据来自会话视图，本组件不做业务判断：按卡片类型决定渲染弹窗页还是
- * 预提醒页，关闭动作统一交给会话层。Esc 与点卡片外空白也归这里处理。
+ * 卡片数据来自会话视图，本组件不做业务判断：统一渲染 {@link ReminderPageCard}，
+ * 弹窗与预提醒只在卡片内部的内容区不同。Esc 与点卡片外空白也归这里处理。
  */
 import { computed, onMounted, onUnmounted } from 'vue';
 
@@ -11,8 +11,7 @@ import type { ReminderCardView } from '../../api/types';
 import { ESCAPE_PRIORITIES, registerEscape } from '../../composables/useEscapeStack';
 import { useSessionStore } from '../../stores/useSessionStore';
 import { useShellStore } from '../../stores/useShellStore';
-import PopupPage from './PopupPage.vue';
-import PrelockPage from './PrelockPage.vue';
+import ReminderPageCard from './ReminderPageCard.vue';
 
 const props = defineProps<{
   /** 当前要展示的卡片数据。 */
@@ -22,7 +21,7 @@ const props = defineProps<{
 const session = useSessionStore();
 const shell = useShellStore();
 
-/** 锁屏型卡片进预提醒页，其余进弹窗页。 */
+/** 锁屏型卡片是预提醒页，其余是弹窗页。 */
 const isPrelock = computed(() => props.card.kind === 'lock');
 /** 左上角标签：页面形态与落点显示名。 */
 const tagText = computed(() => `${isPrelock.value ? '预提醒页面' : '弹窗页面'} · ${props.card.positionLabel}`);
@@ -65,7 +64,6 @@ onUnmounted(() => {
       </button>
       <span class="ps-tag" id="ps-tag">{{ tagText }}</span>
     </div>
-    <PrelockPage v-if="isPrelock" :card="card" />
-    <PopupPage v-else :card="card" />
+    <ReminderPageCard :card="card" fullscreen />
   </figure>
 </template>

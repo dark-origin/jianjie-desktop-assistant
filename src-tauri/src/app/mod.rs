@@ -173,6 +173,7 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::board_cmd::todo_move,
             commands::board_cmd::todo_reorder,
             commands::board_cmd::task_save,
+            commands::board_cmd::task_title_check,
             commands::board_cmd::task_delete,
             commands::board_cmd::group_open,
             commands::board_cmd::group_add,
@@ -311,6 +312,12 @@ pub fn build() -> Builder<tauri::Wry> {
                         },
                     );
                 }
+            }
+            if let tauri::WindowEvent::Focused(false) = event
+                && window.label() == windows::TRAY_LABEL
+            {
+                // 托盘面板失去焦点就收起：与系统菜单的「点别处即关」行为一致。
+                windows::hide_window(window.app_handle(), windows::TRAY_LABEL);
             }
             if let tauri::WindowEvent::Resized(_) = event
                 && window.label() == "board"

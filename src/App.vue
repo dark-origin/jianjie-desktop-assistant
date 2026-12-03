@@ -18,6 +18,7 @@ import ReminderWindow from './views/pages/ReminderWindow.vue';
 import LockScreen from './views/player/LockScreen.vue';
 import SettingsWindow from './views/settings/SettingsWindow.vue';
 import TodayWindow from './views/today/TodayWindow.vue';
+import TrayPanel from './views/tray/TrayPanel.vue';
 
 const props = defineProps<{
   /** 当前窗口标识；浏览器联调台为 `null`。 */
@@ -57,9 +58,10 @@ onMounted(async () => {
       <TodayWindow v-else-if="props.label === 'today'" />
       <LockScreen v-else-if="props.label === 'lock'" />
       <ToastStack v-else-if="props.label === 'toast'" />
+      <TrayPanel v-else-if="props.label === 'tray'" />
       <ReminderWindow v-else />
     </div>
-    <ConfirmDialog v-if="props.label !== 'toast' && props.label !== 'popup' && props.label !== 'prelock'" />
+    <ConfirmDialog v-if="props.label !== 'toast' && props.label !== 'tray' && props.label !== 'popup' && props.label !== 'prelock'" />
   </template>
 </template>
 

@@ -15,6 +15,7 @@ import { confirm } from '../../composables/useConfirm';
 import AppIcon from '../../components/AppIcon.vue';
 import LibraryContextMenu from './LibraryContextMenu.vue';
 import LibraryItemDialog from './LibraryItemDialog.vue';
+import LibraryRenameDialog from './LibraryRenameDialog.vue';
 import type { LibraryKind } from '../../api/types';
 import type { LibraryResult } from './libraryTypes';
 
@@ -43,6 +44,9 @@ const importing = ref(false);
 
 /** 右键菜单的定位与目标条目。 */
 const menu = ref<{ x: number; y: number; item: LibraryItem } | null>(null);
+
+/** 正在重命名的条目；`null` 表示重命名弹窗未打开。 */
+const renamingItem = ref<LibraryItem | null>(null);
 
 /** 弹窗（视频播放 / 图片预览）当前条目。 */
 const dialogItem = ref<LibraryItem | null>(null);
@@ -145,12 +149,26 @@ function openMenu(item: LibraryItem, event: MouseEvent): void {
   window.addEventListener('click', closeMenu, { once: true });
 }
 
-/** 菜单里点「重命名」。 */
-function onRename(value: string): void {
+/** 菜单里点「重命名」：关掉菜单，打开独立的改名弹窗。 */
+function onRename(): void {
   const target = menu.value?.item;
   closeMenu();
-  if (!target || !value.trim() || value === target.title) return;
-  run('lib-rename', { id: target.id, value });
+  if (!target) return;
+  renamingItem.value = target;
+}
+
+/**
+ * 提交重命名：标题与文件名一起改，随后重扫目录刷新列表。
+ *
+ * @param value 用户确认后的新名字
+ */
+async function submitRename(value: string): Promise<void> {
+  const target = renamingItem.value;
+  renamingItem.value = null;
+  if (!target || value === target.title) return;
+  await library.dispatch('lib-rename', { id: target.id, value });
+  // 条目 id 随文件名变化，重扫后新 id 才能出现在列表里。
+  library.rescan();
 }
 
 /** 菜单里点「详情信息」：打开弹窗展示。 */
@@ -299,6 +317,15 @@ function recordSize(item: LibraryItem, event: Event): void {
         @rename="onRename"
         @detail="onDetail"
         @delete="onDelete"
+      />
+    </Teleport>
+    <Teleport to="body">
+      <LibraryRenameDialog
+        v-if="renamingItem"
+        :current="renamingItem.title"
+        :title="renamingItem.title"
+        @close="renamingItem = null"
+        @submit="submitRename"
       />
     </Teleport>
     <Teleport to="body">

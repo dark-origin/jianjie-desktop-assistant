@@ -118,12 +118,136 @@
   min-height: 238px
 }
 
-.ps-card[data-variant="popup"] .ps-lock-only {
+/* 卡片顶栏：简颉标志、类型与提醒名称，整屏页与角落卡共用。 */
+.ps-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 12px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, .12)
+}
+
+.ps-brand-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  background: #07C160;
+  color: #08120C;
+  font-size: 11px;
+  font-weight: 700;
+  flex: none
+}
+
+.ps-brand-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #F0F5F1;
+  white-space: nowrap
+}
+
+.ps-brand-kind {
+  font-size: 11px;
+  color: #9BA8A0;
+  white-space: nowrap
+}
+
+.ps-brand-flag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(8, 10, 9, .55);
+  border: 1px solid rgba(255, 255, 255, .2);
+  color: #E8EFE9;
+  font-size: 10.5px;
+  white-space: nowrap
+}
+
+/* 角落卡里的封面区：按 16:8 裁切并横向撑满卡片，左上角压提醒名称。 */
+.prealert .pa-media {
+  margin: 0 -13px 8px
+}
+
+/* 角落卡容器：同一套卡片换窄容器，背景与圆角对齐角落样式。 */
+.prealert .ps-card {
+  position: relative;
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  animation: none
+}
+
+.prealert .ps-head {
+  padding-right: 24px;
+  padding-bottom: 8px
+}
+
+.prealert .ps-card-bg {
   display: none
 }
 
-.ps-card[data-variant="prelock"] .ps-popup-only {
+.prealert .ps-brand-flag {
   display: none
+}
+
+.prealert .ps-inner {
+  padding: 11px 13px 12px;
+  min-height: 0;
+  gap: 5px
+}
+
+.prealert .ps-title {
+  font-size: 15px;
+  margin-top: 2px
+}
+
+.prealert .ps-text {
+  font-size: 12.5px;
+  line-height: 1.7;
+  margin-top: 0;
+  max-height: min(26vh, 220px)
+}
+
+.prealert .ps-kicker {
+  font-size: 11px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted)
+}
+
+.prealert .ps-count {
+  margin-top: 6px
+}
+
+.prealert .ps-count b {
+  font-size: 28px
+}
+
+.prealert .ps-snooze {
+  margin-top: 8px
+}
+
+.prealert .ps-foot {
+  margin-top: 10px
+}
+
+.prealert .ps-chip {
+  border-color: var(--border);
+  background: var(--panel-active, rgba(0, 0, 0, .04));
+  color: var(--fg)
+}
+
+.prealert .ps-ghost {
+  border-color: var(--border);
+  color: var(--fg)
+}
+
+.prealert .ps-time,
+.prealert .ps-hold {
+  color: var(--muted)
 }
 
 .ps-card[data-variant="prelock"] .ps-foot {

@@ -31,7 +31,16 @@ interface StartableStore {
 }
 
 /** 本窗口标识，`dev` 表示浏览器联调台。 */
-export type WindowLabel = 'today' | 'settings' | 'board' | 'prelock' | 'popup' | 'lock' | 'toast' | 'dev';
+export type WindowLabel =
+  | 'today'
+  | 'settings'
+  | 'board'
+  | 'prelock'
+  | 'popup'
+  | 'lock'
+  | 'toast'
+  | 'tray'
+  | 'dev';
 
 /** 启动过程中失败的域与原因，便于排查尚未实现的命令。 */
 export const startErrors = ref<string[]>([]);
@@ -72,6 +81,8 @@ function storesFor(label: WindowLabel): StartableStore[] {
       return [...base, usePlayerStore(), useSessionStore(), useTodayStore()];
     case 'toast':
       return [...base, useToastStore()];
+    case 'tray':
+      return [...base];
     case 'dev':
     default:
       return [

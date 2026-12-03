@@ -744,7 +744,14 @@ pub fn show_toasts_positioned(app: &AppHandle) {
         };
         let guard = state::lock(&manager);
         let config = applied_config(&guard);
-        (config.position, guard.session.kind())
+        let view = guard.session.view(false);
+        // 整屏形态铺满屏幕，不能再拿它的矩形避让，否则提示条会被摆到屏幕外。
+        let card = if view.form == SessionForm::Fullscreen {
+            SessionKind::None
+        } else {
+            guard.session.kind()
+        };
+        (config.position, card)
     };
     let rect = match card {
         SessionKind::Prelock => windows::card_rect(app, "prelock"),

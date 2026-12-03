@@ -60,16 +60,12 @@
 }
 
 .pa-reel {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
+  position: relative;
   display: flex;
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px
+  padding: 2px 0 6px
 }
 
 .pa-reel::-webkit-scrollbar {

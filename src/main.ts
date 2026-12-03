@@ -32,6 +32,7 @@ import './styles/reminders.css';
 import './styles/today.css';
 import './styles/player-v2.css';
 import './styles/prealert-v2.css';
+import './styles/tray-panel.css';
 import './styles/element-overrides.scss';
 import './styles/host.css';
 
@@ -44,6 +45,7 @@ const LABELS: readonly WindowLabel[] = [
   'popup',
   'lock',
   'toast',
+  'tray',
 ];
 
 /**

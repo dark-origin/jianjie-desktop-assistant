@@ -239,7 +239,8 @@ fn sync_local(local: &mut PlayerLocal, lock: Option<&LockSessionView>, fallback_
         local.muted = view.volume == 0;
         local.white_noise = false;
         local.video_index = 0;
-        local.video_playing = view.mode == LockMode::Video && !view.videos.is_empty();
+        // 锁屏进入时不自动播放视频（含预览模式），由用户点画面或播放按钮起播。
+        local.video_playing = false;
         local.video_elapsed = 0;
     }
     local.open = true;
@@ -747,5 +748,72 @@ mod tests {
         assert_eq!(target_seconds(None, Some(50.0), 60), 30);
         assert_eq!(target_seconds(None, Some(99.5), 60), 60);
         assert_eq!(target_seconds(Some(-5.0), None, 60), 0);
+    }
+
+    /// 造一份带一段视频的锁屏视图，用于验证进入锁屏时的播放态。
+    fn lock_with_video(mode: LockMode) -> LockSessionView {
+        LockSessionView {
+            preview: false,
+            mode,
+            kicker: "午间健康锁屏".into(),
+            when: "视频 · 00:11".into(),
+            title: "起来活动一下".into(),
+            body: "跟着视频动一动。".into(),
+            img: String::new(),
+            bg: String::new(),
+            alt: String::new(),
+            media_title: "工位肩颈拉伸".into(),
+            duration_sec: 1200,
+            elapsed_sec: 0,
+            playing: true,
+            complete: false,
+            complete_title: String::new(),
+            complete_text: String::new(),
+            auto_close_left: 0,
+            exit_hint: String::new(),
+            exit_button_text: "退出".into(),
+            videos: vec![LibraryItem {
+                id: "v1".into(),
+                kind: crate::domain::model::LibraryKind::Video,
+                title: "工位肩颈拉伸".into(),
+                cover: String::new(),
+                src: "file:///v1.mp4".into(),
+                duration: 11,
+                tip: String::new(),
+                alt: String::new(),
+            }],
+            video_duration: 11,
+            video_has_file: true,
+            stage_fullscreen: false,
+            exit_method: ExitMethod::Button,
+            cue_start: true,
+            cue_end: true,
+            volume: 60,
+            cue_volume: 60,
+            noise_enabled: false,
+            noise_id: "default".into(),
+        }
+    }
+
+    /// R08-10：进入锁屏（含预览）时视频默认不播放，等用户点一下再起播。
+    #[test]
+    fn new_lock_does_not_autoplay_video() {
+        let mut local = PlayerLocal::default();
+        let lock = lock_with_video(LockMode::Video);
+        sync_local(&mut local, Some(&lock), 60);
+        let view = render(&local, Some(&lock));
+        assert!(!view.video_playing, "进入锁屏时不应自动播放视频");
+        assert_eq!(view.video_elapsed, 0, "视频应从开头开始");
+    }
+
+    /// R08-10：预览模式进入锁屏同样不自动播放。
+    #[test]
+    fn preview_lock_does_not_autoplay_video() {
+        let mut local = PlayerLocal::default();
+        let mut lock = lock_with_video(LockMode::Video);
+        lock.preview = true;
+        sync_local(&mut local, Some(&lock), 60);
+        let view = render(&local, Some(&lock));
+        assert!(!view.video_playing, "预览模式也不应自动播放视频");
     }
 }

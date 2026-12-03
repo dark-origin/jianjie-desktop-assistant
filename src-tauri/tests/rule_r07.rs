@@ -56,9 +56,9 @@ fn assert_open_card(effects: &[SessionEffect], label: &str, form: SessionForm) {
     );
 }
 
-/// R07-08：锁屏型提醒提前量大于零时，到点先弹角落卡。
+/// R07-08：锁屏型提醒提前量大于零时，到点先弹预提醒页（整屏页，与预览同一套样式）。
 #[test]
-fn rule_r07_08_prelock_fire_opens_corner_card() {
+fn rule_r07_08_prelock_fire_opens_fullscreen_page() {
     let (config, reminders, library) = seed();
     let r1 = reminder(&reminders, "r1");
     let mut session = Session::default();
@@ -73,10 +73,14 @@ fn rule_r07_08_prelock_fire_opens_corner_card() {
         SessionKind::Prelock,
         "预提醒到点应进入 prelock 会话"
     );
-    assert_eq!(view.form, SessionForm::Corner, "到点默认是角落卡形态");
+    assert_eq!(
+        view.form,
+        SessionForm::Fullscreen,
+        "到点打开的预提醒页与预览同一套整屏样式"
+    );
     assert!(view.card.is_some(), "角落卡会话必须带卡片数据");
     assert!(!view.preview, "到点打开的会话不是预览");
-    assert_open_card(&effects, "prelock", SessionForm::Corner);
+    assert_open_card(&effects, "prelock", SessionForm::Fullscreen);
 }
 
 /// R07-06：预提醒卡的文案、倒计时与落点显示名。
@@ -309,7 +313,7 @@ fn regression_h2_new_card_closes_previous_card() {
         }),
         "到点换卡片应先关掉预提醒窗口，实际为 {effects:?}"
     );
-    assert_open_card(&effects, "popup", SessionForm::Corner);
+    assert_open_card(&effects, "popup", SessionForm::Fullscreen);
 
     let request = PreviewRequest {
         kind: SessionKind::Prelock,

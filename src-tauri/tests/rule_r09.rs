@@ -375,3 +375,75 @@ fn rule_r09_26_categorize_empty_is_uncategorized() {
     board.assign_lane(&"l1".to_string(), None);
     assert_eq!(board.category_of_lane(&"l1".to_string()), None);
 }
+
+/// R09-24：分类侧栏的数量是分组数，不是任务总数。
+#[test]
+fn rule_r09_24_category_count_is_lane_count() {
+    let board = task_shared::parse_board(&json!({
+        "lanes": [
+            { "id": "l1", "name": "重点", "color": "#07C160", "tasks": [
+                { "id": "a", "title": "任务一", "level": 1, "done": false },
+                { "id": "b", "title": "任务二", "level": 1, "done": true }
+            ] },
+            { "id": "l2", "name": "稍后", "color": "#576B95", "tasks": [] }
+        ],
+        "laneWidth": 360,
+        "categories": [ { "id": "c1", "name": "工作", "color": "#576B95" } ],
+        "assignments": [
+            { "laneId": "l1", "categoryId": "c1" },
+            { "laneId": "l2", "categoryId": "c1" }
+        ]
+    }))
+    .expect("看板 JSON 应能解析");
+
+    let view = task_shared::board_view(&board);
+    let category = view
+        .categories
+        .iter()
+        .find(|item| item.id == "c1")
+        .expect("工作分类应出现在视图里");
+    assert_eq!(category.lane_count, 2, "两个分组都归到工作分类");
+    assert_eq!(category.total, 2, "任务总数仍是 2");
+}
+
+/// R09-15：任务标题里的换行与 Markdown 标记会被识别并清理。
+#[test]
+fn rule_r09_15_task_title_inspection_flags_and_cleans() {
+    let clean = task_tree::inspect_task_title("整理需求清单");
+    assert!(!clean.has_issue, "普通标题不应报问题");
+    assert_eq!(clean.cleaned, "整理需求清单");
+
+    let broken = task_tree::inspect_task_title("第一行\n第二行");
+    assert!(broken.has_issue, "换行符必须被识别");
+    assert_eq!(broken.cleaned, "第一行 第二行");
+    assert!(!broken.message.is_empty(), "有问题时要有提示文案");
+
+    let heading = task_tree::inspect_task_title("- [ ] 伪任务");
+    assert!(heading.has_issue, "行首任务标记必须被识别");
+    assert_eq!(heading.cleaned, "伪任务");
+
+    let tabs = task_tree::inspect_task_title("带\t制表符");
+    assert!(tabs.has_issue);
+    assert_eq!(tabs.cleaned, "带 制表符");
+}
+
+/// R09-24：没有归属的分组在「未分类」行里也按分组数统计。
+#[test]
+fn rule_r09_24_uncategorized_lane_count() {
+    let board = task_shared::parse_board(&json!({
+        "lanes": [
+            { "id": "l1", "name": "重点", "color": "#07C160", "tasks": [] },
+            { "id": "l2", "name": "稍后", "color": "#576B95", "tasks": [] }
+        ],
+        "laneWidth": 360
+    }))
+    .expect("看板 JSON 应能解析");
+
+    let view = task_shared::board_view(&board);
+    let uncategorized = view
+        .categories
+        .iter()
+        .find(|item| item.id == task_tree::UNCATEGORIZED_ID)
+        .expect("有未归属分组时应有未分类行");
+    assert_eq!(uncategorized.lane_count, 2);
+}

@@ -20,8 +20,15 @@ pub const LOCK_LABEL: &str = "lock";
 /// 提示条窗口标识。
 pub const TOAST_LABEL: &str = "toast";
 
+/// 托盘面板窗口标识。
+pub const TRAY_LABEL: &str = "tray";
+
 /// 距屏幕边缘的边距（逻辑像素）。
 const EDGE: f64 = 18.0;
+
+/// 托盘面板的逻辑尺寸。
+const TRAY_PANEL_W: f64 = 264.0;
+const TRAY_PANEL_H: f64 = 420.0;
 
 /// 距屏幕底部的额外抬高：原型的任务栏高度减 8。
 const BOTTOM_OFFSET: f64 = 66.0;
@@ -139,6 +146,48 @@ pub fn hide_window(app: &AppHandle, label: &str) {
     };
     if let Err(err) = window.hide() {
         eprintln!("[windows] 隐藏窗口失败 {label}：{err}");
+    }
+}
+
+/// 切换托盘面板：已显示则收起，否则贴托盘图标弹出。
+///
+/// 面板优先按鼠标位置贴左下方展开；取不到光标时退回工作区右下角，
+/// 保证任务栏在下方时面板不会跑到屏幕外。
+pub fn toggle_tray_panel(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(TRAY_LABEL) else {
+        eprintln!("[windows] 找不到托盘面板窗口");
+        return;
+    };
+    let visible = window.is_visible().unwrap_or(false);
+    if visible {
+        hide_window(app, TRAY_LABEL);
+        return;
+    }
+    if let Some(area) = work_area(app) {
+        let size = (TRAY_PANEL_W, TRAY_PANEL_H);
+        let cursor = app.cursor_position().ok();
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let (cx, cy) = cursor
+            .map(|at| (at.x / scale, at.y / scale))
+            .unwrap_or((area.right() - EDGE, area.bottom() - EDGE));
+        // 面板底边对齐光标上方，左边缘与光标对齐，再夹回工作区内。
+        let x = (cx - 12.0).clamp(area.x + EDGE, area.right() - size.0 - EDGE);
+        let y = (cy - size.1 - 8.0).clamp(area.y + EDGE, area.bottom() - size.1 - EDGE);
+        if let Err(err) = window.set_size(LogicalSize::new(size.0, size.1)) {
+            eprintln!("[windows] 设置托盘面板尺寸失败：{err}");
+        }
+        if let Err(err) = window.set_position(LogicalPosition::new(x, y)) {
+            eprintln!("[windows] 设置托盘面板位置失败：{err}");
+        }
+    }
+    if let Err(err) = window.set_always_on_top(true) {
+        eprintln!("[windows] 托盘面板置顶失败：{err}");
+    }
+    if let Err(err) = window.show() {
+        eprintln!("[windows] 显示托盘面板失败：{err}");
+    }
+    if let Err(err) = window.set_focus() {
+        eprintln!("[windows] 聚焦托盘面板失败：{err}");
     }
 }
 

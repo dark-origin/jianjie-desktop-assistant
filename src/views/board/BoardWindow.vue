@@ -600,10 +600,11 @@ function toggleCategoryFold(id: string): void {
 
 /** 把分组拖到导航栏某个类别上：跨类移动（需求 09 的 R09-26）。 */
 function onCategoryDrop(categoryId: string, event: DragEvent): void {
+  // 只在拖动分组时才接管；拖动的是类别行时要让外层的排序处理器拿到这次 drop。
+  if (!dragging.value) return;
   event.preventDefault();
   event.stopPropagation();
   const id = dragging.value;
-  if (!id) return;
   cancelDrag();
   const lane = lanes.value.find((item) => item.id === id);
   if (!lane || lane.categoryId === categoryId) return;
@@ -611,6 +612,12 @@ function onCategoryDrop(categoryId: string, event: DragEvent): void {
     laneId: id,
     categoryId: categoryId === 'uncategorized' ? '' : categoryId,
   });
+}
+
+/** 类别行拖动结束：清掉插入提示与拖动标记，未落下的拖动不再残留。 */
+function endCategoryDrag(): void {
+  draggingCategory = '';
+  catDropHint.value = null;
 }
 
 /** 分组拖到导航栏空白处：归入未分类。 */
@@ -803,6 +810,20 @@ async function copyExport(text: string): Promise<void> {
             aria-label="调整分类栏宽度"
             @mousedown="startNavResize"
           ></div>
+          <div class="cat-nav-head">
+            <span class="cat-nav-title">分类</span>
+            <div class="grow" />
+            <button
+              type="button"
+              class="icon-btn cat-nav-collapse"
+              data-act="cat-nav-close"
+              aria-label="隐藏分类菜单"
+              title="隐藏分类菜单"
+              @click="navOpen = false"
+            >
+              <svg class="od-icon" style="--od-icon-size: 14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+          </div>
           <button
             type="button"
             class="cat-row"
@@ -813,7 +834,7 @@ async function copyExport(text: string): Promise<void> {
             @drop="onCategoryDrop('uncategorized', $event)"
           >
             <span class="cat-name">全部</span>
-            <span class="cat-count">{{ view?.done ?? 0 }} / {{ view?.total ?? 0 }}</span>
+            <span class="cat-count">{{ view?.lanes.length ?? 0 }}</span>
           </button>
           <div
             v-for="category in categories"
@@ -824,6 +845,7 @@ async function copyExport(text: string): Promise<void> {
             @dragstart="startCategoryDrag(category.id)"
             @dragover="onCategoryRowDragOver(category.id, $event)"
             @dragleave="onCategoryRowDragLeave"
+            @dragend="endCategoryDrag"
             @drop="onCategoryRowDrop(category.id, $event)"
           >
             <button
@@ -850,7 +872,7 @@ async function copyExport(text: string): Promise<void> {
               </button>
               <span class="cat-dot" :style="{ background: category.color }" />
               <span class="cat-name">{{ category.name }}</span>
-              <span class="cat-count">{{ category.done }} / {{ category.total }}</span>
+              <span class="cat-count">{{ category.laneCount }}</span>
             </button>
           </div>
           <button

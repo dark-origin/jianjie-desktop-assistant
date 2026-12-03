@@ -47,17 +47,37 @@ const emit = defineEmits<{
 /** 是否为锁屏型提醒，决定底部预览按钮。 */
 const isLock = computed(() => props.reminder.kind === 'lock');
 
-/** 「默认音频」选项文案：带上默认声源的名字，用户不用回管理页确认。 */
-const defaultNoiseLabel = computed(() => {
-  const item = props.noiseItems.find((noise) => noise.id === props.noiseDefaultId);
-  return item ? `默认音频（${item.name}）` : '';
-});
-
 /** 背景音乐下拉的当前取值：关开关即「默认不播放」，特殊值与声源 id 直读。 */
 const noiseSelect = computed(() => {
   const reminder = props.reminder;
   if (!reminder.noiseEnabled) return '';
   return reminder.noiseId || 'default';
+});
+
+/**
+ * 背景音乐下拉的选项：按来源分组显示。
+ *
+ * 空值就是「默认不播放」，不另设「请选择」；固定音频直接列出名称（含默认那条）；
+ * 随机播放与默认跟随归到同一组，避免用户误以为选不到具体声源。
+ */
+const noiseOptions = computed<{ label: string; options: { value: string; label: string }[] }[]>(() => {
+  const fixed = props.noiseItems.map((item) => ({
+    value: item.id,
+    label: item.id === props.noiseDefaultId ? `${item.name}（默认）` : item.name,
+  }));
+  const groups = [
+    {
+      label: '播放方式',
+      options: [
+        { value: '', label: '默认不播放' },
+        { value: 'random-noise', label: '随机播放' },
+      ],
+    },
+  ];
+  if (fixed.length) {
+    groups.push({ label: '固定音频', options: fixed });
+  }
+  return groups;
 });
 
 /** 读取名称输入框的文本并交给命令。 */
@@ -120,10 +140,18 @@ function onName(event: Event): void {
           aria-label="背景音乐"
           @change="(value: string) => emit('field', 'noiseId', value)"
         >
-          <el-option value="" label="默认不播放" />
-          <el-option value="random-noise" label="随机播放" />
-          <el-option value="default" v-if="defaultNoiseLabel" :label="defaultNoiseLabel" />
-          <el-option v-for="item in noiseItems" :key="item.id" :value="item.id" :label="item.name" />
+          <el-option-group
+            v-for="group in noiseOptions"
+            :key="group.label"
+            :label="group.label"
+          >
+            <el-option
+              v-for="option in group.options"
+              :key="`${group.label}-${option.value}`"
+              :value="option.value"
+              :label="option.label"
+            />
+          </el-option-group>
           <el-option v-if="!noiseItems.length" value="default" label="尚未添加音频" disabled />
         </el-select>
       </div>

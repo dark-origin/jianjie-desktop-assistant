@@ -1,0 +1,137 @@
+/**
+ * 托盘面板样式：自绘的托盘右键小窗，参考 WPS 的托盘面板。
+ *
+ * 外层 mask 透明并铺满窗口，用来接收「点面板外收起」；面板本身是圆角浮层，
+ * 顶部品牌区、中间功能列表、底部退出，配色沿用主题变量。
+ */
+.tray-panel-mask {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  background: transparent;
+}
+
+.tray-panel {
+  width: 248px;
+  margin: 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #e3e5e3);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 8%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: trayPopIn 160ms var(--ease, cubic-bezier(0.2, 0.8, 0.3, 1));
+  user-select: none;
+}
+
+@keyframes trayPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tray-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 10px;
+}
+
+.tray-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #07c160, #0a9f52);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  flex: none;
+}
+
+.tray-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tray-title strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.tray-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tray-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #07c160;
+}
+
+.tray-status[data-paused='true'] i {
+  background: #e04f3f;
+}
+
+.tray-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tray-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+
+.tray-item:hover {
+  background: var(--accent-soft, rgba(7, 193, 96, 0.12));
+  color: var(--accent-text, #0a7a41);
+}
+
+.tray-item svg {
+  flex: none;
+  opacity: 0.78;
+}
+
+.tray-divider {
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--border, #e3e5e3);
+}
+
+.tray-quit:hover {
+  background: var(--danger-bg, #fbeeee);
+  color: var(--danger, #b33131);
+}

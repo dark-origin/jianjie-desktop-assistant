@@ -400,7 +400,9 @@ pub struct CategoryView {
     pub color: String,
     /// 是否折叠。
     pub folded: bool,
-    /// 该类下已完成任务总数（跨分组汇总）。
+    /// 该类下分组数（导航栏右侧显示的数量）。
+    pub lane_count: usize,
+    /// 该类下已完成任务总数。
     pub done: usize,
     /// 该类下任务总数。
     pub total: usize,
@@ -782,6 +784,7 @@ fn category_views(board: &BoardData, lanes: &[LaneView]) -> Vec<CategoryView> {
             name: category.name.clone(),
             color: category.color.clone(),
             folded: category.folded,
+            lane_count: 0,
             done: 0,
             total: 0,
             lane_ids: Vec::new(),
@@ -794,6 +797,7 @@ fn category_views(board: &BoardData, lanes: &[LaneView]) -> Vec<CategoryView> {
         };
         views[index].done += lane.done;
         views[index].total += lane.total;
+        views[index].lane_count += 1;
         views[index].lane_ids.push(lane.id.clone());
     }
     let uncategorized = lanes
@@ -805,6 +809,7 @@ fn category_views(board: &BoardData, lanes: &[LaneView]) -> Vec<CategoryView> {
             name: "未分类".to_string(),
             color: "#6B6B6B".to_string(),
             folded: false,
+            lane_count: 0,
             done: 0,
             total: 0,
             lane_ids: Vec::new(),
@@ -815,6 +820,7 @@ fn category_views(board: &BoardData, lanes: &[LaneView]) -> Vec<CategoryView> {
         {
             view.done += lane.done;
             view.total += lane.total;
+            view.lane_count += 1;
             view.lane_ids.push(lane.id.clone());
         }
         views.push(view);

@@ -57,6 +57,25 @@
   text-decoration: underline;
 }
 
+/* 任务标题下方的一排小工具：清理标题在左，当前时间靠右。 */
+.task-title-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-title-tools .task-time-label {
+  margin-inline-start: auto;
+}
+
+/* 标题含换行符或 Markdown 标记时的红色提示。 */
+.task-title-issue {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--danger, #b33131);
+}
+
 /* 置顶状态使用主题强调色，未置顶沿用标题栏默认色。 */
 .wc[data-act="window-always-on-top"][aria-pressed="true"] {
   background: var(--accent-soft);
@@ -144,6 +163,19 @@
 .cat-resizer:hover {
   background: var(--panel-active, rgba(7, 193, 96, 0.2));
   border-radius: 4px;
+}
+/* 分类栏顶部一行：标题与收起按钮。 */
+.cat-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 6px 6px;
+}
+.cat-nav-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #888);
+  letter-spacing: 0.04em;
 }
 /* 折叠侧栏后留下的展开按钮。 */
 .cat-nav-toggle {

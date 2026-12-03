@@ -810,6 +810,20 @@ pub fn todo_reorder(
     }
 }
 
+/// 检查任务标题：判断是否含换行符或 Markdown 标记，并返回清洗后的标题。
+///
+/// 只做检查与文本返回，不改看板数据；界面拿 `hasIssue` 决定要不要显示红色提示，
+/// 拿 `cleaned` 回应「清理标题」按钮。
+#[tauri::command]
+pub fn task_title_check(title: String) -> Value {
+    let inspected = task_tree::inspect_task_title(&title);
+    json!({
+        "hasIssue": inspected.has_issue,
+        "cleaned": inspected.cleaned,
+        "message": inspected.message,
+    })
+}
+
 /// 保存任务标题；标题为空时返回失败，界面保持弹窗打开。
 #[tauri::command]
 pub fn task_save(

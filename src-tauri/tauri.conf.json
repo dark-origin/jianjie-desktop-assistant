@@ -113,6 +113,21 @@
         "resizable": false,
         "visible": false,
         "focus": false
+      },
+      {
+        "label": "tray",
+        "url": "index.html?win=tray",
+        "title": "简颉 - 托盘",
+        "width": 264,
+        "height": 420,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": true
       }
     ],
     "security": {

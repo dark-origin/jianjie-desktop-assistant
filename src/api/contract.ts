@@ -217,7 +217,10 @@ export const COMMAND_GROUPS = {
     'category-name',
     'category-save',
     'category-fold',
+    'category-move',
     'lane-categorize',
+    'lane-edit',
+    'task-title-check',
     'window-always-on-top',
   ],
   today: [
