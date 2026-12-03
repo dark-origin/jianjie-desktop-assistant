@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import type { LibraryItem } from '../../api/types';
+import type { Unsubscribe } from '../../api/events';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { confirm } from '../../composables/useConfirm';
 import AppIcon from '../../components/AppIcon.vue';
@@ -53,11 +54,21 @@ function run(name: string, args: Record<string, unknown>): void {
   void library.dispatch(name, args);
 }
 
-onMounted(() => {
+/** 订阅库变更事件；重扫、导入、删除后由 `library://changed` 刷新列表。 */
+let unsubLibrary: Unsubscribe | null = null;
+
+onMounted(async () => {
   run('lib-search', { kind: props.kind, query: '', reset: true });
+  // 打开页签时先拉一次最新视图，再触发目录重扫并订阅变更事件，
+  // 重扫完成后由 `library://changed` 把目录内最新文件载入列表。
+  if (!library.state) await library.load();
+  library.rescan();
+  unsubLibrary = await library.onEvent();
 });
 
 onBeforeUnmount(() => {
+  unsubLibrary?.();
+  unsubLibrary = null;
   closeMenu();
 });
 

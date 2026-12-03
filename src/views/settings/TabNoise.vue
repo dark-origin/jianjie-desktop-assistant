@@ -38,7 +38,6 @@ const previewVolume = computed(() => settings.state?.config.volume ?? 60);
 const importing = ref(false);
 /** 音频变更事件的取消订阅函数。 */
 let unsubNoise: Unsubscribe | null = null;
-
 /**
  * 发一条音频命令。
  *
@@ -130,8 +129,21 @@ function sizeText(size: number): string {
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
+/** 在系统文件管理器里打开音频数据目录。 */
+function openDir(): void {
+  void run('noise_open_dir');
+}
+
+/** 重新读取音频数据目录：目录内全部音频文件重新入列表。 */
+function refresh(): void {
+  void run('noise_rescan');
+}
+
 onMounted(async () => {
+  // 打开页签时先拉一次最新视图，再重扫音频目录并订阅变更事件，
+  // 重扫完成后由 `noise://changed` 把目录内最新文件载入列表。
   if (!noise.state) await noise.load();
+  void run('noise_rescan');
   // 导入、删除、设默认后由 noise://changed 立即刷新列表。
   unsubNoise = await noise.onEvent();
 });
@@ -152,7 +164,7 @@ onBeforeUnmount(() => {
       音频在锁屏和提醒弹窗里按提醒配置自动播放。点击「导入音频」可一次多选多个文件，导入后出现在列表里，供提醒选择和设为默认。
       支持格式：MP3、WAV、OGG、M4A、FLAC；单个文件不超过 20MB。
     </p>
-    <div class="noise-bar">
+      <div class="noise-bar">
       <button
         type="button"
         class="btn btn-ghost btn-sm"
@@ -163,6 +175,23 @@ onBeforeUnmount(() => {
         <AppIcon name="plus" :size="12" /> {{ importing ? '导入中…' : '导入音频' }}
       </button>
       <div class="grow"></div>
+      <button
+        type="button"
+        class="btn btn-quiet btn-sm"
+        data-act="noise-refresh"
+        aria-label="刷新音频列表"
+        @click="refresh"
+      >
+        刷新
+      </button>
+      <button
+        type="button"
+        class="btn btn-quiet btn-sm"
+        data-act="noise-open-dir"
+        @click="openDir"
+      >
+        打开目录
+      </button>
       <span class="hint" id="noise-count">{{ items.length }} 个声源</span>
     </div>
     <div class="noise-list" id="noise-list">

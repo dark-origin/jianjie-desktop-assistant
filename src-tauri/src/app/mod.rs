@@ -49,6 +49,8 @@ pub fn build() -> Builder<tauri::Wry> {
             commands::noise_cmd::noise_import,
             commands::noise_cmd::noise_delete,
             commands::noise_cmd::noise_default,
+            commands::noise_cmd::noise_rescan,
+            commands::noise_cmd::noise_open_dir,
             commands::data_cmd::data_pull,
             commands::data_cmd::data_commit,
             commands::scheduler_cmd::scheduler_get,
