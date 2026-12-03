@@ -79,7 +79,7 @@ fn sample_data() -> SharedData {
             default_video_id: Some("v1".into()),
         },
         templates: json!([{ "id": "tpl-1", "name": "深度工作" }]),
-        board: json!({ "lanes": [], "lines": 2, "laneWidth": 320 }),
+        board: json!({ "lanes": [], "laneWidth": 320 }),
         today: json!({ "items": [{ "id": "task-1", "title": "写周报" }] }),
     }
 }
@@ -191,7 +191,6 @@ fn save_domains_writes_yaml_files_and_reloads() {
         for file_name in [
             config_repo::FILE_NAME,
             reminder_repo::FILE_NAME,
-            board_repo::FILE_NAME,
             today_repo::FILE_NAME,
             task_repo::TEMPLATES_FILE,
         ] {
@@ -201,6 +200,10 @@ fn save_domains_writes_yaml_files_and_reloads() {
             );
             assert!(file_name.ends_with(".yml"), "{file_name} 应是 YAML 文件名");
         }
+        assert!(
+            config_dir.join(board_repo::FILE_NAME).is_file(),
+            "看板应写成 board.json"
+        );
 
         assert!(!has_legacy_db_file(&home), "看板与今日清单不再落 SQLite");
         assert!(
@@ -222,6 +225,14 @@ fn save_domains_writes_yaml_files_and_reloads() {
         let mut expected = data.clone();
         expected.library.items.clear();
         expected.library.default_video_id = None;
+        // 看板现在走嵌套 JSON（一级分类 → 二级分组），读回会补上版本内的默认字段；
+        // 其余域逐字比对，看板只比对内容本身。
+        assert_eq!(loaded.board.get("lanes"), expected.board.get("lanes"));
+        assert_eq!(
+            loaded.board.get("laneWidth"),
+            expected.board.get("laneWidth")
+        );
+        expected.board = loaded.board.clone();
         assert_eq!(loaded, expected, "落盘再读回应与内存数据一致");
     });
 }
@@ -239,7 +250,7 @@ fn save_domains_skips_unchanged_domains() {
 
         assert!(
             config_dir.join(board_repo::FILE_NAME).is_file(),
-            "只写看板应写出 board.yml"
+            "只写看板应写出 board.json"
         );
         assert!(
             !config_dir.join(today_repo::FILE_NAME).exists(),
@@ -260,9 +271,18 @@ fn save_domains_skips_unchanged_domains() {
         assert!(!has_legacy_db_file(&home), "不应留下旧版 SQLite 存档");
 
         let board = board_repo::load(&config_dir)
-            .expect("应能读回 board.yml")
+            .expect("应能读回 board.json")
             .expect("文件应存在");
-        assert_eq!(board, data.board, "board.yml 应含当前看板");
+        assert_eq!(
+            board.get("lanes"),
+            data.board.get("lanes"),
+            "board.json 应含当前看板分组"
+        );
+        assert_eq!(
+            board.get("laneWidth"),
+            data.board.get("laneWidth"),
+            "看板宽度应原样读回"
+        );
     });
 }
 
@@ -277,7 +297,7 @@ fn legacy_todo_yml_is_read_until_split_files_exist() {
         store.init(data.clone());
         let domains: Vec<String> = DOMAINS.iter().map(|name| (*name).to_string()).collect();
         store.save_domains(&domains).expect("全量落盘");
-        fs::remove_file(config_dir.join(board_repo::FILE_NAME)).expect("删 board.yml");
+        fs::remove_file(config_dir.join(board_repo::FILE_NAME)).expect("删 board.json");
         fs::remove_file(config_dir.join(today_repo::FILE_NAME)).expect("删 today.yml");
         fs::write(
             config_dir.join("todo.yml"),
@@ -289,8 +309,8 @@ fn legacy_todo_yml_is_read_until_split_files_exist() {
             .expect("应能读回")
             .expect("旧存档存在时应返回数据");
         assert_eq!(
-            loaded.board,
-            json!({ "lanes": [] }),
+            loaded.board.get("lanes"),
+            Some(&json!([])),
             "看板应来自旧 todo.yml"
         );
         assert_eq!(
@@ -352,7 +372,7 @@ fn load_from_fills_missing_side_with_empty_data() {
             &config_dir,
             &json!({ "lanes": [{ "id": "l1", "name": "甲", "color": "#07C160", "tasks": [], "mode": "card", "folded": false }], "laneWidth": 320, "hideDone": false }),
         )
-        .expect("写 board.yml");
+        .expect("写 board.json");
 
         let loaded = SharedStore::load_from()
             .expect("单边缺失不应报错")
@@ -430,32 +450,98 @@ fn reminders_file_round_trips_as_reminders_yml() {
 }
 
 #[test]
-fn board_file_round_trips_as_board_yml() {
+fn board_file_round_trips_as_board_json() {
     let dir = temp_dir("board-roundtrip");
-    // 字符串里装数字与布尔值时，落盘再读回必须仍是字符串，不能被 YAML 解析改写。
+    // 字符串里装数字与布尔值时，落盘再读回必须仍是字符串，不能被 JSON 解析改写。
     let board = json!({
         "lanes": [{
             "id": "lane-1",
             "tasks": [{ "title": "100", "due": "2026-11-20", "flag": "true" }],
         }],
-        "lines": 2,
         "laneWidth": 320,
     });
 
-    board_repo::save(&dir, &board).expect("写 board.yml");
-    assert!(dir.join("board.yml").is_file(), "应写成 board.yml");
+    board_repo::save(&dir, &board).expect("写 board.json");
+    assert!(dir.join("board.json").is_file(), "应写成 board.json");
+
+    // 落盘文件是「一级分类 → 二级分组」的嵌套结构，且未分类分组的 id 固定。
+    let text = fs::read_to_string(dir.join("board.json")).expect("读 board.json");
+    let file: Value = serde_json::from_str(&text).expect("应是合法 JSON");
+    assert_eq!(file["version"], 2, "新版结构带版本号");
+    let groups = file["categories"][0]["groups"]
+        .as_array()
+        .expect("分类下应有二级分组");
+    assert_eq!(groups[0]["id"], "lane-1", "分组落在二级位置");
+    assert_eq!(file["categories"][0]["id"], "uncategorized");
 
     let loaded = board_repo::load(&dir)
         .expect("应能读回")
         .expect("文件应存在");
-    assert_eq!(loaded, board, "看板落盘再读回应一致");
-
     let task = &loaded["lanes"][0]["tasks"][0];
     assert_eq!(task["title"], "100", "数字样字符串应原样保留");
     assert_eq!(task["due"], "2026-11-20", "日期字符串应原样保留");
     assert_eq!(task["flag"], "true", "布尔样字符串应原样保留");
     assert!(task["title"].is_string(), "title 应仍是字符串");
     assert!(task["flag"].is_string(), "flag 应仍是字符串");
+    assert_eq!(loaded["laneWidth"], 320, "宽度应原样保留");
+    assert!(
+        loaded["lanes"][0].get("row").is_none(),
+        "旧版行号字段不应再出现"
+    );
+}
+
+/// 旧版 `board.yml` 存在时应迁移成 `board.json`，且分类归属保留。
+#[test]
+fn legacy_board_yml_migrates_to_nested_json() {
+    let dir = temp_dir("board-migrate");
+    fs::write(
+        dir.join("board.yml"),
+        "lanes:\n  - id: l1\n    name: 甲\n    tasks:\n      - id: i1\n        title: 任务\ntasks: []\ncategories:\n  - id: c1\n    name: 工作\n    color: '#576B95'\nassignments:\n  - laneId: l1\n    categoryId: c1\nlaneWidth: 400\n",
+    )
+    .expect("写旧版 board.yml");
+
+    let loaded = board_repo::load(&dir)
+        .expect("应能读回")
+        .expect("旧文件应被读到");
+    assert_eq!(loaded["lanes"][0]["id"], "l1", "分组应保留");
+    assert_eq!(loaded["categories"][0]["id"], "c1", "分类应保留");
+    assert_eq!(loaded["assignments"][0]["categoryId"], "c1", "归属应保留");
+    assert!(
+        dir.join("board.json").is_file(),
+        "迁移后应立即写出 board.json"
+    );
+    let text = fs::read_to_string(dir.join("board.json")).expect("读 board.json");
+    assert!(!text.contains("lineWidth"), "文件应是合法 JSON");
+    let file: Value = serde_json::from_str(&text).expect("应是合法 JSON");
+    assert_eq!(file["categories"][0]["groups"][0]["id"], "l1");
+}
+
+/// 迁移时从旧任务 id 回填创建/完成时间；解析不出时间的任务保持不写。
+#[test]
+fn legacy_board_migration_backfills_task_times() {
+    let dir = temp_dir("board-backfill");
+    fs::write(
+        dir.join("board.yml"),
+        "lanes:\n  - id: l1\n    name: 甲\n    tasks:\n      - id: i17963055858940\n        title: 新建任务\n        done: false\n      - id: i17963055858941\n        title: 已完成任务\n        done: true\n      - id: t1\n        title: 无时间任务\n        done: false\n",
+    )
+    .expect("写旧版 board.yml");
+
+    let loaded = board_repo::load(&dir)
+        .expect("应能读回")
+        .expect("旧文件应被读到");
+    let tasks = loaded["lanes"][0]["tasks"]
+        .as_array()
+        .expect("应有任务列表");
+    assert_eq!(tasks[0]["createdAt"], 1_796_305_585_894_i64);
+    assert!(
+        tasks[0].get("completedAt").is_none(),
+        "未完成任务没有完成时间"
+    );
+    assert_eq!(tasks[1]["completedAt"], 1_796_305_585_894_i64);
+    assert!(
+        tasks[2].get("createdAt").is_none(),
+        "解析不出时间的任务不写字段"
+    );
 }
 
 #[test]

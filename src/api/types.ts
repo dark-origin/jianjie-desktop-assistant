@@ -334,12 +334,20 @@ export interface TaskItem {
   level: TaskLevel;
   /** 是否完成。 */
   done: boolean;
+  /** 创建时间，毫秒时间戳；旧数据可能没有。 */
+  createdAt?: number;
+  /** 完成时间，毫秒时间戳；未完成时没有。 */
+  completedAt?: number;
 }
 
 /** 任务在界面上的视图项，附带子任务完成进度。 */
 export interface TaskView extends TaskItem {
   /** 直接子任务的完成情况，没有子任务时为 `null`。 */
   children: { done: number; total: number } | null;
+  /** 创建时间，毫秒时间戳；旧数据可能没有。 */
+  createdAt?: number;
+  /** 完成时间，毫秒时间戳；未完成时没有。 */
+  completedAt?: number;
 }
 
 /** 今日任务模板。 */
@@ -401,6 +409,8 @@ export interface LaneView {
   done: number;
   /** 任务总数。 */
   total: number;
+  /** 当前分组序列化后的 Markdown 文本，卡片与 Markdown 两种写法共用。 */
+  mdText?: string;
 }
 
 /** 看板类别视图：导航栏里的一行。 */

@@ -29,14 +29,6 @@ const board = useBoardStore();
 const view = computed<BoardLaneState | null>(() => board.state as BoardLaneState | null);
 /** 分组列表（全部）。 */
 const lanes = computed<LaneState[]>(() => view.value?.lanes ?? []);
-/** 每个分组所在列的序号（从 1 开始），等于它在 `lanes` 里的下标 + 1。 */
-const columns = computed<Map<string, number>>(() => {
-  const result = new Map<string, number>();
-  lanes.value.forEach((lane, index) => result.set(lane.id, index + 1));
-  return result;
-});
-/** 网格列数：分组固定单行，列数即显示中的分组数。 */
-const columnCount = computed(() => Math.max(1, visibleLanes.value.length));
 /** 分组管理草稿。 */
 const groupRows = computed<GroupRow[]>(() => view.value?.groupDraft ?? []);
 /** 类别管理草稿。 */
@@ -226,6 +218,21 @@ const visibleLanes = computed<LaneState[]>(() => {
   const ids = new Set(category.laneIds);
   return lanes.value.filter((lane) => ids.has(lane.id));
 });
+
+/**
+ * 每个可见分组所在列的序号（从 1 开始），按当前筛选结果重新连续编号。
+ *
+ * 必须基于 `visibleLanes` 而不是全部分组：跨分类拖动后，被筛掉的分组若仍占着
+ * 原来的列号，剩下的分组就会从第 3、第 4 列开始显示，留下空位。
+ */
+const columns = computed<Map<string, number>>(() => {
+  const result = new Map<string, number>();
+  visibleLanes.value.forEach((lane, index) => result.set(lane.id, index + 1));
+  return result;
+});
+
+/** 网格列数：分组固定单行，列数即显示中的分组数。 */
+const columnCount = computed(() => Math.max(1, visibleLanes.value.length));
 
 const taskRef = ref<InstanceType<typeof TaskEditDialog> | null>(null);
 const exportRef = ref<InstanceType<typeof MdExportDialog> | null>(null);

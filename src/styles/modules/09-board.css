@@ -57,7 +57,7 @@
   text-decoration: underline;
 }
 
-/* 任务标题下方的一排小工具：清理标题在左，当前时间靠右。 */
+/* 任务标题下方的一排小工具：当前时间靠右；「合规」在弹窗底部保存左侧。 */
 .task-title-tools {
   display: flex;
   align-items: center;

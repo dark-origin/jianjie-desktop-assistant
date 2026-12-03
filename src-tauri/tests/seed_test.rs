@@ -146,8 +146,8 @@ fn first_launch_seeds_archive_files() {
         let settings = home.join("config").join(config_repo::FILE_NAME);
         assert!(settings.is_file(), "首启应写出 config/settings.yml");
         assert!(
-            home.join("config/board.yml").is_file(),
-            "首启应写出 config/board.yml"
+            home.join("config/board.json").is_file(),
+            "首启应写出 config/board.json"
         );
         assert!(
             home.join("config/today.yml").is_file(),
@@ -172,6 +172,11 @@ fn first_launch_seeds_archive_files() {
         let loaded = SharedStore::load_from()
             .expect("应能读回")
             .expect("首启落盘后应能恢复完整存档");
-        assert_eq!(loaded, seed::shared(), "读回的存档应与种子一致");
+        // 看板改成嵌套 JSON 落盘后，读回会带上固定的结构字段；其余域逐字比对。
+        let seeded = seed::shared();
+        assert_eq!(loaded.board.get("lanes"), seeded.board.get("lanes"));
+        let mut loaded = loaded;
+        loaded.board = seeded.board.clone();
+        assert_eq!(loaded, seeded, "读回的存档应与种子一致");
     });
 }

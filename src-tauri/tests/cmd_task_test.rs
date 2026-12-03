@@ -964,3 +964,37 @@ fn reorder_to_anchor_same_place_is_unchanged() {
         "放回原位应报告无变化"
     );
 }
+
+/// 任务时间戳：创建时间只在缺失时补，完成时间随完成状态增删（对应需求「任务要有
+/// 创建时间与完成时间」）。
+#[test]
+fn stamp_times_writes_created_and_completed_once() {
+    let mut items = items_of(&json!([
+        { "id": "a", "title": "甲", "level": 1, "done": false },
+        { "id": "b", "title": "乙", "level": 1, "done": true }
+    ]));
+
+    task_shared::stamp_times(&mut items, 1_700_000_000_000);
+    assert_eq!(items[0].created_at(), Some(1_700_000_000_000));
+    assert_eq!(items[0].completed_at(), None, "未完成任务没有完成时间");
+    assert_eq!(items[1].created_at(), Some(1_700_000_000_000));
+    assert_eq!(
+        items[1].completed_at(),
+        Some(1_700_000_000_000),
+        "已完成任务补完成时间"
+    );
+
+    // 再次提交不改写已有创建时间；取消完成后清掉完成时间。
+    items[1].done = false;
+    task_shared::stamp_times(&mut items, 1_800_000_000_000);
+    assert_eq!(
+        items[1].created_at(),
+        Some(1_700_000_000_000),
+        "创建时间应保留首次写入的值"
+    );
+    assert_eq!(items[1].completed_at(), None, "取消完成应清掉完成时间");
+
+    let view = task_shared::task_views(&items);
+    assert_eq!(view[1].created_at, Some(1_700_000_000_000));
+    assert_eq!(view[1].completed_at, None, "完成时间不进视图");
+}

@@ -43,6 +43,111 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainEr
     })
 }
 
+/// 读取并反序列化 JSON 文件。
+///
+/// # Errors
+///
+/// 文件存在但无法读取或内容不是合法 JSON 时返回 [`DomainError`]；文件不存在时返回 `Ok(None)`。
+pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(io_error(path, &err)),
+    };
+    serde_json::from_str(&text).map(Some).map_err(|err| {
+        eprintln!("[repo] 解析 JSON 失败 path={}：{err}", path.display());
+        DomainError::storage(format!("JSON 解析失败：{err}"), path)
+    })
+}
+
+/// 以原子方式把值写成 JSON 文件（两空格缩进便于人工查看与 diff）。
+///
+/// # Errors
+/// 序列化失败或临时文件写入、改名失败时返回 [`DomainError`]。
+pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), DomainError> {
+    let text = serde_json::to_string_pretty(value).map_err(|err| {
+        eprintln!("[repo] 序列化 JSON 失败 path={}：{err}", path.display());
+        DomainError::storage(format!("JSON 序列化失败：{err}"), path)
+    })?;
+    write_atomic_text(path, text)
+}
+
+/// 写入前把旧文件复制为同名 `.bak`，再原子写入 JSON 新内容。
+///
+/// # Errors
+/// 备份复制失败或写入失败时返回 [`DomainError`]。
+pub fn write_json_with_backup<T: Serialize>(path: &Path, value: &T) -> Result<(), DomainError> {
+    if path.exists() {
+        let backup = backup_path_for(path);
+        fs::copy(path, &backup).map_err(|err| io_error(&backup, &err))?;
+    }
+    write_json(path, value)
+}
+
+/// 读取 JSON；正式文件损坏时退回同名 `.bak` 并打印告警。
+///
+/// # Errors
+/// 正式文件损坏且备份也不可用时，返回正式文件的原始错误。
+pub fn read_json_with_recovery<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainError> {
+    match read_json(path) {
+        Ok(value) => Ok(value),
+        Err(err) => recover_from_backup(path, err, read_json::<T>),
+    }
+}
+
+/// 通用兜底：正式文件读失败时尝试同名 `.bak`。
+fn recover_from_backup<T>(
+    path: &Path,
+    err: DomainError,
+    read: impl Fn(&Path) -> Result<Option<T>, DomainError>,
+) -> Result<Option<T>, DomainError> {
+    if !path.exists() {
+        return Err(err);
+    }
+    let backup = backup_path_for(path);
+    match read(&backup) {
+        Ok(Some(value)) => {
+            eprintln!(
+                "[repo] 已损坏，改从备份恢复 path={} backup={}：{err}",
+                path.display(),
+                backup.display()
+            );
+            Ok(Some(value))
+        }
+        Err(backup_err) => {
+            eprintln!(
+                "[repo] 主文件与备份均无法恢复 path={} backup={}：主错误={err}；备份错误={backup_err}",
+                path.display(),
+                backup.display()
+            );
+            Err(err)
+        }
+        Ok(None) => {
+            eprintln!(
+                "[repo] 主文件损坏且备份不存在 path={} backup={}：{err}",
+                path.display(),
+                backup.display()
+            );
+            Err(err)
+        }
+    }
+}
+
+/// 原子写文本：先建父目录，写 `*.tmp` 再改名覆盖正式文件。
+fn write_atomic_text(path: &Path, text: String) -> Result<(), DomainError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|err| io_error(parent, &err))?;
+    }
+    let tmp_path = temp_path_for(path);
+    fs::write(&tmp_path, text).map_err(|err| io_error(&tmp_path, &err))?;
+    fs::rename(&tmp_path, path).map_err(|err| {
+        let _ = fs::remove_file(&tmp_path);
+        io_error(path, &err)
+    })
+}
+
 /// 以原子方式把值写成 YAML 文件，覆盖同名旧文件。
 ///
 /// 父目录不存在时先创建，避免首次落盘失败。
@@ -55,17 +160,7 @@ pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> Result<(), DomainErro
         eprintln!("[repo] 序列化 YAML 失败 path={}：{err}", path.display());
         DomainError::storage(format!("YAML 序列化失败：{err}"), path)
     })?;
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent).map_err(|err| io_error(parent, &err))?;
-    }
-    let tmp_path = temp_path_for(path);
-    fs::write(&tmp_path, text).map_err(|err| io_error(&tmp_path, &err))?;
-    fs::rename(&tmp_path, path).map_err(|err| {
-        let _ = fs::remove_file(&tmp_path);
-        io_error(path, &err)
-    })
+    write_atomic_text(path, text)
 }
 
 /// 写入前把旧文件复制为同名 `.bak`，再原子写入新内容。
@@ -93,36 +188,7 @@ pub fn write_yaml_with_backup<T: Serialize>(path: &Path, value: &T) -> Result<()
 pub fn read_yaml_with_recovery<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, DomainError> {
     match read_yaml(path) {
         Ok(value) => Ok(value),
-        Err(err) if path.exists() => {
-            let backup = backup_path_for(path);
-            match read_yaml::<T>(&backup) {
-                Ok(Some(value)) => {
-                    eprintln!(
-                        "[repo] {} 已损坏，改从备份 {} 恢复：{err}",
-                        path.display(),
-                        backup.display()
-                    );
-                    Ok(Some(value))
-                }
-                Err(backup_err) => {
-                    eprintln!(
-                        "[repo] 主文件与备份均无法恢复 path={} backup={}：主错误={err}；备份错误={backup_err}",
-                        path.display(),
-                        backup.display()
-                    );
-                    Err(err)
-                }
-                Ok(None) => {
-                    eprintln!(
-                        "[repo] 主文件损坏且备份不存在 path={} backup={}：{err}",
-                        path.display(),
-                        backup.display()
-                    );
-                    Err(err)
-                }
-            }
-        }
-        Err(err) => Err(err),
+        Err(err) => recover_from_backup(path, err, read_yaml::<T>),
     }
 }
 

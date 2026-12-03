@@ -111,6 +111,12 @@ fn edit_board<T>(
     task_shared::update_domain(app, Domain::Board, |value| {
         let mut board = task_shared::parse_board(value)?;
         let out = apply(&mut board)?;
+        // 任务时间戳统一在看板提交前补齐：新建任务补创建时间，勾选完成补完成时间，
+        // 取消完成清掉完成时间。旧存档缺字段时也在这一固定点补全。
+        let now = engine::now_ms();
+        for lane in &mut board.lanes {
+            task_shared::stamp_times(&mut lane.tasks, now);
+        }
         *value = board_payload(&board)?;
         Ok(out)
     })
@@ -813,7 +819,7 @@ pub fn todo_reorder(
 /// 检查任务标题：判断是否含换行符或 Markdown 标记，并返回清洗后的标题。
 ///
 /// 只做检查与文本返回，不改看板数据；界面拿 `hasIssue` 决定要不要显示红色提示，
-/// 拿 `cleaned` 回应「清理标题」按钮。
+/// 拿 `cleaned` 供需要时参考（当前弹窗的「合规」按钮只去回车，不依赖它）。
 #[tauri::command]
 pub fn task_title_check(title: String) -> Value {
     let inspected = task_tree::inspect_task_title(&title);

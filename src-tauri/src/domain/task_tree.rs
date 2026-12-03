@@ -261,7 +261,7 @@ pub fn inspect_task_title(raw: &str) -> TitleInspection {
     }
     let has_issue = cleaned != raw.trim();
     let message = if has_issue {
-        "标题里含有换行符或 Markdown 标记，导出时会变成别的任务行。请删掉这些字符，或点「清理标题」。".to_string()
+        "标题里含有换行符或 Markdown 标记，导出时会变成别的任务行。请删掉这些字符，或点「合规」压成一行。".to_string()
     } else {
         String::new()
     };

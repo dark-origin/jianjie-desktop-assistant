@@ -85,14 +85,9 @@ async function refreshCheck(): Promise<void> {
   titleIssue.value = result.hasIssue ? (result.message ?? '标题里有需要清理的字符。') : '';
 }
 
-/** 清掉标题里会破坏 Markdown 解析的字符，并把光标放到末尾。 */
-async function cleanTitle(): Promise<void> {
-  const result = await callCommand<TitleCheckResult | null>('task-title-check', {
-    title: draft.value,
-  });
-  if (!result || typeof result.cleaned !== 'string') return;
-  draft.value = result.cleaned;
-  titleIssue.value = '';
+/** 把标题压成一行：去掉全部回车（含 \r\n），其余字符保持不变。 */
+async function normalizeTitle(): Promise<void> {
+  draft.value = draft.value.replace(/\r\n|\r|\n/g, ' ').replace(/ {2,}/g, ' ').trim();
   await nextTick();
   titleRef.value?.focus();
   titleRef.value?.setSelectionRange(draft.value.length, draft.value.length);
@@ -174,15 +169,6 @@ defineExpose({ focusTitle, resetForNext });
           placeholder="输入任务内容，建议单行"
         />
         <div class="task-title-tools">
-          <button
-            type="button"
-            class="btn btn-quiet btn-sm"
-            data-act="task-clean-title"
-            :disabled="!titleIssue"
-            @click="cleanTitle"
-          >
-            清理标题
-          </button>
           <button type="button" class="task-time-label" data-act="task-insert-current-time" @click="appendCurrentTime">当前时间</button>
         </div>
         <p v-if="titleIssue" id="te-title-issue" class="task-title-issue" role="alert">{{ titleIssue }}</p>
@@ -199,6 +185,7 @@ defineExpose({ focusTitle, resetForNext });
       </button>
       <div class="grow"></div>
       <button type="button" class="btn btn-quiet" data-act="dlg-close" @click="emit('close')">取消</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="task-normalize-title" @click="normalizeTitle">合规</button>
       <button type="button" class="btn btn-primary" data-act="task-save" @click="submit(false)">保存</button>
     </div>
   </dialog>

@@ -88,7 +88,7 @@ pub struct TaskItem {
 }
 
 impl TaskItem {
-    /// 新建一条未完成任务。
+    /// 新建一条未完成任务；写入当前时刻作为创建时间。
     pub fn new(id: Id, title: impl Into<String>, level: u8, done: bool) -> Self {
         Self {
             id,
@@ -102,6 +102,41 @@ impl TaskItem {
     /// 层级夹到 1–3。
     pub fn depth(&self) -> u8 {
         self.level.clamp(1, MAX_TASK_DEPTH)
+    }
+
+    /// 创建时间（毫秒时间戳）；旧存档没有时为 `None`。
+    pub fn created_at(&self) -> Option<i64> {
+        self.extra.get(CREATED_AT_KEY).and_then(Value::as_i64)
+    }
+
+    /// 完成时间（毫秒时间戳）；未完成或旧存档没有时为 `None`。
+    pub fn completed_at(&self) -> Option<i64> {
+        self.extra.get(COMPLETED_AT_KEY).and_then(Value::as_i64)
+    }
+}
+
+/// 任务创建时间在附加字段里的键名，序列化后仍是任务自己的字段。
+pub const CREATED_AT_KEY: &str = "createdAt";
+
+/// 任务完成时间在附加字段里的键名。
+pub const COMPLETED_AT_KEY: &str = "completedAt";
+
+/// 按完成状态补写时间戳：未完成清掉完成时间，已完成且缺完成时间就补 `now`，
+/// 任何任务缺创建时间都补 `now`。
+pub fn stamp_times(items: &mut [TaskItem], now: i64) {
+    for item in items {
+        if item.created_at().is_none() {
+            item.extra
+                .insert(CREATED_AT_KEY.to_string(), Value::from(now));
+        }
+        if item.done {
+            if item.completed_at().is_none() {
+                item.extra
+                    .insert(COMPLETED_AT_KEY.to_string(), Value::from(now));
+            }
+        } else {
+            item.extra.remove(COMPLETED_AT_KEY);
+        }
     }
 }
 
@@ -282,6 +317,12 @@ pub struct TaskViewItem {
     pub done: bool,
     /// 直接子任务统计；没有子任务时为 `None`。
     pub children: Option<TaskStats>,
+    /// 创建时间（毫秒时间戳）；旧数据缺省时不输出。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<i64>,
+    /// 完成时间（毫秒时间戳）；未完成时不输出。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<i64>,
 }
 
 /// 今日任务视图。
@@ -671,6 +712,8 @@ pub fn task_views(items: &[TaskItem]) -> Vec<TaskViewItem> {
             level: item.depth(),
             done: item.done,
             children: stats_at(items, index),
+            created_at: item.created_at(),
+            completed_at: item.completed_at(),
         })
         .collect()
 }
