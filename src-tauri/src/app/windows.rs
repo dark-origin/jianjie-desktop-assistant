@@ -26,9 +26,9 @@ pub const TRAY_LABEL: &str = "tray";
 /// 距屏幕边缘的边距（逻辑像素）。
 const EDGE: f64 = 18.0;
 
-/// 托盘面板的逻辑尺寸。
-const TRAY_PANEL_W: f64 = 264.0;
-const TRAY_PANEL_H: f64 = 420.0;
+/// 托盘面板窗口与面板本身同尺寸，避免面板周围留透明空隙。
+const TRAY_PANEL_W: f64 = 248.0;
+const TRAY_PANEL_H: f64 = 304.0;
 
 /// 距屏幕底部的额外抬高：原型的任务栏高度减 8。
 const BOTTOM_OFFSET: f64 = 66.0;
@@ -149,10 +149,10 @@ pub fn hide_window(app: &AppHandle, label: &str) {
     }
 }
 
-/// 切换托盘面板：已显示则收起，否则贴托盘图标弹出。
+/// 切换托盘面板：已显示则收起，否则在鼠标附近弹出并贴齐工作区底边。
 ///
-/// 面板优先按鼠标位置贴左下方展开；取不到光标时退回工作区右下角，
-/// 保证任务栏在下方时面板不会跑到屏幕外。
+/// 窗口底边直接对齐工作区底边（任务栏上沿），不额外留垂直间距；
+/// 横向仍按鼠标位置定位，并限制在工作区内。
 pub fn toggle_tray_panel(app: &AppHandle) {
     let Some(window) = app.get_webview_window(TRAY_LABEL) else {
         eprintln!("[windows] 找不到托盘面板窗口");
@@ -167,12 +167,12 @@ pub fn toggle_tray_panel(app: &AppHandle) {
         let size = (TRAY_PANEL_W, TRAY_PANEL_H);
         let cursor = app.cursor_position().ok();
         let scale = window.scale_factor().unwrap_or(1.0);
-        let (cx, cy) = cursor
-            .map(|at| (at.x / scale, at.y / scale))
-            .unwrap_or((area.right() - EDGE, area.bottom() - EDGE));
-        // 面板底边对齐光标上方，左边缘与光标对齐，再夹回工作区内。
-        let x = (cx - 12.0).clamp(area.x + EDGE, area.right() - size.0 - EDGE);
-        let y = (cy - size.1 - 8.0).clamp(area.y + EDGE, area.bottom() - size.1 - EDGE);
+        let cx = cursor
+            .map(|at| at.x / scale)
+            .unwrap_or(area.right() - EDGE);
+        // 横向贴近鼠标；纵向底边与工作区底边重合，避免和任务栏之间留缝。
+        let x = (cx - 12.0).clamp(area.x, area.right() - size.0);
+        let y = area.bottom() - size.1;
         if let Err(err) = window.set_size(LogicalSize::new(size.0, size.1)) {
             eprintln!("[windows] 设置托盘面板尺寸失败：{err}");
         }

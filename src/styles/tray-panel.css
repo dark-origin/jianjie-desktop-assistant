@@ -8,22 +8,25 @@
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
+  align-items: stretch;
+  justify-content: stretch;
   background: transparent;
 }
 
 .tray-panel {
-  width: 248px;
-  margin: 6px;
-  padding: 8px;
-  border-radius: 14px;
+  /* 窗口尺寸就是面板尺寸，避免面板与窗口边缘之间留下透明间隙。 */
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border-radius: 12px;
   background: var(--panel, #fff);
   border: 1px solid var(--border, #e3e5e3);
   box-shadow: 0 18px 44px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 8%);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
+  overflow: hidden;
   animation: trayPopIn 160ms var(--ease, cubic-bezier(0.2, 0.8, 0.3, 1));
   user-select: none;
 }
@@ -44,7 +47,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px 10px;
+  padding: 10px 9px 9px;
 }
 
 .tray-mark {
@@ -95,7 +98,7 @@
 .tray-actions {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .tray-item {
@@ -103,9 +106,9 @@
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 9px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 0;
   background: none;
   color: var(--fg);
   font: inherit;
@@ -127,7 +130,7 @@
 
 .tray-divider {
   height: 1px;
-  margin: 5px 6px;
+  margin: 3px 0;
   background: var(--border, #e3e5e3);
 }
 

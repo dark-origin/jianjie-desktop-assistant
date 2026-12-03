@@ -33,16 +33,18 @@ body[data-host='tauri'] .win-body {
   min-height: 0;
 }
 
-/* 透明窗口：卡片、提示条窗口本身没有背景 */
+/* 透明窗口：卡片、提示条、托盘面板窗口本身没有背景 */
 body[data-host='tauri'][data-win='popup'],
 body[data-host='tauri'][data-win='prelock'],
-body[data-host='tauri'][data-win='toast'] {
+body[data-host='tauri'][data-win='toast'],
+body[data-host='tauri'][data-win='tray'] {
   background: transparent;
 }
 
 body[data-host='tauri'][data-win='popup'] #app,
 body[data-host='tauri'][data-win='prelock'] #app,
-body[data-host='tauri'][data-win='toast'] #app {
+body[data-host='tauri'][data-win='toast'] #app,
+body[data-host='tauri'][data-win='tray'] #app {
   background: transparent;
 }
 
