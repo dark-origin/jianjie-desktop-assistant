@@ -41,6 +41,7 @@ CREATE TABLE today_task (
     created_at   INTEGER NOT NULL, -- 创建时间，UTC Unix 毫秒。
     updated_at   INTEGER NOT NULL, -- 最近更新时间，UTC Unix 毫秒。
     completed_at INTEGER, -- 最近完成时间，UTC Unix 毫秒；未完成时为 NULL。
+    extra_json   TEXT NOT NULL DEFAULT '{}', -- 任务扩展字段 JSON 对象。
 
     FOREIGN KEY (list_date) REFERENCES today_list(list_date)
         ON DELETE CASCADE,
@@ -92,6 +93,7 @@ CREATE TABLE today_template_task (
     created_at   INTEGER NOT NULL, -- 创建时间，UTC Unix 毫秒。
     updated_at   INTEGER NOT NULL, -- 最近更新时间，UTC Unix 毫秒。
     completed_at INTEGER, -- 最近完成时间，UTC Unix 毫秒；未完成时为 NULL。
+    extra_json   TEXT NOT NULL DEFAULT '{}', -- 任务扩展字段 JSON 对象。
 
     FOREIGN KEY (template_id) REFERENCES today_template(id)
         ON DELETE CASCADE,
@@ -135,8 +137,6 @@ CREATE TABLE reminders (
     active_from        TEXT NOT NULL DEFAULT '09:00', -- 生效时段开始，24 小时制 HH:MM。
     active_to          TEXT NOT NULL DEFAULT '18:00', -- 生效时段结束，24 小时制 HH:MM。
 
-    advance_seconds    INTEGER NOT NULL DEFAULT 0, -- 锁屏预提醒提前秒数，范围 0–3600。
-    advance_unit       TEXT, -- 提前时间界面单位：sec、min、hour。
     lock_duration      INTEGER NOT NULL DEFAULT 0, -- 本提醒锁屏时长；0 表示使用全局默认。
     lock_duration_unit TEXT NOT NULL DEFAULT 'min', -- 锁屏时长单位：sec、min、hour。
     popup_hold         INTEGER NOT NULL DEFAULT 30, -- 弹窗停留时长；0 表示不自动收起。
@@ -145,7 +145,7 @@ CREATE TABLE reminders (
     title              TEXT NOT NULL DEFAULT '', -- 提醒标题。
     body               TEXT NOT NULL DEFAULT '', -- 正式提醒正文。
     content_bg         TEXT NOT NULL DEFAULT 'random', -- 背景选择 ID 或策略。
-    noise_selection    TEXT NOT NULL DEFAULT 'none', -- 背景音乐选择：none 不播放，random 随机播放，或具体声源 ID。
+    noise_selection    TEXT NOT NULL DEFAULT 'none', -- 背景音乐下拉值：none 不播放，random-noise 随机播放，其他值为固定声源 ID。
 
     sort_order         INTEGER NOT NULL, -- 提醒列表显示顺序。
     created_at         INTEGER NOT NULL, -- 创建时间，UTC Unix 毫秒。
@@ -155,7 +155,6 @@ CREATE TABLE reminders (
     CHECK (mode IN ('fixed', 'interval')),
     CHECK (enabled IN (0, 1)),
     CHECK (gap_minutes BETWEEN 5 AND 180),
-    CHECK (advance_seconds BETWEEN 0 AND 3600),
     CHECK (lock_duration >= 0),
     CHECK (popup_hold >= 0),
     CHECK (lock_duration_unit IN ('sec', 'min', 'hour')),
@@ -187,7 +186,7 @@ CREATE INDEX idx_reminder_time_reminder_order
     ON reminder_time(reminder_id, sort_order);
 ```
 
-**实现注意：**`gap_minutes` 是业务计算值，`gap_unit` 仅保留界面展示单位。视频选择不属于单条提醒配置，视频默认值由全局设置及内容库负责。`noise_selection` 用一个下拉选项值表达播放策略：`none` 表示不播放，`random` 表示随机播放，其余值作为固定声源 ID；不再拆分开关和声源字段。`time_of_day` 的严格 `HH:MM` 格式及其合法时分范围由 Rust 校验。`mode = 'fixed'` 时读取 `reminder_time`；`mode = 'interval'` 时读取 `gap_minutes` 和有效时段。
+**实现注意：**`gap_minutes` 是业务计算值，`gap_unit` 仅保留界面展示单位。视频选择不属于单条提醒配置，视频默认值由全局设置及内容库负责。`noise_selection` 用一个下拉选项值表达播放策略：`none` 表示不播放，`random-noise` 表示随机播放，其余值作为固定声源 ID；不再拆分开关和声源字段。迁移时将旧 `noise_enabled = false` 或 `noise_id = 'default'` 转成 `none`，随机值转成 `random-noise`，其他声源 ID 原样保留。`time_of_day` 的严格 `HH:MM` 格式及其合法时分范围由 Rust 校验。`mode = 'fixed'` 时读取 `reminder_time`；`mode = 'interval'` 时读取 `gap_minutes` 和有效时段。
 
 ## 4. 计划看板：`todo`
 
@@ -216,6 +215,7 @@ CREATE TABLE todo_node (
     name        TEXT NOT NULL, -- 分类名称或分组名称。
     color       TEXT NOT NULL, -- 分类或分组展示颜色。
     is_folded   INTEGER NOT NULL DEFAULT 0, -- 是否折叠：0 否，1 是。
+    mode        TEXT, -- 分组视图模式：card 或 md；分类节点为 NULL。
     sort_order  INTEGER NOT NULL, -- 同一父节点下的显示顺序。
     created_at  INTEGER NOT NULL, -- 创建时间，UTC Unix 毫秒。
     updated_at  INTEGER NOT NULL, -- 最近更新时间，UTC Unix 毫秒。
@@ -226,9 +226,9 @@ CREATE TABLE todo_node (
     CHECK (node_type IN ('category', 'group')),
     CHECK (is_folded IN (0, 1)),
     CHECK (
-        (node_type = 'category' AND parent_id IS NULL)
+        (node_type = 'category' AND parent_id IS NULL AND mode IS NULL)
         OR
-        (node_type = 'group' AND parent_id IS NOT NULL)
+        (node_type = 'group' AND parent_id IS NOT NULL AND mode IN ('card', 'md'))
     ),
     UNIQUE (parent_id, sort_order)
 ) STRICT;
@@ -251,6 +251,7 @@ CREATE TABLE todo_task (
     created_at   INTEGER NOT NULL, -- 创建时间，UTC Unix 毫秒。
     updated_at   INTEGER NOT NULL, -- 最近更新时间，UTC Unix 毫秒。
     completed_at INTEGER, -- 最近完成时间，UTC Unix 毫秒；未完成时为 NULL。
+    extra_json   TEXT NOT NULL DEFAULT '{}', -- 任务扩展字段 JSON 对象。
 
     FOREIGN KEY (group_id) REFERENCES todo_node(id)
         ON DELETE CASCADE,
@@ -276,7 +277,7 @@ CREATE INDEX idx_todo_task_parent
 
 **实现注意：**
 
-- `todo_node` 通过 `node_type` 区分分类与分组：分类的 `parent_id` 必须为 `NULL`；分组必须有父节点。读取层按父子关系组合成现有“分类 → 分组”视图，UI 展现不变。
+- `todo_node` 通过 `node_type` 区分分类与分组：分类的 `parent_id`、`mode` 必须为 `NULL`；分组必须有父节点且 `mode` 为 `card` 或 `md`。读取层按父子关系组合成现有“分类 → 分组”视图，UI 展现不变。
 - 节点树只允许“一级分类 → 分组”两层，禁止分类嵌套分类或分组下再建分组；当前 `CHECK` 不能验证父节点类型，由 Rust 校验或增加触发器。
 - `todo_task.group_id` 必须引用 `node_type = 'group'` 的节点；普通外键无法约束节点类型，由 Rust 校验或增加触发器。
 - 节点自关联外键会级联删除子分组。删除分类前应由 Rust 执行产品确认与删除策略；删除分组时任务级联删除。
@@ -300,10 +301,11 @@ CREATE INDEX idx_todo_task_parent
 ## 6. 待确认的产品语义
 
 1. **今日清单保留策略：**DDL 允许保存多日清单。当前需求主要描述「今天」的一份清单；实现前需决定跨日后保留历史，还是只保留当天并清理旧记录。
-2. **完成时间语义：**本设计保存最近一次完成时间，不保留完成历史。若需审计每次完成/取消，应另加任务状态历史表。
-3. **看板分类删除策略：**目前使用 `RESTRICT` 防止级联误删；若产品定义分类删除时将分组移动至未分类，应在 Rust 事务里先迁移分组，再删除分类。
-4. **树结构跨容器约束：**SQLite 自引用外键不能独立保证父子属于同一日期清单、模板或看板分组；应由 Rust 写入逻辑校验，或后续增加触发器。
-5. **迁移顺序：**按需求逐步执行 `today` → `reminders` → `templates` → `board`（表前缀转为 `todo`）。每阶段需另行设计旧 YAML/JSON 导入、事务、备份和回滚，不应在切换前删除旧文件。
+2. **旧任务时间戳迁移：**旧记录缺少创建时间，或已完成任务缺少完成时间时，使用迁移执行时生成的当前 UTC 毫秒时间补齐。
+3. **完成时间语义：**本设计保存最近一次完成时间，不保留完成历史。若需审计每次完成/取消，应另加任务状态历史表。
+4. **看板分类删除策略：**当前 DDL 的自关联外键使用 `ON DELETE CASCADE`，删除分类会连带删除其分组，分组下的任务也会随分组删除；应用层应在执行前明确确认。若产品要求分类删除后保留分组，则需改为 Rust 事务中先将分组移入未分类，再删除分类。
+5. **树结构跨容器约束：**SQLite 自引用外键不能独立保证父子属于同一日期清单、模板或看板分组；应由 Rust 写入逻辑校验，或后续增加触发器。
+6. **迁移顺序：**按需求逐步执行 `today` → `reminders` → `templates` → `board`（表前缀转为 `todo`）。每阶段需另行设计旧 YAML/JSON 导入、事务、备份和回滚，不应在切换前删除旧文件。
 
 ## 7. 表用途与字段备注（数据字典）
 
@@ -334,6 +336,7 @@ CREATE INDEX idx_todo_task_parent
 | `created_at` | 任务创建时间，UTC Unix 毫秒。|
 | `updated_at` | 任务最近一次持久化修改时间，UTC Unix 毫秒。|
 | `completed_at` | 最近一次勾选完成时间；未完成必须为 `NULL`。|
+| `extra_json` | 当前结构之外的任务扩展字段，JSON 对象。|
 
 #### 今日任务模板表
 
@@ -360,6 +363,7 @@ CREATE INDEX idx_todo_task_parent
 | `created_at` | 模板任务创建时间，UTC Unix 毫秒。|
 | `updated_at` | 模板任务最近一次修改时间，UTC Unix 毫秒。|
 | `completed_at` | 最近一次在模板中勾选完成的时间；未完成必须为 `NULL`。|
+| `extra_json` | 当前结构之外的任务扩展字段，JSON 对象。|
 
 
 ### 7.2 提醒表
@@ -377,8 +381,6 @@ CREATE INDEX idx_todo_task_parent
 | `gap_unit` | 界面输入/展示时使用的单位：`sec`、`min`、`hour`；实际调度以 `gap_minutes` 为准。|
 | `active_from` | 间隔提醒生效时段开始时间，`HH:MM`。|
 | `active_to` | 间隔提醒生效时段结束时间，`HH:MM`。|
-| `advance_seconds` | 锁屏前预提醒提前秒数，范围 0–3600；0 表示不预提醒。|
-| `advance_unit` | 提前时间界面单位：`sec`、`min`、`hour`；实际计算以 `advance_seconds` 为准。|
 | `lock_duration` | 本提醒锁屏时长数值；0 表示跟随全局默认时长。|
 | `lock_duration_unit` | 锁屏时长显示单位：`sec`、`min`、`hour`。|
 | `popup_hold` | 弹窗停留时长数值；0 表示不自动收起。|
@@ -386,7 +388,7 @@ CREATE INDEX idx_todo_task_parent
 | `title` | 提醒卡片/锁屏显示标题。|
 | `body` | 正式提醒正文。|
 | `content_bg` | 背景图选择标识或选择策略，例如随机值；由应用层解释。|
-| `noise_selection` | 背景音乐下拉值：`none` 不播放、`random` 随机播放，其他值为固定声源 ID。|
+| `noise_selection` | 背景音乐下拉值：`none` 不播放、`random-noise` 随机播放，其他值为固定声源 ID。|
 | `sort_order` | 提醒列表中的显示顺序。|
 | `created_at` | 提醒规则创建时间，UTC Unix 毫秒。|
 | `updated_at` | 提醒规则最近一次修改时间，UTC Unix 毫秒。|
@@ -425,6 +427,7 @@ CREATE INDEX idx_todo_task_parent
 | `name` | 分类名称或分组名称。|
 | `color` | 分类或分组展示颜色。|
 | `is_folded` | 节点是否折叠：`0` 展开、`1` 折叠。|
+| `mode` | 分组视图模式：`card` 卡片或 `md` Markdown；分类节点为 `NULL`。|
 | `sort_order` | 同一父节点下的显示顺序。|
 | `created_at` | 节点创建时间，UTC Unix 毫秒。|
 | `updated_at` | 节点最近一次修改时间，UTC Unix 毫秒。|
@@ -442,3 +445,4 @@ CREATE INDEX idx_todo_task_parent
 | `created_at` | 看板任务创建时间，UTC Unix 毫秒。|
 | `updated_at` | 看板任务最近一次修改时间，UTC Unix 毫秒。|
 | `completed_at` | 最近一次勾选完成时间；未完成必须为 `NULL`。|
+| `extra_json` | 当前结构之外的任务扩展字段，JSON 对象。|
