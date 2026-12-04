@@ -196,13 +196,21 @@
 .cat-nav-toggle:hover {
   background: var(--panel-active, rgba(7, 193, 96, 0.14));
 }
+/* 分类项与分类行都按内容宽度展开：默认的 stretch 会把子项压回侧栏宽度，
+ * 导致 overflow-x 永远没有可滚动的溢出内容。 */
+.cat-item {
+  width: max-content;
+  min-width: 100%;
+}
+
 /* 分类行：内容宽度不足时允许撑开，配合侧栏的 overflow-x 出现横向滚动，
  * 避免分类名被强行省略到无法辨认。 */
 .cat-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: max-content;
+  width: max-content;
+  min-width: 100%;
   padding: 6px 8px;
   border: none;
   border-radius: 8px;
