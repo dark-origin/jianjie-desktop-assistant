@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
- * 整屏提醒页容器：透明底、左上角返回按钮与位置标签，中央放提醒卡片。
+ * 整屏提醒页容器：透明底，中央只放一张提醒卡片。
  *
+ * 需求：弹窗时只应该有一个中间卡片，不包含左上角的返回按钮与页面标签，
+ * 所以这里不再渲染任何额外控件；标签只保留给屏幕阅读器的隐藏文本。
  * 卡片数据来自会话视图，本组件不做业务判断：统一渲染 {@link ReminderPageCard}，
  * 弹窗与预提醒只在卡片内部的内容区不同。Esc 与点卡片外空白也归这里处理。
  */
@@ -10,7 +12,6 @@ import { computed, onMounted, onUnmounted } from 'vue';
 import type { ReminderCardView } from '../../api/types';
 import { ESCAPE_PRIORITIES, registerEscape } from '../../composables/useEscapeStack';
 import { useSessionStore } from '../../stores/useSessionStore';
-import { useShellStore } from '../../stores/useShellStore';
 import ReminderPageCard from './ReminderPageCard.vue';
 
 const props = defineProps<{
@@ -19,24 +20,17 @@ const props = defineProps<{
 }>();
 
 const session = useSessionStore();
-const shell = useShellStore();
 
 /** 锁屏型卡片是预提醒页，其余是弹窗页。 */
 const isPrelock = computed(() => props.card.kind === 'lock');
-/** 左上角标签：页面形态与落点显示名。 */
+/** 页面形态与落点显示名，只给屏幕阅读器。 */
 const tagText = computed(() => `${isPrelock.value ? '预提醒页面' : '弹窗页面'} · ${props.card.positionLabel}`);
 /** 无障碍名称。 */
 const ariaLabel = computed(() => (isPrelock.value ? '预提醒页面' : '弹窗页面'));
 
-/** 收起当前页面：叉、知道了、点空白、Esc 与返回设置都走它。 */
+/** 收起当前页面：叉、知道了、点空白与 Esc 都走它。 */
 function dismiss(): void {
   void session.dispatch('session_dismiss');
-}
-
-/** 返回设置中心：先收起整屏页，再打开设置窗口。 */
-function backToSettings(): void {
-  void session.dispatch('session_dismiss');
-  void shell.dispatch('window_open', { target: 'settings' });
 }
 
 let stopEscape: (() => void) | null = null;
@@ -55,15 +49,7 @@ onUnmounted(() => {
 
 <template>
   <figure class="page-scene" id="page-scene" :aria-label="ariaLabel" @click.self="dismiss">
-    <div class="ps-top">
-      <button type="button" class="ps-back" data-act="page-back" aria-label="返回设置中心" @click="backToSettings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M15 5l-7 7 7 7" />
-        </svg>
-        返回设置
-      </button>
-      <span class="ps-tag" id="ps-tag">{{ tagText }}</span>
-    </div>
+    <span class="sr-only">{{ tagText }}</span>
     <ReminderPageCard :card="card" fullscreen />
   </figure>
 </template>
