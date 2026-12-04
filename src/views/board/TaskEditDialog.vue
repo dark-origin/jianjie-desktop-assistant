@@ -181,11 +181,11 @@ defineExpose({ focusTitle, resetForNext });
     </div>
     <div class="dlg-foot">
       <button type="button" class="btn btn-ghost" data-act="task-normalize-title" @click="normalizeTitle">合规</button>
-      <button v-if="canDelete" type="button" class="btn btn-danger btn-sm" data-act="task-delete" id="te-delete" @click="emit('delete')">
+      <button v-if="canDelete" type="button" class="btn btn-danger" data-act="task-delete" id="te-delete" @click="emit('delete')">
         删除任务
       </button>
       <div class="grow"></div>
-      <button type="button" class="btn btn-quiet" data-act="dlg-close" @click="emit('close')">取消</button>
+      <button type="button" class="btn btn-ghost" data-act="dlg-close" @click="emit('close')">取消</button>
       <button type="button" class="btn btn-primary" data-act="task-save" @click="submit(false)">保存</button>
     </div>
   </dialog>
