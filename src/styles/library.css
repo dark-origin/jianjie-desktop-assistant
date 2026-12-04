@@ -1,0 +1,261 @@
+/* ---------- library ---------- */
+.lib {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  height: 100%;
+  min-height: 0
+}
+
+.lib-main {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0
+}
+
+.lib-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap
+}
+
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center
+}
+
+.search-wrap .od-icon {
+  position: absolute;
+  left: 9px;
+  color: var(--soft);
+  pointer-events: none
+}
+
+.search-wrap .input {
+  padding-left: 29px;
+  width: 186px;
+  min-height: 30px;
+  font-size: 12.5px
+}
+
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 11px;
+  padding: 12px;
+  overflow-y: auto;
+  align-content: start
+}
+
+.cc {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms, box-shadow 140ms
+}
+
+.cc:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .07)
+}
+
+.cc[aria-selected="true"] {
+  border-color: var(--accent-deep);
+  box-shadow: 0 0 0 2px var(--accent-soft)
+}
+
+.cc-media {
+  position: relative;
+  aspect-ratio: 3/2;
+  background: var(--bg);
+  overflow: hidden;
+  display: block
+}
+
+.cc-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block
+}
+
+.cc-text-tile {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 11px;
+  background: var(--accent-soft)
+}
+
+.cc-text-tile span {
+  font-size: 10.5px;
+  color: var(--accent-text);
+  font-weight: 600;
+  letter-spacing: .06em
+}
+
+.cc-text-tile .ct-line {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg);
+  font-weight: 500
+}
+
+.cc-pack {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  background: var(--border)
+}
+
+.cc-pack img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block
+}
+
+.cc-pack .more {
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600
+}
+
+.dur {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, .62);
+  color: #fff;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums
+}
+
+.cc {
+  position: relative
+}
+
+.cc-badge {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  z-index: 2;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-deep);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .02em
+}
+
+.cc-body {
+  padding: 8px 9px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px
+}
+
+.cc-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45
+}
+
+.cc-meta {
+  font-size: 11px;
+  color: var(--muted)
+}
+
+.type-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600
+}
+
+/* library inside settings center */
+.lib-panel {
+  padding: 0;
+  overflow: hidden
+}
+
+.lib-panel .lib {
+  grid-template-columns: minmax(0, 1fr) 292px;
+  height: clamp(380px, 56vh, 560px);
+  border-radius: 12px;
+  overflow: hidden
+}
+
+@media (max-width:1080px) {
+  .lib-panel .lib {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: clamp(380px, 58vh, 560px)
+  }
+}
+
+@media (max-width:640px) {
+  .lib-panel .lib {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) 200px;
+    height: clamp(420px, 66vh, 620px)
+  }
+}
+
+/* 全宽列表布局：内容库页签去掉右侧详情区后，列表占满整个窗口。 */
+.lib-full.lib {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lib-panel .lib-full {
+  height: 100%
+}
+
+/* 卡片底部时长行：位于标题上一行。 */
+.cc-dur {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums
+}
+
+/* 内容重命名弹窗：与其它原生 dialog 同一套外观，宽度收窄成小弹窗。 */
+.lib-rename {
+  width: min(360px, calc(100vw - 48px));
+}
+
+.lib-rename .dlg-body {
+  padding: 4px 0 8px;
+}
+
+.lib-rename-error {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--danger, #b33131);
+}

@@ -1,0 +1,254 @@
+//! 提醒域规则（`domain::reminder`）的集成测试。
+//!
+//! 用例从模块内嵌单测原样迁出，测试逻辑与断言未改动，只把 `use super::*`
+//! 换成对 `jianjie_desktop_assistant_lib::domain` 的显式引用。
+
+use jianjie_desktop_assistant_lib::domain::model::{
+    DurationUnit, Reminder, ReminderKind, ReminderMode,
+};
+use jianjie_desktop_assistant_lib::domain::pick::RANDOM_CONTENT;
+use jianjie_desktop_assistant_lib::domain::reminder::{
+    DEFAULT_INTERVAL_FROM, DEFAULT_INTERVAL_TO, DEFAULT_POPUP_HOLD, DurationField, MAX_GAP_MINUTES,
+    MAX_POPUP_HOLD_SEC, MAX_TITLE_CHARS, MIN_GAP_MINUTES, REMAINING_VAR, ReminderField, add_time,
+    create, find, find_mut, insert_remaining, normalize, remove, remove_time, set_field, set_mode,
+    set_time, set_unit, title_len, truncate_title, validate,
+};
+
+fn sample(kind: ReminderKind) -> Reminder {
+    create("r1".to_string(), kind)
+}
+
+#[test]
+fn create_fills_lock_and_popup_defaults() {
+    let lock = sample(ReminderKind::Lock);
+    assert_eq!(lock.name, "新锁屏提醒");
+    assert_eq!(lock.gap, 60);
+    assert_eq!(lock.lock_duration, 0, "新建锁屏提醒跟随全局默认时长");
+    assert_eq!(lock.times, vec!["12:00".to_string()]);
+    assert_eq!(lock.popup_hold, DEFAULT_POPUP_HOLD);
+
+    let popup = sample(ReminderKind::Popup);
+    assert_eq!(popup.name, "新提醒");
+    assert_eq!(popup.gap, 45);
+    assert_eq!(popup.times, vec!["10:00".to_string()]);
+}
+
+#[test]
+fn gap_is_clamped_to_5_180_across_units() {
+    let mut reminder = sample(ReminderKind::Lock);
+    set_field(&mut reminder, ReminderField::Gap(3)).unwrap();
+    assert_eq!(reminder.gap, MIN_GAP_MINUTES);
+
+    set_field(&mut reminder, ReminderField::Gap(181)).unwrap();
+    assert_eq!(reminder.gap, MAX_GAP_MINUTES);
+
+    reminder.gap_unit = Some(DurationUnit::Sec);
+    set_field(&mut reminder, ReminderField::Gap(600)).unwrap();
+    assert_eq!(reminder.gap, 10);
+
+    reminder.gap_unit = Some(DurationUnit::Hour);
+    set_field(&mut reminder, ReminderField::Gap(5)).unwrap();
+    assert_eq!(reminder.gap, MAX_GAP_MINUTES);
+}
+
+#[test]
+fn lock_duration_is_clamped_per_reminder() {
+    let mut reminder = sample(ReminderKind::Lock);
+    set_field(&mut reminder, ReminderField::LockDuration(25)).unwrap();
+    assert_eq!(reminder.lock_duration, 25, "按提醒单独设置锁屏时长");
+
+    set_field(&mut reminder, ReminderField::LockDuration(999)).unwrap();
+    assert_eq!(reminder.lock_duration, 180, "超出上限夹到 180 分钟");
+}
+
+#[test]
+fn hour_unit_falls_back_when_not_divisible() {
+    let mut reminder = sample(ReminderKind::Lock);
+    reminder.gap = 61;
+    set_unit(&mut reminder, DurationField::Gap, DurationUnit::Hour);
+    assert_eq!(reminder.gap_unit, Some(DurationUnit::Min));
+
+    reminder.gap = 120;
+    set_unit(&mut reminder, DurationField::Gap, DurationUnit::Hour);
+    assert_eq!(reminder.gap_unit, Some(DurationUnit::Hour));
+}
+
+#[test]
+fn mode_switch_keeps_or_clears_window() {
+    let mut reminder = sample(ReminderKind::Lock);
+    set_mode(&mut reminder, ReminderMode::Fixed);
+    assert_eq!(reminder.mode, ReminderMode::Fixed);
+    assert!(reminder.from.is_empty());
+    assert!(reminder.to.is_empty());
+
+    set_mode(&mut reminder, ReminderMode::Interval);
+    assert_eq!(reminder.from, DEFAULT_INTERVAL_FROM);
+    assert_eq!(reminder.to, DEFAULT_INTERVAL_TO);
+}
+
+#[test]
+fn time_points_are_validated() {
+    let mut reminder = sample(ReminderKind::Lock);
+    reminder.times.clear();
+    let index = add_time(&mut reminder);
+    assert_eq!(index, 0);
+    assert_eq!(reminder.times, vec!["12:00".to_string()]);
+
+    set_time(&mut reminder, 0, "23:59").unwrap();
+    assert_eq!(reminder.times[0], "23:59");
+    assert_eq!(
+        set_time(&mut reminder, 0, "24:00").unwrap_err().code,
+        "invalid-time"
+    );
+    assert_eq!(
+        set_time(&mut reminder, 1, "10:00").unwrap_err().code,
+        "time-index"
+    );
+
+    reminder.times.clear();
+    assert_eq!(
+        remove_time(&mut reminder, 0).unwrap_err().code,
+        "time-index"
+    );
+    reminder.times = vec!["08:00".to_string(), "09:00".to_string()];
+    remove_time(&mut reminder, 0).unwrap();
+    assert_eq!(reminder.times, vec!["09:00".to_string()]);
+}
+
+#[test]
+fn title_truncates_at_48_chars() {
+    let long = "字".repeat(50);
+    assert_eq!(truncate_title(&long).chars().count(), MAX_TITLE_CHARS);
+    let mut reminder = sample(ReminderKind::Lock);
+    set_field(&mut reminder, ReminderField::Title(long)).unwrap();
+    assert_eq!(title_len(&reminder.title), MAX_TITLE_CHARS);
+    assert_eq!(title_len("ab字"), 3);
+}
+
+#[test]
+fn insert_remaining_respects_char_boundaries() {
+    let mut text = "还有就要休息了".to_string();
+    let caret = insert_remaining(&mut text, 2);
+    assert_eq!(text, "还有{remaining}就要休息了");
+    assert_eq!(caret, 2 + REMAINING_VAR.chars().count());
+
+    let end = insert_remaining(&mut text, 999);
+    assert!(text.ends_with(REMAINING_VAR));
+    assert_eq!(end, text.chars().count());
+}
+
+#[test]
+fn popup_hold_accepts_free_values_with_units() {
+    let mut reminder = sample(ReminderKind::Popup);
+    // 默认按分钟：15 分钟写入 900 秒。
+    set_field(&mut reminder, ReminderField::PopupHold(15)).unwrap();
+    assert_eq!(reminder.popup_hold, 900, "15 分钟应换算成 900 秒");
+
+    set_field(
+        &mut reminder,
+        ReminderField::PopupHoldUnit(DurationUnit::Sec),
+    )
+    .unwrap();
+    set_field(&mut reminder, ReminderField::PopupHold(45)).unwrap();
+    assert_eq!(reminder.popup_hold, 45, "切到秒后按秒写入");
+
+    // 超出上限夹到 3600 秒。
+    set_field(&mut reminder, ReminderField::PopupHold(9999)).unwrap();
+    assert_eq!(reminder.popup_hold, MAX_POPUP_HOLD_SEC);
+}
+
+#[test]
+fn kind_cannot_be_changed() {
+    let mut reminder = sample(ReminderKind::Lock);
+    let error = set_field(&mut reminder, ReminderField::Kind(ReminderKind::Popup)).unwrap_err();
+    assert_eq!(error.code, "kind-immutable");
+    assert_eq!(reminder.kind, ReminderKind::Lock);
+}
+
+#[test]
+fn delete_protects_last_reminder() {
+    let mut list = vec![sample(ReminderKind::Lock)];
+    assert_eq!(remove(&mut list, "r1").unwrap_err().code, "reminder-last");
+    assert_eq!(
+        remove(&mut list, "nope").unwrap_err().code,
+        "reminder-not-found"
+    );
+
+    list.push(create("r2".to_string(), ReminderKind::Popup));
+    remove(&mut list, "r1").unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, "r2");
+}
+
+#[test]
+fn normalize_repairs_legacy_values() {
+    let mut reminder = sample(ReminderKind::Popup);
+    reminder.gap = 100;
+    reminder.lock_duration = 9999;
+    reminder.popup_hold = 9999;
+    reminder.title = "字".repeat(60);
+    reminder.times = vec!["9:00".into(), "10:00".into(), "25:00".into()];
+    reminder.content_bg.clear();
+    reminder.gap_unit = Some(DurationUnit::Hour);
+
+    normalize(&mut reminder);
+    assert_eq!(reminder.gap, 100);
+    assert_eq!(reminder.lock_duration, 180);
+    assert_eq!(reminder.popup_hold, MAX_POPUP_HOLD_SEC);
+    assert_eq!(title_len(&reminder.title), MAX_TITLE_CHARS);
+    assert_eq!(reminder.times, vec!["10:00".to_string()]);
+    assert_eq!(reminder.content_bg, RANDOM_CONTENT);
+    assert_eq!(reminder.gap_unit, Some(DurationUnit::Min));
+
+    let mut fixed = sample(ReminderKind::Lock);
+    fixed.mode = ReminderMode::Fixed;
+    normalize(&mut fixed);
+    assert!(fixed.from.is_empty());
+    assert!(fixed.to.is_empty());
+}
+
+#[test]
+fn validate_catches_each_boundary() {
+    let reminder = sample(ReminderKind::Lock);
+    validate(&reminder).unwrap();
+
+    let mut bad = reminder.clone();
+    bad.gap = MIN_GAP_MINUTES - 1;
+    assert_eq!(validate(&bad).unwrap_err().code, "gap-out-of-range");
+
+    bad = reminder.clone();
+    bad.lock_duration = 181;
+    assert_eq!(
+        validate(&bad).unwrap_err().code,
+        "lock-duration-out-of-range"
+    );
+
+    bad = reminder.clone();
+    bad.popup_hold = MAX_POPUP_HOLD_SEC + 1;
+    assert_eq!(validate(&bad).unwrap_err().code, "popup-hold-out-of-range");
+
+    bad = reminder.clone();
+    bad.title = "字".repeat(MAX_TITLE_CHARS + 1);
+    assert_eq!(validate(&bad).unwrap_err().code, "title-too-long");
+
+    bad = reminder.clone();
+    bad.from = "9:00".into();
+    assert_eq!(validate(&bad).unwrap_err().code, "invalid-time");
+
+    bad = reminder.clone();
+    bad.gap_unit = Some(DurationUnit::Hour);
+    bad.gap = 30;
+    assert_eq!(validate(&bad).unwrap_err().code, "unit-mismatch");
+}
+
+#[test]
+fn find_and_find_mut_locate_by_id() {
+    let mut list = vec![
+        sample(ReminderKind::Lock),
+        create("r2".to_string(), ReminderKind::Popup),
+    ];
+    assert_eq!(find(&list, "r2").unwrap().kind, ReminderKind::Popup);
+    assert!(find(&list, "nope").is_none());
+    find_mut(&mut list, "r1").unwrap().name = "改名".into();
+    assert_eq!(list[0].name, "改名");
+}

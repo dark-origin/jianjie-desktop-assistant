@@ -1,0 +1,169 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "jianjie-desktop-assistant",
+  "version": "0.2.0",
+  "identifier": "com.jianjie.desktop",
+  "build": {
+    "beforeDevCommand": "bun run dev",
+    "devUrl": "http://localhost:1422",
+    "beforeBuildCommand": "bun run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "today",
+        "url": "index.html?win=today",
+        "title": "今日任务 - 简颉",
+        "width": 760,
+        "height": 764,
+        "minWidth": 520,
+        "minHeight": 520,
+        "center": true,
+        "decorations": false,
+        "resizable": true,
+        "visible": true,
+        "focus": true
+      },
+      {
+        "label": "settings",
+        "url": "index.html?win=settings",
+        "title": "设置中心 - 简颉",
+        "width": 1088,
+        "height": 764,
+        "minWidth": 880,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false,
+        "resizable": true,
+        "visible": false,
+        "focus": false
+      },
+      {
+        "label": "board",
+        "url": "index.html?win=board",
+        "title": "任务看板 - 简颉",
+        "width": 1180,
+        "height": 764,
+        "minWidth": 960,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false,
+        "resizable": true,
+        "visible": false,
+        "focus": false,
+        "dragDropEnabled": false
+      },
+      {
+        "label": "prelock",
+        "url": "index.html?win=prelock",
+        "title": "锁屏预提醒 - 简颉",
+        "width": 372,
+        "height": 420,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
+        "label": "popup",
+        "url": "index.html?win=popup",
+        "title": "弹窗提醒 - 简颉",
+        "width": 372,
+        "height": 420,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
+        "label": "lock",
+        "url": "index.html?win=lock",
+        "title": "健康锁屏 - 简颉",
+        "width": 1180,
+        "height": 764,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "minimizable": false,
+        "visible": false,
+        "focus": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
+      },
+      {
+        "label": "toast",
+        "url": "index.html?win=toast",
+        "title": "提示 - 简颉",
+        "width": 372,
+        "height": 120,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
+        "label": "tray",
+        "url": "index.html?win=tray",
+        "title": "简颉 - 托盘",
+        "width": 248,
+        "height": 304,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": true
+      },
+      {
+        "label": "video",
+        "url": "index.html?win=video",
+        "title": "视频播放 - 简颉",
+        "width": 1000,
+        "height": 720,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "visible": false,
+        "focus": true
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/noise/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

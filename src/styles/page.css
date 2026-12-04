@@ -1,0 +1,521 @@
+/**
+ * 桌面上的整屏提醒页：弹窗页与预提醒页共用的卡片、时钟、任务栏与说明区。
+ *
+ * 规则：`#page-scene` 透明铺满窗口，`.ps-card` 按 `data-pos` 五档定位，
+ * `data-variant` 与 `data-style` 决定显示哪一块内容。
+ * 内容照抄 OpenDesign 原型 426–492 行。
+ */
+/* ---------- standalone page: popup over desktop ---------- */
+.page-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: #F2F5F2;
+  animation: fadeIn 200ms var(--ease)
+}
+
+.page-scene[hidden] {
+  display: none
+}
+
+.ps-card-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover
+}
+
+.ps-card-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 12, 9, .30) 0%, rgba(8, 12, 9, .62) 48%, rgba(8, 12, 9, .86) 100%)
+}
+
+.ps-card {
+  position: absolute;
+  width: min(620px, calc(100vw - 40px));
+  border-radius: 16px;
+  overflow: hidden;
+  background: #141A16;
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, .38);
+  z-index: 3;
+  animation: popIn 240ms var(--ease)
+}
+
+.ps-card[data-pos="bottomRight"] {
+  right: 24px;
+  bottom: 80px
+}
+
+.ps-card[data-pos="bottomLeft"] {
+  left: 24px;
+  bottom: 80px
+}
+
+.ps-card[data-pos="topRight"] {
+  right: 24px;
+  top: 66px
+}
+
+.ps-card[data-pos="topLeft"] {
+  left: 24px;
+  top: 66px
+}
+
+.ps-card[data-pos="center"] {
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%
+}
+
+.ps-inner {
+  position: relative;
+  z-index: 2;
+  padding: 26px 26px 22px;
+  display: flex;
+  flex-direction: column;
+  min-height: 238px
+}
+
+/* 卡片顶栏：简颉标志、类型与提醒名称，整屏页与角落卡共用。 */
+.ps-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 12px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, .12)
+}
+
+.ps-brand-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  background: #07C160;
+  color: #08120C;
+  font-size: 11px;
+  font-weight: 700;
+  flex: none
+}
+
+.ps-brand-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #F0F5F1;
+  white-space: nowrap
+}
+
+.ps-brand-kind {
+  font-size: 11px;
+  color: #9BA8A0;
+  white-space: nowrap
+}
+
+.ps-brand-flag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(8, 10, 9, .55);
+  border: 1px solid rgba(255, 255, 255, .2);
+  color: #E8EFE9;
+  font-size: 10.5px;
+  white-space: nowrap
+}
+
+/* 角落卡里的封面区：按 16:8 裁切并横向撑满卡片，左上角压提醒名称。 */
+.prealert .pa-media {
+  margin: 0 -13px 8px
+}
+
+/* 角落卡容器：同一套卡片换窄容器，背景与圆角对齐角落样式。 */
+.prealert .ps-card {
+  position: relative;
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  animation: none
+}
+
+.prealert .ps-head {
+  padding-right: 24px;
+  padding-bottom: 8px
+}
+
+.prealert .ps-card-bg {
+  display: none
+}
+
+.prealert .ps-brand-flag {
+  display: none
+}
+
+.prealert .ps-inner {
+  padding: 11px 13px 12px;
+  min-height: 0;
+  gap: 5px
+}
+
+.prealert .ps-title {
+  font-size: 15px;
+  margin-top: 2px
+}
+
+.prealert .ps-text {
+  font-size: 12.5px;
+  line-height: 1.7;
+  margin-top: 0;
+  max-height: min(26vh, 220px)
+}
+
+.prealert .ps-kicker {
+  font-size: 11px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted)
+}
+
+.prealert .ps-count {
+  margin-top: 6px
+}
+
+.prealert .ps-count b {
+  font-size: 28px
+}
+
+.prealert .ps-snooze {
+  margin-top: 8px
+}
+
+.prealert .ps-foot {
+  margin-top: 10px
+}
+
+.prealert .ps-chip {
+  border-color: var(--border);
+  background: var(--panel-active, rgba(0, 0, 0, .04));
+  color: var(--fg)
+}
+
+.prealert .ps-ghost {
+  border-color: var(--border);
+  color: var(--fg)
+}
+
+.prealert .ps-time,
+.prealert .ps-hold {
+  color: var(--muted)
+}
+
+.ps-card[data-variant="prelock"] .ps-foot {
+  gap: 10px;
+  justify-content: flex-end
+}
+
+.ps-close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(8, 12, 9, .42);
+  color: #E7EDE8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 4
+}
+
+.ps-close svg {
+  width: 13px;
+  height: 13px
+}
+
+.ps-close:hover {
+  background: rgba(8, 12, 9, .66)
+}
+
+.ps-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 18px
+}
+
+.ps-count b {
+  font-size: 38px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: #F4F8F5;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05
+}
+
+.ps-count span {
+  font-size: 12.5px;
+  color: #BFD0C4
+}
+
+.ps-count b.is-urgent {
+  color: #FFB4A8
+}
+
+.ps-snooze {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  flex-wrap: wrap
+}
+
+.ps-snooze-label {
+  font-size: 11.5px;
+  color: #9FAAA2;
+  white-space: nowrap
+}
+
+.ps-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap
+}
+
+.ps-chip {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  background: rgba(255, 255, 255, .08);
+  color: #EAF0EB;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 140ms, border-color 140ms
+}
+
+.ps-chip:hover {
+  background: rgba(255, 255, 255, .18);
+  border-color: rgba(255, 255, 255, .46)
+}
+
+.ps-ghost {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .26);
+  background: transparent;
+  color: #EDF2EE;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 140ms
+}
+
+.ps-ghost:hover {
+  background: rgba(255, 255, 255, .12)
+}
+
+.ps-kicker {
+  font-size: 11px;
+  letter-spacing: .16em;
+  color: #8FD3A8;
+  text-transform: uppercase
+}
+
+.ps-title {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #F4F8F5;
+  margin-top: 8px;
+  letter-spacing: -.01em
+}
+
+.ps-text {
+  font-size: 14px;
+  color: #C5CEC8;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: auto;
+  max-height: min(30vh, 240px);
+  overflow: auto
+}
+
+.ps-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+  gap: 12px
+}
+
+.ps-time {
+  font-size: 12px;
+  color: #9AA59E;
+  font-variant-numeric: tabular-nums
+}
+
+.ps-hold {
+  font-size: 12px;
+  color: rgba(197, 206, 200, .82);
+  font-variant-numeric: tabular-nums
+}
+
+.ps-card[data-style="text"] .ps-card-bg,
+.ps-card[data-style="text"] .ps-card-scrim {
+  display: none
+}
+
+.ps-card[data-style="text"] {
+  background: #121814;
+  border-color: rgba(255, 255, 255, .22)
+}
+
+.ps-card[data-style="text"] .ps-inner {
+  border-left: 3px solid #07C160;
+  border-radius: 0 16px 16px 0
+}
+
+.ps-card[data-style="compact"] {
+  width: min(400px, calc(100vw - 40px))
+}
+
+.ps-card[data-style="compact"] .ps-inner {
+  padding: 18px 18px 15px;
+  min-height: 200px
+}
+
+.ps-card[data-style="compact"] .ps-title {
+  font-size: 19px;
+  margin-top: 5px
+}
+
+.ps-card[data-style="compact"] .ps-text {
+  font-size: 12.5px;
+  margin-top: auto;
+  line-height: 1.65;
+  max-height: min(24vh, 150px)
+}
+
+.ps-card[data-style="compact"] .ps-kicker {
+  font-size: 10px
+}
+
+.ps-card[data-style="compact"] .ps-foot {
+  margin-top: 14px
+}
+
+.ps-foot .btn {
+  min-width: 96px
+}
+
+.ps-clock {
+  position: absolute;
+  right: 24px;
+  top: 20px;
+  text-align: right;
+  z-index: 3;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, .45)
+}
+
+.ps-clock b {
+  display: block;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05
+}
+
+.ps-clock span {
+  font-size: 11.5px;
+  color: rgba(237, 243, 238, .72)
+}
+
+.ps-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  border-radius: 17px;
+  background: rgba(244, 248, 244, .2);
+  border: 1px solid rgba(255, 255, 255, .3);
+  backdrop-filter: blur(18px);
+  z-index: 3
+}
+
+.ps-app {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #0E1410;
+  background: #F7FAF7;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .16)
+}
+
+.ps-app[data-tone="green"] {
+  background: #BFE8CE;
+  color: #0B4A2B
+}
+
+.ps-app[data-tone="blue"] {
+  background: #C9D8EE;
+  color: #23395B
+}
+
+.ps-app[data-tone="sand"] {
+  background: #EFE2CB;
+  color: #5A4526
+}
+
+.ps-app svg {
+  width: 17px;
+  height: 17px
+}
+
+.ps-note {
+  position: absolute;
+  left: 24px;
+  bottom: 26px;
+  z-index: 3;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: rgba(240, 245, 241, .9);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, .4)
+}
+
+.ps-note strong {
+  font-size: 13px;
+  font-weight: 600
+}
+
+.ps-note span {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: rgba(240, 245, 241, .68)
+}
+
+@media (max-width:860px) {
+  .ps-note {
+    display: none
+  }
+
+  .ps-clock b {
+    font-size: 26px
+  }
+}

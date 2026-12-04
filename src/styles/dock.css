@@ -1,0 +1,123 @@
+/**
+ * 窗口外观：主窗口的圆角卡片、标题栏与内容区。
+ *
+ * 真实多窗口下窗口本身由 Tauri 创建，这里只管窗口内部的外观；单窗口时代的
+ * 桌面、舞台与任务栏规则已随功能移除。
+ */
+.win {
+  position: relative;
+  display: grid;
+  grid-template-rows: 38px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, .09);
+  box-shadow: var(--shadow-win)
+}
+
+body[data-theme="dark"] .win {
+  border-color: rgba(255, 255, 255, .09)
+}
+
+.win-in {
+  animation: winIn 220ms var(--ease)
+}
+
+@keyframes winIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(.995)
+  }
+
+  to {
+    opacity: 1;
+    transform: none
+  }
+}
+
+.win-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  user-select: none
+}
+
+/* 标题栏整条都能拖动窗口，只有按钮自己不吃拖动 */
+.win-bar[data-tauri-drag-region] {
+  cursor: default
+}
+
+.win-bar button {
+  cursor: pointer
+}
+
+.win-bar h1 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  white-space: nowrap
+}
+
+.win-bar .sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis
+}
+
+.win-ctrls {
+  margin-left: auto;
+  display: flex;
+  gap: 1px;
+  flex: none
+}
+
+.wc {
+  width: 34px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 140ms, color 140ms
+}
+
+.wc:hover {
+  background: var(--hover-tint);
+  color: var(--fg)
+}
+
+.wc[data-act="quit"]:hover,
+.wc.close:hover {
+  background: #C0392B;
+  color: #fff
+}
+
+.win-body {
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr)
+}
+
+/* 各窗口在联调台里的宽度，与 Tauri 窗口初始尺寸一致 */
+#win-settings {
+  width: min(1088px, 100%)
+}
+
+#win-board {
+  width: min(1180px, 100%)
+}
+
+#win-tasks {
+  width: min(760px, 100%)
+}

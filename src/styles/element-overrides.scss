@@ -1,0 +1,113 @@
+/**
+ * Element Plus 主题变量与控件尺寸覆写。
+ *
+ * 目的：让 Element Plus 组件与原型自绘界面共用同一套颜色、圆角与控件高度，
+ * 设置页与弹窗里的原生控件换掉后视觉不发生偏移。
+ *
+ * 变量映射只引用原型主题变量（`theme.css` 的 `--accent`、`--border`、`--fg` 等），
+ * 不重复定义色值。暗色需要两套选择器各写一遍：
+ * - `body[data-theme="dark"]`：原型深色变量就挂在这里，映射随使用元素解析出深色值；
+ * - `html.dark body`：Element Plus 的 `theme-chalk/dark/css-vars.css` 用 `html.dark`
+ *   覆盖 `--el-*`，特异性高于 `:root`，必须用同特异性的后代选择器夺回。
+ * 两处都引用变量而不是写死色值，因此只有元素自身处在深色上下文时才会得到深色映射。
+ */
+
+@mixin od-element-vars {
+  --el-color-primary: var(--accent);
+  --el-color-primary-dark-2: var(--accent-deep);
+  --el-color-primary-light-9: var(--accent-soft);
+  --el-color-success: var(--accent);
+  --el-color-success-dark-2: var(--accent-deep);
+  --el-color-warning: var(--warn);
+  --el-color-danger: var(--danger);
+  --el-bg-color: var(--panel);
+  --el-bg-color-overlay: var(--panel);
+  --el-bg-color-page: var(--bg);
+  --el-text-color-primary: var(--fg);
+  --el-text-color-regular: var(--muted);
+  --el-text-color-secondary: var(--soft);
+  --el-text-color-placeholder: var(--soft);
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: var(--border);
+  --el-border-color-extra-light: var(--border);
+  --el-fill-color: var(--bg);
+  --el-fill-color-light: var(--bg);
+  --el-fill-color-blank: var(--panel);
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-font-size-base: 13px;
+  --el-box-shadow-light: var(--shadow-pop);
+  --el-dialog-padding-primary: 0;
+}
+
+:root {
+  @include od-element-vars;
+}
+
+body[data-theme="dark"],
+html.dark body {
+  @include od-element-vars;
+}
+
+/* ---------- 控件尺寸：与原型 32px 高、13px 字号对齐 ---------- */
+.el-select,
+.el-input,
+.el-input-number,
+.el-switch {
+  font-size: 13px;
+}
+
+.el-select .el-select__wrapper,
+.el-input .el-input__wrapper,
+.el-input-number .el-input__wrapper {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+/* 原型用原生 select 按内容自适应宽度；Element Plus 的 select 默认撑满父容器，
+   在 `.set-control`（flex:none）里会被压成一条，这里给一个最小宽度保住可读性。 */
+.el-select {
+  min-width: 132px;
+}
+
+.el-switch {
+  height: 32px;
+}
+
+.el-slider__runway,
+.el-slider__bar {
+  height: 4px;
+}
+
+/* ---------- 弹窗：圆角 14px，内边距归零，让 .dlg-head/.dlg-body/.dlg-foot 接管 ---------- */
+.el-overlay {
+  background-color: rgba(0, 0, 0, 0.32);
+}
+
+.el-dialog {
+  padding: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-win);
+}
+
+.el-dialog__header {
+  margin: 0;
+  padding: 0;
+}
+
+.el-dialog__body {
+  padding: 0;
+}
+
+.el-dialog__footer {
+  padding: 0;
+}
+
+.el-dialog__headerbtn {
+  top: 9px;
+  right: 9px;
+  width: 28px;
+  height: 28px;
+}

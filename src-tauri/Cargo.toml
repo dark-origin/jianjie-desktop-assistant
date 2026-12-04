@@ -1,0 +1,81 @@
+[package]
+name = "jianjie-desktop-assistant"
+version = "0.2.0"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "jianjie_desktop_assistant_lib"
+# 本项目只做桌面端：`staticlib`/`cdylib` 只给移动端用，而 Windows 的 GNU 工具链
+# 链接 cdylib 时会因导出序号超过 65535 直接失败，因此只保留 `rlib`。
+# lib 的内联单测（autostart 等）由 `src/lib.rs` 的 `#[cfg(test)] #[link]`
+# 自行挂载 Tauri 资源，测试目标可正常运行。
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# 托盘功能需要显式打开 `tray-icon` 特性；`protocol-asset` 用于前端用
+# `convertFileSrc` 播放导入的白噪音文件。两者默认特性集里都没有。
+tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# SQLite 持久化今日任务与模板，使用 bundled 确保桌面环境无需系统 SQLite。
+rusqlite = { version = "0.32", features = ["bundled"] }
+# 配置类落盘统一用 YAML：人工可读、可写注释，符合 `<root>/config/*.yml` 布局。
+serde_yaml_ng = "0.10"
+tokio = { version = "1", features = ["time"] }
+rand = "0.9"
+chrono = { version = "0.4", features = ["clock"] }
+# 音频时长解析：纯 Rust 解码探测 MP3/WAV/OGG/M4A/FLAC 的容器时长，
+# 只用探测头（probe + 母节点信息），不解码整段音频。
+symphonia = { version = "0.5", default-features = false, features = [
+    "mp3",
+    "wav",
+    "ogg",
+    "aac",
+    "flac",
+    "isomp4",
+    "vorbis",
+    "pcm",
+] }
+# 门面 crate 只重导出 `core`，probe 与 meta 直接用 core 子 crate（已在依赖树内）。
+symphonia-core = "0.5"
+
+# 开机自启要写 HKCU\...\Run（需求 R02-07）。tauri 的传递依赖里已锁了同一版本，
+# 直接引用不新增下载，`cargo build --offline` 可用。
+#
+# `windows-sys`：单实例守卫用 `CreateMutexW`（Win32_System_Threading +
+# Win32_Security + Win32_Foundation）；内容库封面用 Shell 缩略图
+# （Win32_UI_Shell + Win32_System_Com）与 GDI+ 另存 PNG（Win32_Graphics_Gdi /
+# Win32_Graphics_GdiPlus）。版本与 tauri 锁定的一致，离线可用。
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

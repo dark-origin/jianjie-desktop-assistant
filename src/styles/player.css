@@ -1,0 +1,254 @@
+/**
+ * 健康锁屏播放器的基础样式（顶栏、媒体区、控制条、完成层）。
+ *
+ * 规则：`.player` 是 fixed 全屏三段网格（顶栏 / 媒体 / 底栏），
+ * `.p-controls` 固定在底栏，`.p-complete` 覆盖在媒体之上。
+ * 内容照抄 OpenDesign 原型 493–531 行。
+ */
+/* ---------- player ---------- */
+.player {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: #0A0C0B;
+  color: #F1F3F1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  animation: fadeIn 240ms var(--ease)
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0
+  }
+
+  to {
+    opacity: 1
+  }
+}
+
+.p-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 22px 12px;
+  min-height: 52px
+}
+
+.p-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #A8B0AA;
+  white-space: nowrap;
+  flex: none
+}
+
+.p-brand i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: block
+}
+
+.p-tip {
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: #EAF0EB;
+  flex: 1;
+  min-width: 0
+}
+
+.p-preview {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  color: #C9D2CB;
+  flex: none
+}
+
+.p-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 4px 22px;
+  overflow: hidden
+}
+
+.p-media img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  transition: opacity 400ms var(--ease)
+}
+
+.p-media img.fading {
+  opacity: .15
+}
+
+.p-textboard {
+  max-width: 640px;
+  text-align: center;
+  padding: 0 16px
+}
+
+.p-textboard h2 {
+  font-size: clamp(24px, 3.4vw, 40px);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  margin-bottom: 14px
+}
+
+.p-textboard p {
+  font-size: 15px;
+  line-height: 1.9;
+  color: #B9C2BB
+}
+
+.p-textboard span {
+  display: inline-block;
+  margin-top: 18px;
+  font-size: 11px;
+  letter-spacing: .16em;
+  color: #7F8A82
+}
+
+.p-bottom {
+  padding: 10px 22px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px
+}
+
+.p-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap
+}
+
+.p-time {
+  font-size: 11.5px;
+  color: #9AA39D;
+  font-variant-numeric: tabular-nums;
+  min-width: 96px
+}
+
+.p-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .06);
+  color: #EAF0EB;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 140ms, border-color 140ms
+}
+
+.p-btn:hover {
+  background: rgba(255, 255, 255, .14)
+}
+
+.p-btn[aria-pressed="true"] {
+  background: rgba(7, 193, 96, .22);
+  border-color: rgba(7, 193, 96, .55);
+  color: #9DEFBE
+}
+
+.p-btn.p-done {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #062B16;
+  font-weight: 600
+}
+
+.p-btn.p-done:hover {
+  background: #10C86C
+}
+
+.p-btn.p-icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center
+}
+
+.p-vol {
+  width: 88px;
+  accent-color: var(--accent)
+}
+
+.p-hint {
+  font-size: 11px;
+  color: #7E8880
+}
+
+.p-complete {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 10, 9, .82);
+  backdrop-filter: none
+}
+
+.pc-card {
+  background: #151917;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 14px;
+  padding: 26px 28px;
+  width: min(360px, 84vw);
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .6)
+}
+
+.pc-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(7, 193, 96, .18);
+  color: #6FE0A0;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 12px
+}
+
+.pc-card h2 {
+  font-size: 19px;
+  font-weight: 600;
+  margin-bottom: 6px
+}
+
+.pc-card p {
+  font-size: 12.5px;
+  color: #A9B3AC;
+  line-height: 1.7
+}
+
+.pc-card .btn {
+  margin-top: 16px;
+  width: 100%;
+  height: 38px;
+  background: var(--accent);
+  color: #062B16;
+  border-color: var(--accent);
+  font-weight: 600
+}
+
+.pc-auto {
+  font-size: 11px;
+  color: #8D9690;
+  margin-top: 9px
+}

@@ -1,0 +1,574 @@
+{
+  "configSaved": {
+    "autoStart": true,
+    "pauseWindow": false,
+    "cueStart": true,
+    "cueEnd": true,
+    "lang": "zh-CN",
+    "themeMode": "light",
+    "trayStyle": "color",
+    "position": "bottomRight",
+    "lockHotkey": [
+      "Ctrl",
+      "Alt",
+      "L"
+    ],
+    "pauseHotkey": [
+      "Ctrl",
+      "Alt",
+      "P"
+    ],
+    "boardHotkey": [
+      "Ctrl",
+      "Alt",
+      "B"
+    ],
+    "taskHotkey": [
+      "Ctrl",
+      "Alt",
+      "T"
+    ],
+    "pauseFrom": "12:00",
+    "pauseTo": "13:30",
+    "videoId": "v1",
+    "duration": 20,
+    "advance": 300,
+    "advanceUnit": "min",
+    "preBody": "还有 {remaining}就要休息了，先把手上的事收个尾。",
+    "exitMethod": "button",
+    "volume": 60,
+    "cueVolume": 60,
+    "snooze": [
+      1,
+      3,
+      5,
+      10,
+      15
+    ],
+    "boardLines": 2
+  },
+  "configApplied": {
+    "autoStart": true,
+    "pauseWindow": false,
+    "cueStart": true,
+    "cueEnd": true,
+    "lang": "zh-CN",
+    "themeMode": "light",
+    "trayStyle": "color",
+    "position": "bottomRight",
+    "lockHotkey": [
+      "Ctrl",
+      "Alt",
+      "L"
+    ],
+    "pauseHotkey": [
+      "Ctrl",
+      "Alt",
+      "P"
+    ],
+    "boardHotkey": [
+      "Ctrl",
+      "Alt",
+      "B"
+    ],
+    "taskHotkey": [
+      "Ctrl",
+      "Alt",
+      "T"
+    ],
+    "pauseFrom": "12:00",
+    "pauseTo": "13:30",
+    "videoId": "v1",
+    "duration": 20,
+    "advance": 300,
+    "advanceUnit": "min",
+    "preBody": "还有 {remaining}就要休息了，先把手上的事收个尾。",
+    "exitMethod": "button",
+    "volume": 60,
+    "cueVolume": 60,
+    "snooze": [
+      1,
+      3,
+      5,
+      10,
+      15
+    ],
+    "boardLines": 2
+  },
+  "remindersSaved": [
+    {
+      "id": "r1",
+      "name": "午间健康锁屏",
+      "kind": "lock",
+      "enabled": true,
+      "mode": "fixed",
+      "gap": 50,
+      "from": "09:00",
+      "to": "18:00",
+      "times": [
+        "12:30"
+      ],
+      "lockDuration": 20,
+      "lockDurationUnit": "min",
+      "title": "该起来活动一下了",
+      "body": "离开屏幕，站起来走一走，让眼睛和肩颈都松下来。",
+      "contentBg": "random",
+      "popupHold": 0,
+      "popupHoldUnit": "min"
+    },
+    {
+      "id": "r2",
+      "name": "喝水提醒",
+      "kind": "popup",
+      "enabled": true,
+      "mode": "interval",
+      "gap": 45,
+      "from": "09:30",
+      "to": "18:00",
+      "times": [
+        "10:30",
+        "15:30"
+      ],
+      "lockDuration": 0,
+      "lockDurationUnit": "min",
+      "title": "喝口水吧",
+      "body": "已经专注 45 分钟，起身接杯水。",
+      "contentBg": "random",
+      "popupHold": 30,
+      "popupHoldUnit": "min"
+    },
+    {
+      "id": "r3",
+      "name": "坐姿自查",
+      "kind": "popup",
+      "enabled": false,
+      "mode": "interval",
+      "gap": 60,
+      "from": "10:00",
+      "to": "17:30",
+      "times": [
+        "11:00"
+      ],
+      "lockDuration": 0,
+      "lockDurationUnit": "min",
+      "title": "把肩膀放下来",
+      "body": "肩沉、脚实、屏幕与视线齐平。",
+      "contentBg": "random",
+      "popupHold": 30,
+      "popupHoldUnit": "min"
+    },
+    {
+      "id": "r4",
+      "name": "20-20-20 护眼",
+      "kind": "popup",
+      "enabled": true,
+      "mode": "interval",
+      "gap": 20,
+      "from": "09:00",
+      "to": "19:00",
+      "times": [
+        "10:00"
+      ],
+      "lockDuration": 0,
+      "lockDurationUnit": "min",
+      "title": "看向 6 米外",
+      "body": "20 秒后再回到屏幕，眼睛会舒服很多。",
+      "contentBg": "b1",
+      "popupHold": 10,
+      "popupHoldUnit": "min"
+    },
+    {
+      "id": "r5",
+      "name": "今日任务",
+      "kind": "popup",
+      "enabled": true,
+      "mode": "fixed",
+      "gap": 60,
+      "from": "09:00",
+      "to": "18:00",
+      "times": [
+        "09:30"
+      ],
+      "lockDuration": 0,
+      "lockDurationUnit": "min",
+      "title": "今天想完成什么",
+      "body": "用两分钟写下今天最重要的三件事。",
+      "contentBg": "random",
+      "popupHold": 0,
+      "popupHoldUnit": "min"
+    }
+  ],
+  "library": {
+    "items": [
+      {
+        "id": "v1",
+        "type": "video",
+        "title": "工位肩颈拉伸",
+        "cover": "/assets/stock/stretch.jpg",
+        "src": "/assets/video/stretch-6297106.mp4",
+        "duration": 11,
+        "tip": "做一组肩颈拉伸，让脖子松下来",
+        "alt": "在户外做肩颈拉伸练习"
+      },
+      {
+        "id": "v2",
+        "type": "video",
+        "title": "久坐信号自查",
+        "cover": "/assets/stock/posture.jpg",
+        "src": "",
+        "duration": 120,
+        "tip": "检查一下坐姿：肩沉、脚实、屏幕与视线齐平",
+        "alt": "伏案使用笔记本时身体前倾的姿态"
+      },
+      {
+        "id": "v3",
+        "type": "video",
+        "title": "远眺绿植 3 分钟",
+        "cover": "/assets/stock/plant.jpg",
+        "src": "",
+        "duration": 186,
+        "tip": "抬头看看远处，让眼睛休息一下",
+        "alt": "窗边的绿植与柔和光线"
+      },
+      {
+        "id": "v4",
+        "type": "video",
+        "title": "八段锦 · 起式",
+        "cover": "/assets/stock/water2.jpg",
+        "src": "",
+        "duration": 240,
+        "tip": "跟着节奏慢慢抬手，呼吸放长",
+        "alt": "水面与远处的留白"
+      },
+      {
+        "id": "v5",
+        "type": "video",
+        "title": "茶歇 · 呼吸练习",
+        "cover": "/assets/stock/tea.jpg",
+        "src": "",
+        "duration": 150,
+        "tip": "停下来，做几次深呼吸，再回到屏幕前",
+        "alt": "桌上的茶杯"
+      },
+      {
+        "id": "b1",
+        "type": "image",
+        "title": "绿意放空",
+        "cover": "/assets/stock/plant.jpg",
+        "src": "/assets/stock/plant.jpg",
+        "duration": 0,
+        "tip": "",
+        "alt": "窗边绿植"
+      },
+      {
+        "id": "b2",
+        "type": "image",
+        "title": "桌面茶歇",
+        "cover": "/assets/stock/tea.jpg",
+        "src": "/assets/stock/tea.jpg",
+        "duration": 0,
+        "tip": "",
+        "alt": "桌上的茶杯"
+      },
+      {
+        "id": "b3",
+        "type": "image",
+        "title": "水边留白",
+        "cover": "/assets/stock/water2.jpg",
+        "src": "/assets/stock/water2.jpg",
+        "duration": 0,
+        "tip": "",
+        "alt": "水边远景"
+      },
+      {
+        "id": "b4",
+        "type": "image",
+        "title": "肩颈拉伸",
+        "cover": "/assets/stock/stretch.jpg",
+        "src": "/assets/stock/stretch.jpg",
+        "duration": 0,
+        "tip": "",
+        "alt": "肩颈拉伸练习"
+      },
+      {
+        "id": "b5",
+        "type": "image",
+        "title": "坐姿自查",
+        "cover": "/assets/stock/posture.jpg",
+        "src": "/assets/stock/posture.jpg",
+        "duration": 0,
+        "tip": "",
+        "alt": "伏案坐姿"
+      }
+    ],
+    "defaultVideoId": "v1"
+  },
+  "templates": [
+    {
+      "id": "tp1",
+      "name": "专注三件事",
+      "items": [
+        {
+          "id": "tp1-i1",
+          "title": "列出今天最重要的三件事",
+          "level": 1,
+          "done": false
+        },
+        {
+          "id": "tp1-i2",
+          "title": "先做最难的 90 分钟",
+          "level": 2,
+          "done": false
+        },
+        {
+          "id": "tp1-i3",
+          "title": "留出一段不看屏幕的休息",
+          "level": 1,
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "tp2",
+      "name": "例会日",
+      "items": [
+        {
+          "id": "tp2-i1",
+          "title": "会前整理要同步的三点",
+          "level": 1,
+          "done": false
+        },
+        {
+          "id": "tp2-i2",
+          "title": "会中记录待办与负责人",
+          "level": 1,
+          "done": false
+        },
+        {
+          "id": "tp2-i3",
+          "title": "会后发出会议结论",
+          "level": 1,
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "tp3",
+      "name": "身体照顾",
+      "items": [
+        {
+          "id": "tp3-i1",
+          "title": "每小时起身活动两分钟",
+          "level": 1,
+          "done": false
+        },
+        {
+          "id": "tp3-i2",
+          "title": "午间做一组肩颈拉伸",
+          "level": 1,
+          "done": false
+        },
+        {
+          "id": "tp3-i3",
+          "title": "晚上散步 30 分钟",
+          "level": 1,
+          "done": false
+        }
+      ]
+    }
+  ],
+  "board": {
+    "lanes": [
+      {
+        "id": "l1",
+        "name": "今日重点",
+        "color": "#07C160",
+        "row": 0,
+        "folded": false,
+        "mode": "card",
+        "tasks": [
+          {
+            "id": "t1",
+            "title": "完成看板拖拽交互",
+            "level": 1,
+            "done": false,
+            "pri": "high",
+            "due": "2026-11-20",
+            "tags": [
+              "交互"
+            ]
+          },
+          {
+            "id": "t2",
+            "title": "跨组移动与落点提示",
+            "level": 2,
+            "done": true,
+            "pri": "mid",
+            "due": "2026-11-20",
+            "tags": []
+          },
+          {
+            "id": "t3",
+            "title": "组内排序",
+            "level": 2,
+            "done": true,
+            "pri": "mid",
+            "due": "2026-11-20",
+            "tags": []
+          },
+          {
+            "id": "t4",
+            "title": "把提醒管理里的文案、视频与背景图串成一条真正能用的配置链路",
+            "level": 2,
+            "done": false,
+            "pri": "high",
+            "due": "2026-11-21",
+            "tags": []
+          },
+          {
+            "id": "t5",
+            "title": "整理 M3 需求清单",
+            "level": 1,
+            "done": false,
+            "pri": "mid",
+            "due": "2026-11-22",
+            "tags": [
+              "需求"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "l2",
+        "name": "本周交付",
+        "color": "#576B95",
+        "row": 0,
+        "folded": false,
+        "mode": "card",
+        "tasks": [
+          {
+            "id": "t6",
+            "title": "锁屏播放器白噪音",
+            "level": 1,
+            "done": false,
+            "pri": "high",
+            "due": "2026-11-23",
+            "tags": [
+              "播放器"
+            ]
+          },
+          {
+            "id": "t7",
+            "title": "音量与静音联动",
+            "level": 2,
+            "done": true,
+            "pri": "mid",
+            "due": "2026-11-23",
+            "tags": []
+          },
+          {
+            "id": "t8",
+            "title": "休息完成三种策略",
+            "level": 2,
+            "done": false,
+            "pri": "low",
+            "due": "2026-11-24",
+            "tags": []
+          }
+        ]
+      },
+      {
+        "id": "l3",
+        "name": "例行维护",
+        "color": "#A56A00",
+        "row": 1,
+        "folded": false,
+        "mode": "card",
+        "tasks": [
+          {
+            "id": "t9",
+            "title": "清理旧配置迁移脚本",
+            "level": 1,
+            "done": true,
+            "pri": "low",
+            "due": "2026-11-25",
+            "tags": [
+              "技术债"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "l4",
+        "name": "想法收集",
+        "color": "#6B6B6B",
+        "row": 1,
+        "folded": true,
+        "mode": "card",
+        "tasks": [
+          {
+            "id": "t10",
+            "title": "语音提醒文案库",
+            "level": 1,
+            "done": false,
+            "pri": "low",
+            "due": "",
+            "tags": [
+              "灵感"
+            ]
+          }
+        ]
+      }
+    ],
+    "lines": 2,
+    "laneWidth": 360
+  },
+  "today": {
+    "items": [
+      {
+        "id": "n1",
+        "title": "把提醒管理的信息架构收尾",
+        "level": 1,
+        "done": false,
+        "pri": "high",
+        "due": "2026-11-19",
+        "tags": [
+          "设计"
+        ]
+      },
+      {
+        "id": "n2",
+        "title": "整理本周内容管理素材",
+        "level": 2,
+        "done": true,
+        "pri": "mid",
+        "due": "2026-11-19",
+        "tags": [
+          "内容"
+        ]
+      },
+      {
+        "id": "n3",
+        "title": "给锁屏补上今日任务浮层",
+        "level": 2,
+        "done": false,
+        "pri": "high",
+        "due": "2026-11-20",
+        "tags": [
+          "锁屏"
+        ]
+      },
+      {
+        "id": "n4",
+        "title": "晚上跑步 40 分钟",
+        "level": 1,
+        "done": false,
+        "pri": "low",
+        "due": "",
+        "tags": [
+          "健康"
+        ]
+      }
+    ]
+  }
+}

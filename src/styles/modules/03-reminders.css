@@ -1,0 +1,38 @@
+/**
+ * 03 提醒管理的样式补充：原型里写在标签上的两处内联样式改成语义类，
+ * 并给 Element Plus 的数字与时间控件套上原型的宽度，其余沿用 `styles/reminders.css`。
+ */
+
+.panel-lead {
+  padding: 2px 0 11px;
+}
+
+/* 提醒间隔 88px、提前时间 96px，与原型内联宽度一致 */
+.rem-duration {
+  width: 88px;
+}
+
+.rem-duration[data-field="advance"] {
+  width: 96px;
+}
+
+/* 生效时段一行两列时间，与原型 112px 宽一致 */
+.time-list.time-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-inline .rem-time {
+  width: 112px;
+}
+
+/* 定时时间组里的时间选择占满一格 */
+.time-grid .time-row .rem-time {
+  width: 100%;
+  min-width: 0;
+}
+
+.rem-head .el-switch {
+  flex: none;
+}

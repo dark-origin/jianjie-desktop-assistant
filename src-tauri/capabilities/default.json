@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "九个窗口共用一套权限：窗口拖动、显示与隐藏、事件收发",
+  "windows": [
+    "today",
+    "settings",
+    "board",
+    "prelock",
+    "popup",
+    "lock",
+    "toast",
+    "tray",
+    "video"
+  ],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "core:window:allow-start-dragging"
+  ]
+}

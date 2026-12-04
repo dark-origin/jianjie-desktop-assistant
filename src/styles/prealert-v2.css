@@ -1,0 +1,256 @@
+/**
+ * 角落卡 v2：预提醒与角落弹窗卡的封面区、倒计时角标、视频缩略条与操作区。
+ *
+ * 规则：`.prealert` 宽度撑满 `.corner`；有视频时 `.pa-media` 显示封面并叠缩略条，
+ * 无视频时降级为纯文字卡。内容照抄 OpenDesign 原型 809–859 行。
+ */
+/* ============ prealert v2 ============ */
+.prealert {
+  width: 100%
+}
+
+.pa-media {
+  position: relative;
+  aspect-ratio: 16/8;
+  background: #0E100F;
+  overflow: hidden
+}
+
+.pa-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block
+}
+
+.pa-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 12, 10, .02), rgba(10, 12, 10, .5))
+}
+
+.pa-flag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(8, 10, 9, .62);
+  border: 1px solid rgba(255, 255, 255, .24);
+  color: #F0F3F0;
+  font-size: 10.5px;
+  backdrop-filter: blur(6px)
+}
+
+.pa-left {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 10, 9, .68);
+  border: 1px solid rgba(255, 255, 255, .2);
+  color: #F3F7F3;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums
+}
+
+.pa-reel {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 6px
+}
+
+.pa-reel::-webkit-scrollbar {
+  display: none
+}
+
+.pa-video {
+  position: relative;
+  flex: 0 0 62px;
+  aspect-ratio: 16/9;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .26);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0B0E0C;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .38);
+  transition: transform 160ms, border-color 160ms
+}
+
+.pa-video:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, .62)
+}
+
+.pa-video img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block
+}
+
+.pa-vplay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .9);
+  color: #0D120F;
+  display: grid;
+  place-items: center
+}
+
+.pa-body {
+  padding: 10px 13px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px
+}
+
+.pa-kicker {
+  font-size: 11px;
+  color: var(--muted)
+}
+
+.pa-actions {
+  display: flex;
+  gap: 7px;
+  padding: 0 13px 12px;
+  flex-wrap: wrap
+}
+
+@media (max-width:1080px) {
+  .lib {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto
+  }
+}
+
+@media (max-width:860px) {
+  .set-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr)
+  }
+
+  .set-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 7px 8px;
+    gap: 4px
+  }
+
+  .nav-item {
+    white-space: nowrap;
+    padding: 6px 10px;
+    font-size: 12.5px
+  }
+
+  .set-scroll {
+    padding: 12px 14px 16px
+  }
+
+  .set-control.wide {
+    width: 100%
+  }
+
+  .rem {
+    grid-template-columns: 1fr
+  }
+
+  .rem-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 2px
+  }
+
+  .rem-item {
+    flex: 0 0 190px
+  }
+
+  .win {
+    height: min(720px, 100%)
+  }
+
+  .dock-app span {
+    display: none
+  }
+
+  .pl-tip {
+    font-size: 17px
+  }
+}
+
+@media (max-width:640px) {
+  .stage {
+    padding: 8px
+  }
+
+  .win {
+    height: 100%;
+    border-radius: 10px
+  }
+
+  .lane {
+    flex: 0 0 84vw
+  }
+
+  .lib {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) 200px
+  }
+
+  .board-toolbar {
+    padding: 9px 10px
+  }
+
+  .board-title {
+    font-size: 14.5px
+  }
+
+  .set-row {
+    grid-template-columns: 1fr;
+    gap: 8px
+  }
+
+  .set-control {
+    justify-content: flex-start
+  }
+
+  .dock {
+    padding: 0 6px;
+    gap: 4px
+  }
+
+  .dock-brand span {
+    display: none
+  }
+
+  .dock-clock {
+    display: none
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important
+  }
+}

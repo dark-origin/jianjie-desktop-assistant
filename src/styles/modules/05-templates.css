@@ -1,0 +1,23 @@
+/**
+ * 05 今日任务模板的样式补充：原型里用内联样式写的三处间距改成类规则，
+ * 其余结构样式沿用 `styles/reminders.css` 与 `styles/board.css`。
+ */
+.tpl-panel {
+  padding-bottom: 12px;
+}
+
+.tpl-hint {
+  padding: 2px 0 11px;
+  margin: 0;
+}
+
+.tpl-empty {
+  padding: 16px 0;
+  margin: 0;
+}
+
+/* 条目区高度与原型一致：最多占 46vh，卡片多时区内滚动。 */
+.tpl-todo {
+  max-height: min(46vh, 420px);
+  min-height: 0;
+}

@@ -1,0 +1,166 @@
+/* ---------- board ---------- */
+.board {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0
+}
+
+.board-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap
+}
+
+.board-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  margin-right: 2px
+}
+
+.progress-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums
+}
+
+.progress-badge i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  display: block
+}
+
+.lanes {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(var(--lane-cols, 1), var(--lane-w, 360px));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 13px;
+  padding: 13px 14px 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-height: 0
+}
+
+.lane {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-height: 0;
+  max-height: 100%
+}
+
+.lane[data-folded="true"] {
+  grid-template-rows: auto auto;
+  align-self: start
+}
+
+.lane-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 10px 9px 12px;
+  border-bottom: 1px solid var(--border)
+}
+
+.lane-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lane-color);
+  flex: none
+}
+
+.lane-resize {
+  position: absolute;
+  top: 0;
+  right: -8px;
+  bottom: 0;
+  width: 16px;
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none
+}
+
+.lane-resize::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 140ms
+}
+
+.lane-resize:hover::after,
+.lane-resize.active::after {
+  background: var(--accent)
+}
+
+.lane-title {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere
+}
+
+.lane-count {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums
+}
+
+.lane-body {
+  padding: 9px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 120px
+}
+
+.lane-composer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: none
+}
+
+.lane-composer .input {
+  width: 100%;
+  min-height: 32px;
+  font-size: 12.5px;
+  padding: 5px 9px
+}
+
+.lane-empty {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.7;
+  padding: 10px 4px
+}
+
+.lane[data-folded="true"] .lane-body {
+  display: none
+}

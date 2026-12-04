@@ -1,0 +1,21 @@
+/* 04 内容库：页签内的补充样式，主体样式在 library.css。 */
+.lib-bar-sub {
+  padding-top: 0;
+  border-top: none
+}
+
+#lib-groups {
+  margin: 0
+}
+
+.lib-empty {
+  grid-column: 1 / -1;
+  padding: 26px 4px
+}
+
+/* 常驻的导入要求说明行：格式、建议尺寸与封面说明。 */
+.lib-import-hint {
+  margin: 2px 0 8px;
+  border-left: 2px solid var(--accent-soft);
+  padding-left: 8px
+}

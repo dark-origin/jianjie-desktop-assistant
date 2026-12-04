@@ -1,0 +1,126 @@
+:root {
+  --bg: #EDEDED;
+  --surface: #F7F7F7;
+  --panel: #FFFFFF;
+  --desk: #D7D9DC;
+  --fg: #1A1A1A;
+  --muted: #6B6B6B;
+  --soft: #757575;
+  --border: #E2E2E2;
+  --border-strong: #CFCFCF;
+  --hover-tint: rgba(0, 0, 0, .055);
+  --accent: #07C160;
+  --accent-soft: #E6F7EE;
+  --accent-text: #06793F;
+  --accent-deep: #0A6E3C;
+  --accent-deep-hover: #0C7D45;
+  --accent-deep-active: #085A31;
+  --danger: #B33131;
+  --danger-bg: #FBEEEE;
+  --danger-border: #E8C4C4;
+  --warn: #A56A00;
+  --warn-bg: #FDF4E3;
+  --blue: #3F5583;
+  --sage: #6E8F72;
+  --sage-bg: #E9EFE8;
+  --sage-ink: #2E4A33;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  --shadow-win: 0 20px 54px rgba(0, 0, 0, .20), 0 2px 6px rgba(0, 0, 0, .08);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .16), 0 2px 4px rgba(0, 0, 0, .06);
+  --ease: cubic-bezier(.25, .1, .25, 1);
+}
+
+body[data-theme="dark"] {
+  --bg: #1B1D1C;
+  --surface: #232625;
+  --panel: #2B2E2D;
+  --desk: #101211;
+  --fg: #F2F3F2;
+  --muted: #A9ADAA;
+  --soft: #A2A7A3;
+  --border: #3A3E3C;
+  --border-strong: #4A4F4C;
+  --hover-tint: rgba(255, 255, 255, .07);
+  --accent-soft: #113324;
+  --accent-text: #57D992;
+  --danger: #E9807C;
+  --danger-bg: #3A2322;
+  --danger-border: #5A3433;
+  --warn: #E0B356;
+  --warn-bg: #3A2F1B;
+  --blue: #9FB2D8;
+  --sage-bg: #26332A;
+  --sage-ink: #BFD8C3;
+  --shadow-win: 0 20px 54px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .4);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .5);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%
+}
+
+body {
+  background: var(--desk);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none
+}
+
+button {
+  font-family: inherit
+}
+
+:where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px
+}
+
+body[data-theme="dark"] :where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: var(--accent-text)
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0
+}
+
+.grow {
+  flex: 1 1 auto;
+  min-width: 0
+}
+
+.od-icon {
+  stroke-width: 1.75
+}

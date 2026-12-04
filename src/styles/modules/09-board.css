@@ -1,0 +1,310 @@
+/**
+ * 09 计划任务看板的样式补充：原型工具栏里用内联样式写的两处间距与强调色，
+ * 这里改成类规则，其余样式沿用 `styles/board.css`。
+ */
+.board-toolbar .hint {
+  margin: 0 2px 0 4px;
+}
+
+.board-toolbar .hint b {
+  color: var(--fg);
+}
+
+/* 仅影响当前看板窗口的展示缩放；缩放数值始终可见，便于恢复默认比例。 */
+.board-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.board-zoom .icon-btn {
+  width: 22px;
+  height: 22px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.board-zoom-label {
+  min-width: 38px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 任务标题输入框下方的轻量时间快捷项。 */
+.task-time-label {
+  align-self: flex-end;
+  padding: 3px 8px;
+  border: 1px solid var(--accent-soft);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-block: 4px;
+  cursor: pointer;
+}
+
+.task-time-label:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* 任务标题下方的一排小工具：当前时间靠右；「合规」在弹窗底部保存左侧。 */
+.task-title-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-title-tools .task-time-label {
+  margin-inline-start: auto;
+}
+
+/* 标题含换行符或 Markdown 标记时的红色提示。 */
+.task-title-issue {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--danger, #b33131);
+}
+
+/* 置顶状态使用主题强调色，未置顶沿用标题栏默认色。 */
+.wc[data-act="window-always-on-top"][aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* 隐藏已完成：只作用于卡片视图，Markdown 文本仍保留全部条目。 */
+.lanes[data-hide-done="true"] .task.is-done {
+  display: none;
+}
+
+/* 工具栏的两个单选开关：标签在左，开关在右，二者同组换行。 */
+.board-switches {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.board-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.board-switch:hover {
+  color: var(--fg);
+}
+
+/* 任务弹窗里的「连续创建」选项：单选框与说明同一行、同高对齐。 */
+.task-continuous {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-height: 24px;
+}
+
+.task-continuous .el-checkbox {
+  height: 24px;
+  margin: 0;
+}
+
+.task-continuous .hint {
+  flex: 1 1 auto;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+/* ---------- 类别导航栏（需求 09 的 R09-21~27） ---------- */
+.board-main {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+.category-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: var(--cat-nav-w, 168px);
+  min-width: 120px;
+  max-width: 360px;
+  flex-shrink: 0;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--panel, rgba(0, 0, 0, 0.04));
+  /* 纵向滚动承载多分类，横向也允许滚动：分类名过长或宽度拖窄时不撑破侧栏。 */
+  overflow-x: auto;
+  overflow-y: auto;
+  position: relative;
+}
+/* 侧栏右缘拖拽调宽把手。 */
+.cat-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+}
+.cat-resizer:hover {
+  background: var(--panel-active, rgba(7, 193, 96, 0.2));
+  border-radius: 4px;
+}
+/* 分类栏顶部一行：标题与收起按钮。 */
+.cat-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 6px 6px;
+}
+.cat-nav-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #888);
+  letter-spacing: 0.04em;
+}
+/* 折叠侧栏后留下的展开按钮。 */
+.cat-nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.cat-nav-toggle:hover {
+  background: var(--panel-active, rgba(7, 193, 96, 0.14));
+}
+/* 分类项与分类行都按内容宽度展开：默认的 stretch 会把子项压回侧栏宽度，
+ * 导致 overflow-x 永远没有可滚动的溢出内容。 */
+.cat-item {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* 分类行：内容宽度不足时允许撑开，配合侧栏的 overflow-x 出现横向滚动，
+ * 避免分类名被强行省略到无法辨认。 */
+.cat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  min-width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cat-row[data-active='true'] {
+  background: var(--panel-active, rgba(7, 193, 96, 0.14));
+  font-weight: 600;
+}
+/* 类别行用 div[role=button] 承载，内部要放折叠 button；焦点环需要自己给。 */
+.cat-row:focus-visible {
+  outline: 2px solid var(--accent-deep, #07c160);
+  outline-offset: -2px;
+}
+.cat-row.cat-drop-target {
+  outline: 2px dashed var(--lane-color, #07c160);
+  outline-offset: -2px;
+}
+.cat-fold {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 11px;
+  color: inherit;
+  cursor: pointer;
+  line-height: 1;
+}
+.cat-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cat-name {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}.cat-count {
+  font-size: 12px;
+  color: var(--text-dim, #888);
+  flex-shrink: 0;
+}
+
+/* ---------- 右键菜单（分组标题 / 分类行） ---------- */
+.board-ctx {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg, #fff);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+}
+.board-ctx-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.board-ctx-field span {
+  width: 32px;
+  flex-shrink: 0;
+  color: var(--fg-soft, #666);
+}
+.board-ctx-field .input,
+.board-ctx-field select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.15));
+  font: inherit;
+  font-size: 12px;
+}
+.board-ctx-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* 类别行拖动排序的插入指示线。 */
+.cat-row.cat-drop-before {
+  box-shadow: inset 2px 0 0 var(--accent, #07c160);
+}
+.cat-row.cat-drop-after {
+  box-shadow: inset -2px 0 0 var(--accent, #07c160);
+}
+.cat-row.cat-new {
+  color: var(--fg-soft, #666);
+}

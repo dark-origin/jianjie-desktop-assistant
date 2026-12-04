@@ -1,0 +1,299 @@
+/**
+ * 角落浮层：预提醒卡、角落弹窗卡与提示条。
+ *
+ * 规则：`.corner` 决定五档弹出位置，`.prealert` 是卡片外壳，`.toast` 是提示条网格。
+ * 内容照抄 OpenDesign 原型 384–425 行，选择器与数值保持原样。
+ */
+/* ---------- corner popups: pre-alert + toast ---------- */
+/* 层级高于锁屏（#player 300）：需求 06:262 要求暂停/休息结束的提示条在全屏锁屏里也看得见。 */
+.corner {
+  position: fixed;
+  z-index: 320;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 372px;
+  max-width: calc(100vw - 28px)
+}
+
+.corner[data-pos="bottomRight"] {
+  right: 18px;
+  bottom: 66px
+}
+
+.corner[data-pos="bottomLeft"] {
+  left: 18px;
+  bottom: 66px
+}
+
+.corner[data-pos="topRight"] {
+  right: 18px;
+  top: 18px
+}
+
+.corner[data-pos="topLeft"] {
+  left: 18px;
+  top: 18px
+}
+
+.corner[data-pos="center"] {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  align-items: center
+}
+
+.toast-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px
+}
+
+.prealert {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: popIn 220ms var(--ease)
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(.98)
+  }
+
+  to {
+    opacity: 1;
+    transform: none
+  }
+}
+
+.pa-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px 9px 12px;
+  border-bottom: 1px solid var(--border)
+}
+
+.pa-top .app-mark {
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  border-radius: 4px
+}
+
+.pa-app {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap
+}
+
+.pa-kind,
+.pa-clock {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap
+}
+
+.pa-clock {
+  font-variant-numeric: tabular-nums;
+  margin-left: 2px
+}
+
+.pa-close {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  margin-left: 1px
+}
+
+.pa-body {
+  padding: 8px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px
+}
+
+.pa-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4
+}
+
+.pa-text {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.7;
+  max-height: min(26vh, 220px);
+  overflow: auto;
+  text-align: left;
+  white-space: pre-wrap
+}
+
+.pa-count {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px
+}
+
+.pa-count strong {
+  font-size: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  color: var(--accent-text);
+  line-height: 1.1
+}
+
+.pa-count span {
+  font-size: 12px;
+  color: var(--muted)
+}
+
+.pa-actions {
+  display: flex;
+  gap: 7px;
+  padding: 0 13px 13px;
+  flex-wrap: wrap
+}
+
+.pa-actions .btn {
+  flex: 1 1 auto
+}
+
+.pa-hold {
+  flex: 1 1 100%;
+  font-size: 11.5px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  align-self: center
+}
+
+.pa-note {
+  font-size: 11px;
+  color: var(--soft);
+  padding: 0 13px 11px;
+  margin-top: -4px
+}
+
+.pa-count {
+  margin-top: 6px
+}
+
+.pa-count strong.is-urgent {
+  color: #FF8A80
+}
+
+.pa-snooze {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px 10px;
+  flex-wrap: wrap
+}
+
+.pa-snooze>span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap
+}
+
+.pa-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap
+}
+
+.pa-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 140ms, border-color 140ms
+}
+
+.pa-chip:hover {
+  background: var(--hover-tint);
+  border-color: var(--border-strong)
+}
+
+/* 提示条：比普通卡片更醒目 —— 左侧语义色竖条 + 略大的标题与投影。 */
+.toast {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 12px 13px 12px 15px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 18%), 0 1px 3px rgb(0 0 0 / 10%);
+  animation: popIn 200ms var(--ease);
+  overflow: hidden
+}
+
+.toast::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--accent, #07c160)
+}
+
+.toast:has(.toast-ic[data-kind="warn"])::before {
+  background: var(--warn, #e8a33d)
+}
+
+.toast:has(.toast-ic[data-kind="eye"])::before {
+  background: var(--blue, #576b95)
+}
+
+.toast-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  flex: none
+}
+
+.toast-ic[data-kind="warn"] {
+  background: var(--warn-bg);
+  color: var(--warn)
+}
+
+.toast-ic[data-kind="eye"] {
+  background: rgba(87, 107, 149, .12);
+  color: var(--blue)
+}
+
+.toast strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--fg)
+}
+
+.toast p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-top: 2px
+}
+
+.toast-act {
+  margin-top: 6px
+}

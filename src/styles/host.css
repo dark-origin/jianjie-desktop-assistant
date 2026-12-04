@@ -1,0 +1,71 @@
+/**
+ * 多窗口专属样式：窗口即页面，去掉单窗口时代的圆角、边框与阴影。
+ *
+ * 只在 `body[data-host="tauri"]` 下生效，浏览器联调台保持原型的窗口外观。
+ * 透明窗口（卡片、提示条）把页面底色清空，让窗口本身没有可见边框。
+ */
+body[data-host='tauri'] {
+  overflow: hidden;
+}
+
+body[data-host='tauri'] .app-root,
+body[data-host='tauri'] .window-root {
+  height: 100%;
+}
+
+/* 主窗口的内容区直接铺满整窗 */
+body[data-host='tauri'] .win {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 三块主窗口在联调台里按原型宽度显示；宿主里必须随窗口拉伸，否则最大化后右侧留白 */
+body[data-host='tauri'] #win-settings,
+body[data-host='tauri'] #win-board,
+body[data-host='tauri'] #win-tasks {
+  width: 100%;
+}
+
+body[data-host='tauri'] .win-body {
+  min-height: 0;
+}
+
+/* 透明窗口：卡片、提示条、托盘面板、视频弹窗窗口本身没有背景 */
+body[data-host='tauri'][data-win='popup'],
+body[data-host='tauri'][data-win='prelock'],
+body[data-host='tauri'][data-win='toast'],
+body[data-host='tauri'][data-win='tray'],
+body[data-host='tauri'][data-win='video'] {
+  background: transparent;
+}
+
+body[data-host='tauri'][data-win='popup'] #app,
+body[data-host='tauri'][data-win='prelock'] #app,
+body[data-host='tauri'][data-win='toast'] #app,
+body[data-host='tauri'][data-win='tray'] #app,
+body[data-host='tauri'][data-win='video'] #app {
+  background: transparent;
+}
+
+/* 角落卡与提示条在各自窗口里贴边铺满，位置由窗口坐标决定 */
+body[data-host='tauri'][data-win='popup'] .corner,
+body[data-host='tauri'][data-win='prelock'] .corner {
+  position: static;
+  width: 100%;
+  max-width: none;
+  gap: 0;
+}
+
+body[data-host='tauri'][data-win='toast'] .toast-stack {
+  width: 100%;
+}
+
+/* 锁屏窗口铺满整屏 */
+body[data-host='tauri'][data-win='lock'] #player {
+  width: 100vw;
+  height: 100vh;
+}
+

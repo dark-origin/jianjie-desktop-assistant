@@ -1,0 +1,104 @@
+/**
+ * 08 健康锁屏的补充样式。
+ *
+ * 原型在 900 像素高的窗口里，视频预览条会被底部控制条压住；这里让 `.pl-main`
+ * 只占剩余高度并允许内部收缩，预览条与控制条各占各的位置（需求 08 5.4）。
+ * `[hidden]` 需要显式关闭 display，否则会被 `.player` 的 grid 覆盖。
+ */
+.player[hidden] {
+  display: none;
+}
+
+.player>.pl-main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pl-main>.pl-copy {
+  min-height: 0;
+}
+
+.pl-main>.pl-media {
+  min-height: 0;
+  overflow: hidden;
+  flex: 1;
+}
+
+.pl-carousel {
+  min-height: 0;
+  height: 100%;
+}
+
+.pl-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  align-self: center;
+}
+
+.pl-reel {
+  flex: none;
+  max-height: 100%;
+}
+
+/*
+ * 舞台全屏时让出整块屏幕：舞台是 `.pl-main` 的子节点，处在 `.pl-main` 的层叠上下文里，
+ * 同级的顶栏与底栏会更晚绘制、压在舞台上（需求 08 全屏播放只有舞台与 Esc 提示）。
+ */
+.player:has(#p-stage[data-fs="true"])>.p-top,
+.player:has(#p-stage[data-fs="true"])>.p-bottom {
+  display: none;
+}
+
+/*
+ * 背景音乐声源：按钮与声源自绘下拉同一容器，菜单向上展开压在控制条上方，
+ * 避免被底栏下沿裁掉；容器只做定位，不改变控制条的 flex 排布。
+ */
+.p-noise {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.p-noise-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 12;
+  min-width: 152px;
+  max-height: 236px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(20, 24, 22, .96);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.p-noise-item {
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #EAF0EB;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.p-noise-item:hover {
+  background: rgba(255, 255, 255, .12);
+}
+
+.p-noise-item[aria-checked="true"] {
+  background: rgba(7, 193, 96, .22);
+  color: #9DEFBE;
+}
