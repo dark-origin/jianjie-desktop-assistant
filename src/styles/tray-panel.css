@@ -14,12 +14,13 @@
 }
 
 .tray-panel {
-  /* 窗口尺寸就是面板尺寸，避免面板与窗口边缘之间留下透明间隙。 */
+  /* 窗口尺寸就是面板尺寸，避免面板与窗口边缘之间留下透明间隙。
+   * 面板按需求保持直角：四角方框，不跟随主题里的胶囊风格。 */
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--panel, #fff);
   border: 1px solid var(--border, #e3e5e3);
   box-shadow: 0 18px 44px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 8%);
