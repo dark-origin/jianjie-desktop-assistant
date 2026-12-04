@@ -64,33 +64,57 @@ pub fn play_cue_with(config: &AppConfig, kind: CueKind, sink: &dyn CueSink) -> R
     Ok(())
 }
 
-/// 开始循环播放白噪音；已在播放时先停掉旧的再重新开始。
+/// 开始循环播放背景音乐。
+///
+/// `path` 为用户导入的音频文件；`None` 时退回合成白噪音，保证没有声源时仍有声音。
+/// 音量通过重开文件生效（系统播放器没有单独的音量接口）。
 ///
 /// # Errors
-/// 合成或播放失败时返回错误消息。
-pub fn start_white_noise(volume: u8) -> Result<(), String> {
+/// 文件不可读、合成或播放失败时返回错误消息。
+pub fn start_white_noise(volume: u8, path: Option<&std::path::Path>) -> Result<(), String> {
     let volume = volume.min(100);
     if volume == 0 {
         stop_playback();
         NOISE_PLAYING.store(true, Ordering::SeqCst);
         return Ok(());
     }
-    let path = noise_path(volume);
-    write_wav(&path, &noise_samples(volume))?;
-    play_file(&path, true)?;
+    stop_playback();
+    match path {
+        Some(file) => {
+            if !file.exists() {
+                eprintln!(
+                    "[audio] 背景音乐文件不存在，退回白噪音：{}",
+                    file.display()
+                );
+                let fallback = noise_path(volume);
+                write_wav(&fallback, &noise_samples(volume))?;
+                play_file(&fallback, true)?;
+            } else {
+                play_file(file, true)?;
+            }
+        }
+        None => {
+            let generated = noise_path(volume);
+            write_wav(&generated, &noise_samples(volume))?;
+            play_file(&generated, true)?;
+        }
+    }
     NOISE_PLAYING.store(true, Ordering::SeqCst);
     Ok(())
 }
 
-/// 调节白噪音音量：正在播放时按新音量重开，未播放时什么也不做。
+/// 调节背景音乐音量：正在播放时按新音量重开，未播放时什么也不做。
 ///
 /// # Errors
 /// 合成或播放失败时返回错误消息。
-pub fn set_white_noise_volume(volume: u8) -> Result<(), String> {
+pub fn set_white_noise_volume(
+    volume: u8,
+    path: Option<&std::path::Path>,
+) -> Result<(), String> {
     if !NOISE_PLAYING.load(Ordering::SeqCst) {
         return Ok(());
     }
-    start_white_noise(volume)
+    start_white_noise(volume, path)
 }
 
 /// 停止白噪音；未在播放时无副作用。

@@ -211,7 +211,12 @@ fn config_volume(state: &AppState) -> u8 {
 }
 
 /// 按会话同步本地偏好：新锁屏重置视频位置与音量，会话关闭时停掉白噪音。
-fn sync_local(local: &mut PlayerLocal, lock: Option<&LockSessionView>, fallback_volume: u8) {
+fn sync_local(
+    local: &mut PlayerLocal,
+    lock: Option<&LockSessionView>,
+    fallback_volume: u8,
+    noise_file: Option<&std::path::Path>,
+) {
     if !local.initialized {
         local.volume = fallback_volume;
         local.initialized = true;
@@ -237,7 +242,23 @@ fn sync_local(local: &mut PlayerLocal, lock: Option<&LockSessionView>, fallback_
         }
         local.volume = view.volume;
         local.muted = view.volume == 0;
-        local.white_noise = false;
+        local.noise_id = None;
+        // 进入锁屏时按提醒自身的设置自动开背景音乐（需求：要按它的设置播放）。
+        local.white_noise = view.noise_enabled;
+        if view.noise_enabled {
+            let picked = if view.noise_id.is_empty() {
+                None
+            } else {
+                Some(view.noise_id.as_str())
+            };
+            local.noise_id = picked.map(str::to_string);
+        }
+        if local.white_noise {
+            let volume = if local.muted { 0 } else { local.volume };
+            if let Err(err) = media::start_white_noise(volume, noise_file) {
+                eprintln!("[audio] 背景音乐自动播放失败：{err}");
+            }
+        }
         local.video_index = 0;
         // 锁屏进入时不自动播放视频（含预览模式），由用户点画面或播放按钮起播。
         local.video_playing = false;
@@ -307,7 +328,8 @@ fn render(local: &PlayerLocal, lock: Option<&LockSessionView>) -> PlayerView {
 fn current(state: &AppState) -> PlayerView {
     let lock = lock_of(state);
     let mut local = player_local();
-    sync_local(&mut local, lock.as_ref(), config_volume(state));
+    let file = noise_file_of(state, local.noise_id.as_deref());
+    sync_local(&mut local, lock.as_ref(), config_volume(state), file.as_deref());
     render(&local, lock.as_ref())
 }
 
@@ -315,7 +337,8 @@ fn current(state: &AppState) -> PlayerView {
 fn mutate(state: &AppState, change: impl FnOnce(&mut PlayerLocal, &PlayerView)) -> PlayerView {
     let lock = lock_of(state);
     let mut local = player_local();
-    sync_local(&mut local, lock.as_ref(), config_volume(state));
+    let file = noise_file_of(state, local.noise_id.as_deref());
+    sync_local(&mut local, lock.as_ref(), config_volume(state), file.as_deref());
     let base = render(&local, lock.as_ref());
     change(&mut local, &base);
     if let Some(view) = lock.as_ref()
@@ -324,6 +347,26 @@ fn mutate(state: &AppState, change: impl FnOnce(&mut PlayerLocal, &PlayerView)) 
         local.video_index = local.video_index.min(view.videos.len() - 1);
     }
     render(&local, lock.as_ref())
+}
+
+/// 由声源 id 解析出背景音乐文件路径。
+///
+/// `None` 或 `default` 表示跟随默认声源；`random-noise` 不在固定播放时使用。
+/// 找不到对应条目时返回 `None`，由媒体层退回合成白噪音。
+fn noise_file_of(state: &AppState, picked: Option<&str>) -> Option<std::path::PathBuf> {
+    let id = match picked {
+        None | Some("default") => state.noise.default_id.as_str(),
+        Some(value) => value,
+    };
+    if id.is_empty() {
+        return None;
+    }
+    state
+        .noise
+        .items
+        .iter()
+        .find(|item| item.id == id)
+        .map(|item| std::path::PathBuf::from(&item.src))
 }
 
 /// 广播播放器视图。
@@ -558,11 +601,14 @@ pub fn player_toggle(app: AppHandle, state: State<'_, Mutex<AppState>>) -> Playe
 /// 开关静音；白噪音音量跟随。
 #[tauri::command(rename = "player-mute")]
 pub fn player_mute(app: AppHandle, state: State<'_, Mutex<AppState>>) -> PlayerView {
-    let view = {
+    let picked = player_local().noise_id.clone();
+    let (view, file) = {
         let guard = state::lock(&state);
-        mutate(&guard, |local, _| local.muted = !local.muted)
+        let file = noise_file_of(&guard, picked.as_deref());
+        let view = mutate(&guard, |local, _| local.muted = !local.muted);
+        (view, file)
     };
-    let _ = media::set_white_noise_volume(if view.muted { 0 } else { view.volume });
+    let _ = media::set_white_noise_volume(if view.muted { 0 } else { view.volume }, file.as_deref());
     publish(&app, &view);
     view
 }
@@ -574,17 +620,20 @@ pub fn player_volume(
     volume: Option<f64>,
     state: State<'_, Mutex<AppState>>,
 ) -> PlayerView {
-    let view = {
+    let picked = player_local().noise_id.clone();
+    let (view, file) = {
         let guard = state::lock(&state);
-        mutate(&guard, |local, base| {
+        let file = noise_file_of(&guard, picked.as_deref());
+        let view = mutate(&guard, |local, base| {
             let value = volume
                 .filter(|value| value.is_finite())
                 .unwrap_or(f64::from(base.volume));
             local.volume = value.clamp(0.0, 100.0).round() as u8;
             local.muted = local.volume == 0;
-        })
+        });
+        (view, file)
     };
-    let _ = media::set_white_noise_volume(if view.muted { 0 } else { view.volume });
+    let _ = media::set_white_noise_volume(if view.muted { 0 } else { view.volume }, file.as_deref());
     publish(&app, &view);
     view
 }
@@ -636,17 +685,20 @@ pub fn p_seek(
     view
 }
 
-/// 开关白噪音；打开时用当前音量播放，关闭时停止。
+/// 开关背景音乐；打开时按当前声源与音量播放，关闭时停止。
 #[tauri::command(rename = "player-sound")]
 pub fn player_sound(app: AppHandle, state: State<'_, Mutex<AppState>>) -> PlayerView {
-    let view = {
+    let picked = player_local().noise_id.clone();
+    let (view, file) = {
         let guard = state::lock(&state);
-        mutate(&guard, |local, _| local.white_noise = !local.white_noise)
+        let file = noise_file_of(&guard, picked.as_deref());
+        let view = mutate(&guard, |local, _| local.white_noise = !local.white_noise);
+        (view, file)
     };
     if view.white_noise {
         let volume = if view.muted { 0 } else { view.volume };
-        if let Err(err) = media::start_white_noise(volume) {
-            eprintln!("[audio] 白噪音播放失败：{err}");
+        if let Err(err) = media::start_white_noise(volume, file.as_deref()) {
+            eprintln!("[audio] 背景音乐播放失败：{err}");
         }
     } else {
         media::stop_white_noise();
@@ -800,7 +852,7 @@ mod tests {
     fn new_lock_does_not_autoplay_video() {
         let mut local = PlayerLocal::default();
         let lock = lock_with_video(LockMode::Video);
-        sync_local(&mut local, Some(&lock), 60);
+        sync_local(&mut local, Some(&lock), 60, None);
         let view = render(&local, Some(&lock));
         assert!(!view.video_playing, "进入锁屏时不应自动播放视频");
         assert_eq!(view.video_elapsed, 0, "视频应从开头开始");
@@ -812,7 +864,7 @@ mod tests {
         let mut local = PlayerLocal::default();
         let mut lock = lock_with_video(LockMode::Video);
         lock.preview = true;
-        sync_local(&mut local, Some(&lock), 60);
+        sync_local(&mut local, Some(&lock), 60, None);
         let view = render(&local, Some(&lock));
         assert!(!view.video_playing, "预览模式也不应自动播放视频");
     }
