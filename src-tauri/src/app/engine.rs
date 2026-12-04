@@ -205,6 +205,10 @@ pub fn tick_once(app: &AppHandle) {
 
     apply_session_effects(app, session_effects, now);
     apply_scheduler_effects(app, scheduler_effects);
+    if let Some(manager) = app.try_state::<Mutex<AppState>>() {
+        let view = session_view_of(&state::lock(&manager));
+        sync_popup_audio(app, &view);
+    }
 
     // 队列空了、窗口当前可见时才收起提示条窗口，避免留下一块透明窗口挡住鼠标。
     let empty = app
@@ -314,6 +318,66 @@ pub fn apply_session_effects(app: &AppHandle, effects: Vec<SessionEffect>, now: 
                 }
             }
         }
+    }
+}
+
+/// 同步弹窗提醒的背景音乐：卡片打开时按提醒设置播放，关闭时停止。
+///
+/// 用签名避免每秒心跳重启音频；锁屏形态交给播放器命令管理，不在这里处理。
+fn sync_popup_audio(app: &AppHandle, view: &SessionView) {
+    let Some(manager) = app.try_state::<Mutex<AppState>>() else {
+        return;
+    };
+    let (card, config, noise, previous) = {
+        let guard = state::lock(&manager);
+        (
+            view.card.clone(),
+            config_of(&guard),
+            guard.noise.clone(),
+            guard.popup_audio.clone(),
+        )
+    };
+    if view.kind != SessionKind::Popup {
+        if previous.is_some() {
+            media::stop_white_noise();
+            state::lock(&manager).popup_audio = None;
+        }
+        return;
+    }
+    let Some(card) = card else {
+        return;
+    };
+    if !card.noise_enabled {
+        if previous.is_some() {
+            media::stop_white_noise();
+            state::lock(&manager).popup_audio = None;
+        }
+        return;
+    }
+    let picked = match card.noise_id.as_str() {
+        "" | "default" => noise.default_id.clone(),
+        crate::domain::pick::NOISE_RANDOM => {
+            let count = noise.items.len();
+            if count == 0 {
+                return;
+            }
+            let index = rand::random_range(0..count);
+            noise.items[index].id.clone()
+        }
+        id => id.to_string(),
+    };
+    let signature = format!("{}|{}|{}", card.reminder_id, picked, config.volume);
+    if previous.as_deref() == Some(signature.as_str()) {
+        return;
+    }
+    let file = noise
+        .items
+        .iter()
+        .find(|item| item.id == picked)
+        .map(|item| std::path::PathBuf::from(&item.src));
+    match media::start_white_noise(config.volume, file.as_deref()) {
+        Ok(()) => state::lock(&manager).popup_audio = Some(signature),
+        Err(err) => eprintln!("[audio] 弹窗提醒背景音乐播放失败：{err}"),
     }
 }
 
@@ -568,6 +632,7 @@ pub fn sync_views(app: &AppHandle) {
         guard.last_scheduler = scheduler_view.clone();
         (session_view, scheduler_view)
     };
+    sync_popup_audio(app, &session_view);
     broadcast(app, events::SESSION_CHANGED, &session_view);
     broadcast(app, events::SCHEDULER_CHANGED, &scheduler_view);
     tray::refresh(app);

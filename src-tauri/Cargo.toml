@@ -46,6 +46,8 @@ symphonia = { version = "0.5", default-features = false, features = [
     "aac",
     "flac",
     "isomp4",
+    "vorbis",
+    "pcm",
 ] }
 # 门面 crate 只重导出 `core`，probe 与 meta 直接用 core 子 crate（已在依赖树内）。
 symphonia-core = "0.5"

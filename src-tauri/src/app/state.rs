@@ -132,6 +132,8 @@ pub struct AppState {
     pub last_scheduler: SchedulerView,
     /// 上一次渲染的托盘视觉，避免每秒无条件重算像素与重建菜单。
     pub last_tray: Option<crate::app::tray::TrayVisual>,
+    /// 当前弹窗背景音乐签名；`None` 表示没有弹窗音频在播。
+    pub popup_audio: Option<String>,
 }
 
 impl Default for AppState {
@@ -154,6 +156,7 @@ impl Default for AppState {
                 next_fire_at: std::collections::BTreeMap::new(),
             },
             last_tray: None,
+            popup_audio: None,
         }
     }
 }

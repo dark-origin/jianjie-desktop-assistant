@@ -82,15 +82,24 @@ pub fn start_white_noise(volume: u8, path: Option<&std::path::Path>) -> Result<(
     match path {
         Some(file) => {
             if !file.exists() {
-                eprintln!(
-                    "[audio] 背景音乐文件不存在，退回白噪音：{}",
-                    file.display()
-                );
+                eprintln!("[audio] 背景音乐文件不存在，退回白噪音：{}", file.display());
                 let fallback = noise_path(volume);
                 write_wav(&fallback, &noise_samples(volume))?;
                 play_file(&fallback, true)?;
             } else {
-                play_file(file, true)?;
+                // PlaySound 只接受 WAV：导入的 OGG/MP3 等先解码成缓存 WAV 再循环播放。
+                match ensure_playable_wav(file) {
+                    Ok(playable) => play_file(&playable, true)?,
+                    Err(err) => {
+                        eprintln!(
+                            "[audio] 背景音乐解码失败，退回白噪音 path={}：{err}",
+                            file.display()
+                        );
+                        let fallback = noise_path(volume);
+                        write_wav(&fallback, &noise_samples(volume))?;
+                        play_file(&fallback, true)?;
+                    }
+                }
             }
         }
         None => {
@@ -107,10 +116,7 @@ pub fn start_white_noise(volume: u8, path: Option<&std::path::Path>) -> Result<(
 ///
 /// # Errors
 /// 合成或播放失败时返回错误消息。
-pub fn set_white_noise_volume(
-    volume: u8,
-    path: Option<&std::path::Path>,
-) -> Result<(), String> {
+pub fn set_white_noise_volume(volume: u8, path: Option<&std::path::Path>) -> Result<(), String> {
     if !NOISE_PLAYING.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -205,6 +211,195 @@ fn play_cue_file(kind: CueKind, volume: u8) -> Result<(), String> {
         write_wav(&path, &cue_samples(&notes, volume))?;
     }
     play_file(&path, false)
+}
+
+/// 把导入音频解码成可循环播放的 WAV 缓存。
+///
+/// Windows 的 `PlaySound` 只接受 WAV，而导入声源常见 OGG/MP3；
+/// 这里统一解码成单声道 16 位 PCM，缓存键含修改时间与大小，源文件更换后重建。
+fn ensure_playable_wav(file: &std::path::Path) -> Result<PathBuf, String> {
+    if file
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"))
+    {
+        return Ok(file.to_path_buf());
+    }
+    let meta = std::fs::metadata(file).map_err(|err| format!("读取音频元数据失败：{err}"))?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|value| value.as_secs())
+        .unwrap_or(0);
+    let key = format!("{}|{modified}|{}", file.display(), meta.len());
+    let cache = work_dir().join(format!("source-{:016x}.wav", stable_hash(&key)));
+    if cache.is_file() {
+        return Ok(cache);
+    }
+    let (samples, sample_rate) = decode_to_mono(file)?;
+    write_wav_mono(&cache, &samples, sample_rate)?;
+    Ok(cache)
+}
+
+/// 诊断入口：把导入音频转成可播放 WAV，返回缓存路径。
+///
+/// # Errors
+/// 源文件不可读或解码失败时返回错误消息。
+pub fn playable_wav(file: &std::path::Path) -> Result<PathBuf, String> {
+    ensure_playable_wav(file)
+}
+
+/// FNV-1a 哈希，仅用于生成稳定的缓存文件名。
+fn stable_hash(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// 用 symphonia 解码音频，降混为单声道 16 位采样，返回采样与实际采样率。
+fn decode_to_mono(file: &std::path::Path) -> Result<(Vec<i16>, u32), String> {
+    use symphonia::core::codecs::DecoderOptions;
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+
+    let handle = std::fs::File::open(file).map_err(|err| format!("打开音频失败：{err}"))?;
+    let source = MediaSourceStream::new(Box::new(handle), MediaSourceStreamOptions::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = file.extension().and_then(|value| value.to_str()) {
+        hint.with_extension(&ext.to_lowercase());
+    }
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            source,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|err| format!("音频格式探测失败：{err}"))?;
+    let mut format = probed.format;
+    let track = format
+        .tracks()
+        .first()
+        .cloned()
+        .ok_or_else(|| "音频没有可解码的轨道".to_string())?;
+    let track_id = track.id;
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .map_err(|err| format!("找不到解码器：{err}"))?;
+    let mut samples: Vec<i16> = Vec::new();
+    let mut sample_rate = track.codec_params.sample_rate.unwrap_or(SAMPLE_RATE);
+    loop {
+        let packet = match format.next_packet() {
+            Ok(packet) => packet,
+            Err(symphonia::core::errors::Error::IoError(err))
+                if err.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(symphonia::core::errors::Error::ResetRequired) => break,
+            Err(err) => return Err(format!("读取音频包失败：{err}")),
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = decoder
+            .decode(&packet)
+            .map_err(|err| format!("解码音频包失败：{err}"))?;
+        sample_rate = decoded.spec().rate;
+        append_mono(&decoded, &mut samples);
+    }
+    if samples.is_empty() {
+        return Err("解码结果为空".to_string());
+    }
+    Ok((samples, sample_rate))
+}
+
+/// 把任意声道数与采样格式的解码结果降混成单声道 16 位 PCM。
+fn append_mono(decoded: &symphonia::core::audio::AudioBufferRef<'_>, out: &mut Vec<i16>) {
+    use symphonia::core::audio::{AudioBufferRef, Signal};
+
+    macro_rules! mix {
+        ($buf:expr, $convert:expr) => {{
+            let channels = $buf.spec().channels.count().max(1);
+            for frame in 0..$buf.frames() {
+                let mut sum = 0.0f64;
+                for channel in 0..channels {
+                    let convert: fn(_) -> f64 = $convert;
+                    sum += convert($buf.chan(channel)[frame]);
+                }
+                out.push(to_pcm(sum / channels as f64));
+            }
+        }};
+    }
+
+    match decoded {
+        AudioBufferRef::F32(buf) => mix!(buf, |value: f32| f64::from(value)),
+        AudioBufferRef::F64(buf) => mix!(buf, |value: f64| value),
+        AudioBufferRef::S16(buf) => {
+            mix!(buf, |value: i16| f64::from(value) / f64::from(i16::MAX))
+        }
+        AudioBufferRef::S32(buf) => {
+            mix!(buf, |value: i32| f64::from(value) / 2_147_483_648.0)
+        }
+        AudioBufferRef::S8(buf) => {
+            mix!(buf, |value: i8| f64::from(value) / 128.0)
+        }
+        AudioBufferRef::U8(buf) => {
+            mix!(buf, |value: u8| (f64::from(value) - 128.0) / 128.0)
+        }
+        AudioBufferRef::S24(buf) => {
+            mix!(buf, |value: symphonia::core::sample::i24| {
+                f64::from(value.inner()) / 8_388_608.0
+            })
+        }
+        AudioBufferRef::U16(buf) => {
+            mix!(buf, |value: u16| {
+                (f64::from(value) - 32_768.0) / 32_768.0
+            })
+        }
+        AudioBufferRef::U24(buf) => {
+            mix!(buf, |value: symphonia::core::sample::u24| {
+                (f64::from(value.inner()) - 8_388_608.0) / 8_388_608.0
+            })
+        }
+        AudioBufferRef::U32(buf) => {
+            mix!(buf, |value: u32| {
+                (f64::from(value) - 2_147_483_648.0) / 2_147_483_648.0
+            })
+        }
+    }
+}
+
+/// 把单声道 16 位 PCM 写成指定采样率的 WAV。
+fn write_wav_mono(path: &std::path::Path, samples: &[i16], sample_rate: u32) -> Result<(), String> {
+    if let Some(dir) = path.parent()
+        && let Err(err) = std::fs::create_dir_all(dir)
+    {
+        return Err(format!("创建音频目录失败：{err}"));
+    }
+    let mut bytes = Vec::with_capacity(44 + samples.len() * 2);
+    let data_len = (samples.len() * 2) as u32;
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&sample_rate.to_le_bytes());
+    bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    for sample in samples {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    std::fs::write(path, bytes).map_err(|err| format!("写入音频文件失败：{err}"))
 }
 
 /// 把浮点采样转成 16 位 PCM wav 并写入文件。
