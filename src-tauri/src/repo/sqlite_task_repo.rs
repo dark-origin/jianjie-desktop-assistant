@@ -9,6 +9,8 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 use crate::domain::error::DomainError;
+use crate::domain::model::{DurationUnit, Reminder, ReminderKind, ReminderMode};
+use crate::domain::{reminder, settings::is_hhmm};
 
 /// SQLite 数据库文件名。
 pub const FILE_NAME: &str = "jianjie.db";
@@ -72,6 +74,54 @@ CREATE INDEX IF NOT EXISTS idx_today_template_task_order
     ON today_template_task(template_id, parent_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_today_template_task_parent
     ON today_template_task(parent_id);
+CREATE TABLE IF NOT EXISTS reminders (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    mode TEXT NOT NULL,
+    gap_minutes INTEGER NOT NULL DEFAULT 60,
+    gap_unit TEXT,
+    active_from TEXT NOT NULL DEFAULT '09:00',
+    active_to TEXT NOT NULL DEFAULT '18:00',
+    lock_duration INTEGER NOT NULL DEFAULT 0,
+    lock_duration_unit TEXT NOT NULL DEFAULT 'min',
+    popup_hold INTEGER NOT NULL DEFAULT 30,
+    popup_hold_unit TEXT NOT NULL DEFAULT 'sec',
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    content_bg TEXT NOT NULL DEFAULT 'random',
+    noise_selection TEXT NOT NULL DEFAULT 'none',
+    sort_order INTEGER NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK (kind IN ('lock', 'popup')),
+    CHECK (mode IN ('fixed', 'interval')),
+    CHECK (enabled IN (0, 1)),
+    CHECK (gap_minutes BETWEEN 5 AND 180),
+    CHECK (lock_duration >= 0),
+    CHECK (popup_hold >= 0),
+    CHECK (lock_duration_unit IN ('sec', 'min', 'hour')),
+    CHECK (popup_hold_unit IN ('sec', 'min', 'hour'))
+) STRICT;
+CREATE TABLE IF NOT EXISTS reminder_time (
+    id INTEGER PRIMARY KEY,
+    reminder_id TEXT NOT NULL,
+    time_of_day TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (reminder_id) REFERENCES reminders(id) ON DELETE CASCADE,
+    CHECK (length(time_of_day) = 5),
+    UNIQUE (reminder_id, sort_order),
+    UNIQUE (reminder_id, time_of_day)
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_reminders_enabled_order ON reminders(enabled, sort_order);
+CREATE INDEX IF NOT EXISTS idx_reminder_time_reminder_order ON reminder_time(reminder_id, sort_order);
+CREATE TABLE IF NOT EXISTS storage_migrations (
+    migration_key TEXT PRIMARY KEY,
+    applied_at INTEGER NOT NULL
+) STRICT;
 "#;
 
 /// 打开数据库、建立表结构，并为当天建立空清单。
@@ -79,19 +129,261 @@ CREATE INDEX IF NOT EXISTS idx_today_template_task_parent
 /// # Errors
 /// 数据库无法打开、初始化或写入当天清单时返回带数据库路径的错误。
 pub fn initialize(config_dir: &Path) -> Result<(), DomainError> {
-    let connection = open(config_dir)?;
+    let mut connection = open(config_dir)?;
     connection
         .execute_batch(SCHEMA)
         .map_err(|err| db_error(config_dir, &err))?;
     let date = today_date();
     let now = now_ms();
-    connection
+    let transaction = connection
+        .transaction()
+        .map_err(|err| db_error(config_dir, &err))?;
+    transaction
         .execute(
             "INSERT OR IGNORE INTO today_list(list_date, created_at, updated_at) VALUES (?1, ?2, ?2)",
             params![date, now],
         )
         .map_err(|err| db_error(config_dir, &err))?;
-    Ok(())
+    transaction
+        .commit()
+        .map_err(|err| db_error(config_dir, &err))
+}
+
+/// 从旧提醒 YAML 导入并读取 SQLite 提醒；导入成功后移除旧 YAML 与备份。
+///
+/// # Errors
+/// YAML 损坏、提醒校验失败或 SQLite 事务失败时保留旧文件并返回错误。
+pub fn load_reminders(config_dir: &Path) -> Result<Vec<Reminder>, DomainError> {
+    let mut connection = open(config_dir)?;
+    connection
+        .execute_batch(SCHEMA)
+        .map_err(|err| db_error(config_dir, &err))?;
+    let migrated = migration_applied(&connection, config_dir, "reminders-v1")?;
+    if !migrated {
+        let legacy = crate::repo::reminder_repo::load(config_dir)?;
+        let reminders = legacy.map_or_else(
+            || Ok::<Vec<Reminder>, DomainError>(Vec::new()),
+            |file| Ok(file.reminders_saved),
+        )?;
+        for reminder_item in &reminders {
+            reminder::validate(reminder_item).map_err(|err| {
+                db_error_text(
+                    config_dir,
+                    &format!("提醒 {} 不合法：{}", reminder_item.id, err.message),
+                )
+            })?;
+        }
+        import_reminders(&mut connection, config_dir, &reminders)?;
+    }
+    let loaded = read_reminders(&connection, config_dir)?;
+    cleanup_legacy_reminder_files(config_dir);
+    Ok(loaded)
+}
+
+/// 保存完整提醒列表并设置 SQLite 导入标记。
+///
+/// # Errors
+/// 校验或数据库事务失败时返回带数据库路径的错误。
+pub fn save_reminders(config_dir: &Path, reminders: &[Reminder]) -> Result<(), DomainError> {
+    let mut connection = open(config_dir)?;
+    connection
+        .execute_batch(SCHEMA)
+        .map_err(|err| db_error(config_dir, &err))?;
+    import_reminders(&mut connection, config_dir, reminders)
+}
+
+fn migration_applied(
+    connection: &Connection,
+    config_dir: &Path,
+    key: &str,
+) -> Result<bool, DomainError> {
+    connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM storage_migrations WHERE migration_key = ?1)",
+            [key],
+            |row| row.get(0),
+        )
+        .map_err(|err| db_error(config_dir, &err))
+}
+
+fn import_reminders(
+    connection: &mut Connection,
+    config_dir: &Path,
+    reminders: &[Reminder],
+) -> Result<(), DomainError> {
+    for item in reminders {
+        reminder::validate(item).map_err(|err| {
+            db_error_text(
+                config_dir,
+                &format!("提醒 {} 不合法：{}", item.id, err.message),
+            )
+        })?;
+    }
+    let transaction = connection
+        .transaction()
+        .map_err(|err| db_error(config_dir, &err))?;
+    transaction
+        .execute("DELETE FROM reminders", [])
+        .map_err(|err| db_error(config_dir, &err))?;
+    let now = now_ms();
+    for (index, item) in reminders.iter().enumerate() {
+        let mode = reminder_mode_text(item.mode);
+        let from = item.from.as_str();
+        let to = item.to.as_str();
+        let gap_unit = item.gap_unit.map(unit_text);
+        let noise_selection = if !item.noise_enabled || item.noise_id == "default" {
+            "none".to_string()
+        } else if item.noise_id == "random-noise" {
+            "random-noise".to_string()
+        } else {
+            item.noise_id.clone()
+        };
+        transaction.execute(
+            "INSERT INTO reminders(id,name,kind,enabled,mode,gap_minutes,gap_unit,active_from,active_to,lock_duration,lock_duration_unit,popup_hold,popup_hold_unit,title,body,content_bg,noise_selection,sort_order,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?19)",
+            params![item.id,item.name,kind_text(item.kind),item.enabled,mode,item.gap,gap_unit,from,to,item.lock_duration,unit_text(item.lock_duration_unit),item.popup_hold,unit_text(item.popup_hold_unit),item.title,item.body,item.content_bg,noise_selection,index as i64,now],
+        ).map_err(|err| db_error(config_dir, &err))?;
+        for (time_index, time) in item.times.iter().enumerate() {
+            if !is_hhmm(time) {
+                return Err(db_error_text(
+                    config_dir,
+                    &format!("提醒 {} 时间点格式错误：{time}", item.id),
+                ));
+            }
+            transaction.execute("INSERT INTO reminder_time(reminder_id,time_of_day,sort_order,created_at,updated_at) VALUES (?1,?2,?3,?4,?4)",params![item.id,time,time_index as i64,now]).map_err(|err| db_error(config_dir,&err))?;
+        }
+    }
+    transaction.execute("INSERT INTO storage_migrations(migration_key,applied_at) VALUES ('reminders-v1',?1) ON CONFLICT(migration_key) DO UPDATE SET applied_at=excluded.applied_at",[now]).map_err(|err|db_error(config_dir,&err))?;
+    transaction
+        .commit()
+        .map_err(|err| db_error(config_dir, &err))
+}
+
+fn read_reminders(
+    connection: &Connection,
+    config_dir: &Path,
+) -> Result<Vec<Reminder>, DomainError> {
+    let mut statement=connection.prepare("SELECT id,name,kind,enabled,mode,gap_minutes,gap_unit,active_from,active_to,lock_duration,lock_duration_unit,popup_hold,popup_hold_unit,title,body,content_bg,noise_selection FROM reminders ORDER BY sort_order").map_err(|err|db_error(config_dir,&err))?;
+    let mut rows = statement
+        .query([])
+        .map_err(|err| db_error(config_dir, &err))?;
+    let mut result = Vec::new();
+    while let Some(row) = rows.next().map_err(|err| db_error(config_dir, &err))? {
+        let id: String = row.get(0).map_err(|err| db_error(config_dir, &err))?;
+        let times = read_reminder_times(connection, config_dir, &id)?;
+        let kind: String = row.get(2).map_err(|err| db_error(config_dir, &err))?;
+        let mode: String = row.get(4).map_err(|err| db_error(config_dir, &err))?;
+        let noise: String = row.get(16).map_err(|err| db_error(config_dir, &err))?;
+        result.push(Reminder {
+            id: id.clone(),
+            name: row.get(1).map_err(|err| db_error(config_dir, &err))?,
+            kind: parse_kind(&kind, config_dir)?,
+            enabled: row.get(3).map_err(|err| db_error(config_dir, &err))?,
+            mode: parse_mode(&mode, config_dir)?,
+            gap: row.get(5).map_err(|err| db_error(config_dir, &err))?,
+            gap_unit: row
+                .get::<_, Option<String>>(6)
+                .map_err(|err| db_error(config_dir, &err))?
+                .map(|value| parse_unit(&value, config_dir))
+                .transpose()?,
+            from: row.get(7).map_err(|err| db_error(config_dir, &err))?,
+            to: row.get(8).map_err(|err| db_error(config_dir, &err))?,
+            times,
+            lock_duration: row.get(9).map_err(|err| db_error(config_dir, &err))?,
+            lock_duration_unit: parse_unit(
+                &row.get::<_, String>(10)
+                    .map_err(|err| db_error(config_dir, &err))?,
+                config_dir,
+            )?,
+            title: row.get(13).map_err(|err| db_error(config_dir, &err))?,
+            body: row.get(14).map_err(|err| db_error(config_dir, &err))?,
+            content_bg: row.get(15).map_err(|err| db_error(config_dir, &err))?,
+            popup_hold: row.get(11).map_err(|err| db_error(config_dir, &err))?,
+            popup_hold_unit: parse_unit(
+                &row.get::<_, String>(12)
+                    .map_err(|err| db_error(config_dir, &err))?,
+                config_dir,
+            )?,
+            noise_enabled: noise != "none",
+            noise_id: if noise == "none" {
+                "default".to_string()
+            } else {
+                noise
+            },
+        });
+    }
+    Ok(result)
+}
+
+fn read_reminder_times(
+    connection: &Connection,
+    config_dir: &Path,
+    id: &str,
+) -> Result<Vec<String>, DomainError> {
+    let mut statement = connection
+        .prepare("SELECT time_of_day FROM reminder_time WHERE reminder_id=?1 ORDER BY sort_order")
+        .map_err(|err| db_error(config_dir, &err))?;
+    let rows = statement
+        .query_map([id], |row| row.get(0))
+        .map_err(|err| db_error(config_dir, &err))?;
+    rows.collect::<Result<Vec<String>, _>>()
+        .map_err(|err| db_error(config_dir, &err))
+}
+
+fn cleanup_legacy_reminder_files(config_dir: &Path) {
+    for name in ["reminders.yml", "reminders.yml.bak"] {
+        let path = config_dir.join(name);
+        if path.exists()
+            && let Err(err) = std::fs::remove_file(&path)
+        {
+            eprintln!(
+                "[sqlite_task_repo] 清理旧提醒文件失败 path={}：{err}",
+                path.display()
+            );
+        }
+    }
+}
+
+fn reminder_mode_text(mode: ReminderMode) -> &'static str {
+    match mode {
+        ReminderMode::Fixed => "fixed",
+        ReminderMode::Interval => "interval",
+    }
+}
+
+fn kind_text(kind: ReminderKind) -> &'static str {
+    match kind {
+        ReminderKind::Lock => "lock",
+        ReminderKind::Popup => "popup",
+    }
+}
+fn parse_kind(value: &str, path: &Path) -> Result<ReminderKind, DomainError> {
+    match value {
+        "lock" => Ok(ReminderKind::Lock),
+        "popup" => Ok(ReminderKind::Popup),
+        _ => Err(db_error_text(path, &format!("未知提醒类型：{value}"))),
+    }
+}
+fn parse_mode(value: &str, path: &Path) -> Result<ReminderMode, DomainError> {
+    match value {
+        "fixed" => Ok(ReminderMode::Fixed),
+        "interval" => Ok(ReminderMode::Interval),
+        _ => Err(db_error_text(path, &format!("未知提醒模式：{value}"))),
+    }
+}
+fn unit_text(unit: DurationUnit) -> &'static str {
+    match unit {
+        DurationUnit::Sec => "sec",
+        DurationUnit::Min => "min",
+        DurationUnit::Hour => "hour",
+    }
+}
+fn parse_unit(value: &str, path: &Path) -> Result<DurationUnit, DomainError> {
+    match value {
+        "sec" => Ok(DurationUnit::Sec),
+        "min" => Ok(DurationUnit::Min),
+        "hour" => Ok(DurationUnit::Hour),
+        _ => Err(db_error_text(path, &format!("未知时间单位：{value}"))),
+    }
 }
 
 /// 读取当天任务及模板列表。

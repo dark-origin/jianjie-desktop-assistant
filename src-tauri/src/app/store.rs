@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::domain::error::DomainError;
 use crate::domain::model::{CommandError, SharedData, Snapshot};
-use crate::repo::{board_repo, config_repo, paths, reminder_repo, sqlite_task_repo};
+use crate::repo::{board_repo, config_repo, paths, sqlite_task_repo};
 
 /// 提交前最多记住多少个域的变化。
 pub const DOMAINS: [&str; 6] = [
@@ -110,11 +110,8 @@ impl SharedStore {
             warn_missing(config_repo::FILE_NAME);
             return Ok(None);
         };
-        let Some(reminders) = reminder_repo::load(&dir)? else {
-            warn_missing(reminder_repo::FILE_NAME);
-            return Ok(None);
-        };
         sqlite_task_repo::initialize(&dir)?;
+        let reminders_saved = sqlite_task_repo::load_reminders(&dir)?;
         let (today, templates) = sqlite_task_repo::load(&dir)?;
         // 缺失看板时创建空结构，SQLite 与看板读取均成功后再清理旧任务文件。
         let board = match board_repo::load(&dir)? {
@@ -126,7 +123,7 @@ impl SharedStore {
         Ok(Some(SharedData {
             config_saved: config.config_saved,
             config_applied: config.config_applied,
-            reminders_saved: reminders.reminders_saved,
+            reminders_saved,
             // 内容库不再落盘：启动后由内容目录扫描填充，存档里读回空库即可。
             library: crate::domain::model::Library {
                 items: Vec::new(),
@@ -140,8 +137,7 @@ impl SharedStore {
 
     /// 把发生变化的域写回落盘位置；还没初始化时什么也不做。
     ///
-    /// 设置写 `settings.yml`、提醒写 `reminders.yml`、看板写 `board.json`；
-    /// 今日任务和模板写入 `jianjie.db`，其余域保持各自独立持久化。
+    /// 设置写 `settings.yml`、看板写 `board.json`；提醒、今日任务和模板写入 `jianjie.db`。
     /// 内容库是内容目录扫描结果，
     /// 只存在于内存，不会写盘。
     ///
@@ -161,7 +157,7 @@ impl SharedStore {
         }
 
         if changed("reminders") {
-            reminder_repo::save(&dir, &data.reminders_saved)?;
+            sqlite_task_repo::save_reminders(&dir, &data.reminders_saved)?;
         }
         if changed("board") {
             board_repo::save(&dir, &data.board)?;

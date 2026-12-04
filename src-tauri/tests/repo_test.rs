@@ -173,7 +173,8 @@ fn save_domains_writes_yaml_json_and_sqlite_then_reloads() {
         let domains: Vec<String> = DOMAINS.iter().map(|name| (*name).to_string()).collect();
         store.save_domains(&domains).expect("六域落盘");
         assert!(config_dir.join(config_repo::FILE_NAME).is_file());
-        assert!(config_dir.join(reminder_repo::FILE_NAME).is_file());
+        assert!(!config_dir.join(reminder_repo::FILE_NAME).exists());
+        assert!(!config_dir.join("reminders.yml.bak").exists());
         assert!(config_dir.join(board_repo::FILE_NAME).is_file());
         assert!(config_dir.join(sqlite_task_repo::FILE_NAME).is_file());
         assert!(!config_dir.join("today.yml").exists());
@@ -181,6 +182,7 @@ fn save_domains_writes_yaml_json_and_sqlite_then_reloads() {
         let loaded = SharedStore::load_from()
             .expect("应能读回")
             .expect("存档存在");
+        assert_eq!(loaded.reminders_saved, data.reminders_saved);
         assert_eq!(loaded.today, data.today);
         assert_eq!(loaded.templates, data.templates);
         assert!(loaded.library.items.is_empty());
@@ -212,7 +214,8 @@ fn legacy_todo_yml_is_not_read_as_compatibility_storage() {
     with_home("legacy-todo", |home| {
         let config_dir = home.join("config");
         config_repo::save(&config_dir, &AppConfig::default(), &AppConfig::default()).unwrap();
-        reminder_repo::save(&config_dir, &[]).unwrap();
+        sqlite_task_repo::initialize(&config_dir).unwrap();
+        sqlite_task_repo::save_reminders(&config_dir, &[]).unwrap();
         fs::write(
             config_dir.join("todo.yml"),
             "board: { lanes: [{ id: old }] }
@@ -249,7 +252,8 @@ fn load_from_keeps_board_and_initializes_empty_sqlite_task_data() {
         fs::create_dir_all(&config_dir).unwrap();
         let data = sample_data();
         config_repo::save(&config_dir, &data.config_saved, &data.config_applied).unwrap();
-        reminder_repo::save(&config_dir, &data.reminders_saved).unwrap();
+        sqlite_task_repo::initialize(&config_dir).unwrap();
+        sqlite_task_repo::save_reminders(&config_dir, &data.reminders_saved).unwrap();
         board_repo::save(&config_dir, &json!({"lanes":[{"id":"l1","name":"甲","color":"#07C160","tasks":[],"mode":"card","folded":false}],"laneWidth":320,"hideDone":false})).unwrap();
         let loaded = SharedStore::load_from().unwrap().unwrap();
         assert_eq!(loaded.board["lanes"][0]["name"], "甲");
@@ -265,7 +269,8 @@ fn load_from_initializes_empty_board_and_sqlite_task_data() {
         fs::create_dir_all(&config_dir).unwrap();
         let data = sample_data();
         config_repo::save(&config_dir, &data.config_saved, &data.config_applied).unwrap();
-        reminder_repo::save(&config_dir, &data.reminders_saved).unwrap();
+        sqlite_task_repo::initialize(&config_dir).unwrap();
+        sqlite_task_repo::save_reminders(&config_dir, &data.reminders_saved).unwrap();
         let loaded = SharedStore::load_from().unwrap().unwrap();
         assert_eq!(loaded.board["lanes"], json!([]));
         assert_eq!(loaded.today, json!({"items":[]}));
@@ -301,18 +306,48 @@ fn config_file_round_trips_as_settings_yml() {
 }
 
 #[test]
-fn reminders_file_round_trips_as_reminders_yml() {
-    let dir = temp_dir("reminders-roundtrip");
+fn reminders_migrate_from_yaml_to_sqlite_and_cleanup_legacy_files() {
+    let dir = temp_dir("reminders-migrate");
     let reminders = seed::shared().reminders_saved;
     assert!(!reminders.is_empty(), "种子应提供 r1–r5 提醒");
+    reminder_repo::save(&dir, &reminders).expect("准备旧提醒YAML");
+    fs::copy(dir.join("reminders.yml"), dir.join("reminders.yml.bak")).unwrap();
 
-    reminder_repo::save(&dir, &reminders).expect("写 reminders.yml");
-    assert!(dir.join("reminders.yml").is_file(), "应写成 reminders.yml");
+    sqlite_task_repo::initialize(&dir).expect("初始化数据库");
+    let loaded = sqlite_task_repo::load_reminders(&dir).expect("迁移并读回提醒");
 
-    let loaded = reminder_repo::load(&dir)
-        .expect("应能读回")
-        .expect("文件应存在");
-    assert_eq!(loaded.reminders_saved, reminders, "提醒落盘再读回应一致");
+    assert_eq!(loaded, reminders, "提醒字段与定时时间应完整迁移");
+    assert!(!dir.join("reminders.yml").exists());
+    assert!(!dir.join("reminders.yml.bak").exists());
+    let reopened = sqlite_task_repo::load_reminders(&dir).expect("重启后从SQLite读取");
+    assert_eq!(reopened, reminders, "迁移标记应避免重复导入");
+}
+
+#[test]
+fn reminders_sqlite_round_trip_preserves_noise_selection_semantics() {
+    let dir = temp_dir("reminders-noise");
+    let mut reminders = seed::shared().reminders_saved;
+    reminders[0].noise_enabled = true;
+    reminders[0].noise_id = "noise-1".into();
+    reminders[1].noise_enabled = true;
+    reminders[1].noise_id = "random-noise".into();
+    sqlite_task_repo::initialize(&dir).unwrap();
+    sqlite_task_repo::save_reminders(&dir, &reminders).unwrap();
+    assert_eq!(sqlite_task_repo::load_reminders(&dir).unwrap(), reminders);
+}
+
+#[test]
+fn invalid_legacy_reminder_keeps_yaml_files_for_recovery() {
+    let dir = temp_dir("reminders-invalid");
+    let mut reminders = seed::shared().reminders_saved;
+    reminders[0].gap = 1;
+    reminder_repo::save(&dir, &reminders).unwrap();
+    fs::copy(dir.join("reminders.yml"), dir.join("reminders.yml.bak")).unwrap();
+    sqlite_task_repo::initialize(&dir).unwrap();
+
+    assert!(sqlite_task_repo::load_reminders(&dir).is_err());
+    assert!(dir.join("reminders.yml").is_file());
+    assert!(dir.join("reminders.yml.bak").is_file());
 }
 
 #[test]
