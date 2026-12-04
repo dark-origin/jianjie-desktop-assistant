@@ -23,6 +23,7 @@ pub mod board_repo;
 pub mod config_repo;
 pub mod paths;
 pub mod reminder_repo;
+pub mod sqlite_task_repo;
 pub mod task_repo;
 pub mod today_repo;
 

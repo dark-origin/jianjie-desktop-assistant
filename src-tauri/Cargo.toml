@@ -30,6 +30,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# SQLite 持久化今日任务与模板，使用 bundled 确保桌面环境无需系统 SQLite。
+rusqlite = { version = "0.32", features = ["bundled"] }
 # 配置类落盘统一用 YAML：人工可读、可写注释，符合 `<root>/config/*.yml` 布局。
 serde_yaml_ng = "0.10"
 tokio = { version = "1", features = ["time"] }

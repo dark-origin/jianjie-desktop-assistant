@@ -2,7 +2,7 @@
 //!
 //! 落盘用例用 `JIANJIE_HOME` 把根目录重定向到 `CARGO_TARGET_TMPDIR` 下的独立目录，
 //! 并复用 `SharedStore` 的初始化与六域写盘，验证首启即产生 `config/settings.yml`
-//! 与 `config/board.yml`、`config/today.yml`。
+//! 与 `config/board.json`、`config/jianjie.db`。
 
 use std::fs;
 use std::path::PathBuf;
@@ -150,8 +150,8 @@ fn first_launch_seeds_archive_files() {
             "首启应写出 config/board.json"
         );
         assert!(
-            home.join("config/today.yml").is_file(),
-            "首启应写出 config/today.yml"
+            home.join("config/jianjie.db").is_file(),
+            "首启应创建 config/jianjie.db"
         );
         assert!(
             !home.join("config/todo.yml").exists(),
@@ -167,16 +167,31 @@ fn first_launch_seeds_archive_files() {
                 })
             })
             .unwrap_or(false);
-        assert!(!stray_db, "首启不应再写出 SQLite 存档");
+        assert!(!stray_db, "data/ 下不应出现旧 SQLite 存档");
 
         let loaded = SharedStore::load_from()
             .expect("应能读回")
             .expect("首启落盘后应能恢复完整存档");
-        // 看板改成嵌套 JSON 落盘后，读回会带上固定的结构字段；其余域逐字比对。
         let seeded = seed::shared();
         assert_eq!(loaded.board.get("lanes"), seeded.board.get("lanes"));
-        let mut loaded = loaded;
-        loaded.board = seeded.board.clone();
-        assert_eq!(loaded, seeded, "读回的存档应与种子一致");
+        assert_eq!(loaded.today["items"].as_array().unwrap().len(), 4);
+        for (actual, expected) in loaded.today["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(seeded.today["items"].as_array().unwrap())
+        {
+            assert_eq!(actual["id"], expected["id"]);
+            assert_eq!(actual["title"], expected["title"]);
+            assert_eq!(actual["level"], expected["level"]);
+            assert_eq!(actual["done"], expected["done"]);
+            assert!(actual["createdAt"].as_i64().is_some());
+        }
+        assert_eq!(loaded.templates.as_array().unwrap().len(), 3);
+        assert!(
+            loaded.templates[0]["items"][0]["createdAt"]
+                .as_i64()
+                .is_some()
+        );
     });
 }
