@@ -147,6 +147,8 @@
   padding: 8px;
   border-radius: 12px;
   background: var(--panel, rgba(0, 0, 0, 0.04));
+  /* 纵向滚动承载多分类，横向也允许滚动：分类名过长或宽度拖窄时不撑破侧栏。 */
+  overflow-x: auto;
   overflow-y: auto;
   position: relative;
 }
@@ -194,11 +196,13 @@
 .cat-nav-toggle:hover {
   background: var(--panel-active, rgba(7, 193, 96, 0.14));
 }
+/* 分类行：内容宽度不足时允许撑开，配合侧栏的 overflow-x 出现横向滚动，
+ * 避免分类名被强行省略到无法辨认。 */
 .cat-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  min-width: max-content;
   padding: 6px 8px;
   border: none;
   border-radius: 8px;
@@ -238,13 +242,9 @@
   flex-shrink: 0;
 }
 .cat-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 0 auto;
   white-space: nowrap;
-}
-.cat-count {
+}.cat-count {
   font-size: 12px;
   color: var(--text-dim, #888);
   flex-shrink: 0;
