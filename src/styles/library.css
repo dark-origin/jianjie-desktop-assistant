@@ -191,23 +191,6 @@
   color: var(--muted)
 }
 
-.lib-detail {
-  border-left: 1px solid var(--border);
-  background: var(--surface);
-  overflow-y: auto;
-  padding: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 0
-}
-
-.detail-head {
-  display: flex;
-  align-items: center;
-  gap: 6px
-}
-
 .type-badge {
   font-size: 10.5px;
   padding: 1px 6px;
@@ -215,83 +198,6 @@
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600
-}
-
-.detail-title {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  overflow-wrap: anywhere
-}
-
-.detail-preview {
-  border-radius: 8px;
-  overflow: hidden;
-  background: #0E100F;
-  display: grid;
-  place-items: center
-}
-
-.detail-preview img {
-  width: 100%;
-  height: auto;
-  display: block
-}
-
-.detail-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px
-}
-
-.detail-field label {
-  font-size: 11.5px;
-  color: var(--muted)
-}
-
-.detail-actions {
-  display: flex;
-  gap: 7px;
-  margin-top: auto;
-  padding-top: 8px
-}
-
-.pkg-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px
-}
-
-.pkg-row {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  gap: 7px;
-  align-items: center;
-  padding: 5px 6px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--panel);
-  cursor: grab
-}
-
-.pkg-row img {
-  width: 34px;
-  height: 26px;
-  object-fit: cover;
-  border-radius: 4px;
-  display: block
-}
-
-.pkg-row span {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap
-}
-
-.pkg-row.dragging {
-  opacity: .5;
-  border-style: dashed
 }
 
 /* library inside settings center */

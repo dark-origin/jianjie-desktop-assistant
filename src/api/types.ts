@@ -587,12 +587,6 @@ export interface ReminderCardView {
   noiseId: string;
 }
 
-/** 角落卡视图：与卡片同形，保留旧名字供既有组件使用。 */
-export type CornerCardView = ReminderCardView;
-
-/** 整屏页卡片视图：与卡片同形，保留旧名字供既有组件使用。 */
-export type PageCardView = ReminderCardView;
-
 /** 会话形态。 */
 export type SessionKind = 'none' | 'prelock' | 'popup' | 'lock';
 
@@ -868,6 +862,3 @@ export interface VideoModalView {
   /** 是否最大化。 */
   maxed: boolean;
 }
-
-/** 角落提醒卡的视图状态：与卡片同形。 */
-export type CornerCardViewLegacy = ReminderCardView;

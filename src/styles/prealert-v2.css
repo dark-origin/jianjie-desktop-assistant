@@ -136,14 +136,6 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto
   }
-
-  .lib-detail {
-    grid-column: 1/-1;
-    border-left: none;
-    border-top: 1px solid var(--border);
-    max-height: 246px;
-    overflow-y: auto
-  }
 }
 
 @media (max-width:860px) {
@@ -219,11 +211,6 @@
   .lib {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) 200px
-  }
-
-  .lib-detail {
-    grid-column: auto;
-    overflow-x: auto
   }
 
   .board-toolbar {
