@@ -9,7 +9,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 use crate::domain::error::DomainError;
-use crate::domain::model::{DurationUnit, Reminder, ReminderKind, ReminderMode};
+use crate::domain::model::{DurationUnit, PopupPosition, Reminder, ReminderKind, ReminderMode};
 use crate::domain::{reminder, settings::is_hhmm};
 
 /// SQLite 数据库文件名。
@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     body TEXT NOT NULL DEFAULT '',
     content_bg TEXT NOT NULL DEFAULT 'random',
     noise_selection TEXT NOT NULL DEFAULT 'none',
+    position TEXT,
     sort_order INTEGER NOT NULL UNIQUE,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
@@ -133,6 +134,7 @@ pub fn initialize(config_dir: &Path) -> Result<(), DomainError> {
     connection
         .execute_batch(SCHEMA)
         .map_err(|err| db_error(config_dir, &err))?;
+    ensure_reminder_columns(&connection, config_dir)?;
     let date = today_date();
     let now = now_ms();
     let transaction = connection
@@ -147,6 +149,29 @@ pub fn initialize(config_dir: &Path) -> Result<(), DomainError> {
     transaction
         .commit()
         .map_err(|err| db_error(config_dir, &err))
+}
+
+/// 为早期建好的数据库补上后加的列。
+///
+/// `CREATE TABLE IF NOT EXISTS` 对已存在的表不生效，所以新增列必须单步 ALTER；
+/// 用 `PRAGMA table_info` 判断列是否已存在，保证幂等。
+fn ensure_reminder_columns(connection: &Connection, config_dir: &Path) -> Result<(), DomainError> {
+    let mut statement = connection
+        .prepare("PRAGMA table_info(reminders)")
+        .map_err(|err| db_error(config_dir, &err))?;
+    let names: Vec<String> = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|err| db_error(config_dir, &err))?
+        .collect::<Result<_, _>>()
+        .map_err(|err| db_error(config_dir, &err))?;
+    drop(statement);
+    if !names.iter().any(|name| name == "position") {
+        connection
+            .execute_batch("ALTER TABLE reminders ADD COLUMN position TEXT")
+            .map_err(|err| db_error(config_dir, &err))?;
+        eprintln!("[repo] reminders 表已补充 position 列");
+    }
+    Ok(())
 }
 
 /// 从旧提醒 YAML 导入并读取 SQLite 提醒；导入成功后移除旧 YAML 与备份。
@@ -239,8 +264,8 @@ fn import_reminders(
             item.noise_id.clone()
         };
         transaction.execute(
-            "INSERT INTO reminders(id,name,kind,enabled,mode,gap_minutes,gap_unit,active_from,active_to,lock_duration,lock_duration_unit,popup_hold,popup_hold_unit,title,body,content_bg,noise_selection,sort_order,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?19)",
-            params![item.id,item.name,kind_text(item.kind),item.enabled,mode,item.gap,gap_unit,from,to,item.lock_duration,unit_text(item.lock_duration_unit),item.popup_hold,unit_text(item.popup_hold_unit),item.title,item.body,item.content_bg,noise_selection,index as i64,now],
+            "INSERT INTO reminders(id,name,kind,enabled,mode,gap_minutes,gap_unit,active_from,active_to,lock_duration,lock_duration_unit,popup_hold,popup_hold_unit,title,body,content_bg,noise_selection,position,sort_order,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?20)",
+            params![item.id,item.name,kind_text(item.kind),item.enabled,mode,item.gap,gap_unit,from,to,item.lock_duration,unit_text(item.lock_duration_unit),item.popup_hold,unit_text(item.popup_hold_unit),item.title,item.body,item.content_bg,noise_selection,position_text(item.position),index as i64,now],
         ).map_err(|err| db_error(config_dir, &err))?;
         for (time_index, time) in item.times.iter().enumerate() {
             if !is_hhmm(time) {
@@ -262,7 +287,7 @@ fn read_reminders(
     connection: &Connection,
     config_dir: &Path,
 ) -> Result<Vec<Reminder>, DomainError> {
-    let mut statement=connection.prepare("SELECT id,name,kind,enabled,mode,gap_minutes,gap_unit,active_from,active_to,lock_duration,lock_duration_unit,popup_hold,popup_hold_unit,title,body,content_bg,noise_selection FROM reminders ORDER BY sort_order").map_err(|err|db_error(config_dir,&err))?;
+    let mut statement=connection.prepare("SELECT id,name,kind,enabled,mode,gap_minutes,gap_unit,active_from,active_to,lock_duration,lock_duration_unit,popup_hold,popup_hold_unit,title,body,content_bg,noise_selection,position FROM reminders ORDER BY sort_order").map_err(|err|db_error(config_dir,&err))?;
     let mut rows = statement
         .query([])
         .map_err(|err| db_error(config_dir, &err))?;
@@ -309,6 +334,11 @@ fn read_reminders(
             } else {
                 noise
             },
+            position: row
+                .get::<_, Option<String>>(17)
+                .map_err(|err| db_error(config_dir, &err))?
+                .map(|value| parse_position(&value, config_dir))
+                .transpose()?,
         });
     }
     Ok(result)
@@ -363,6 +393,26 @@ fn parse_kind(value: &str, path: &Path) -> Result<ReminderKind, DomainError> {
         _ => Err(db_error_text(path, &format!("未知提醒类型：{value}"))),
     }
 }
+fn position_text(position: Option<PopupPosition>) -> Option<&'static str> {
+    position.map(|value| match value {
+        PopupPosition::BottomRight => "bottomRight",
+        PopupPosition::BottomLeft => "bottomLeft",
+        PopupPosition::TopRight => "topRight",
+        PopupPosition::TopLeft => "topLeft",
+        PopupPosition::Center => "center",
+    })
+}
+fn parse_position(value: &str, path: &Path) -> Result<PopupPosition, DomainError> {
+    match value {
+        "bottomRight" => Ok(PopupPosition::BottomRight),
+        "bottomLeft" => Ok(PopupPosition::BottomLeft),
+        "topRight" => Ok(PopupPosition::TopRight),
+        "topLeft" => Ok(PopupPosition::TopLeft),
+        "center" => Ok(PopupPosition::Center),
+        _ => Err(db_error_text(path, &format!("未知弹窗位置：{value}"))),
+    }
+}
+
 fn parse_mode(value: &str, path: &Path) -> Result<ReminderMode, DomainError> {
     match value {
         "fixed" => Ok(ReminderMode::Fixed),

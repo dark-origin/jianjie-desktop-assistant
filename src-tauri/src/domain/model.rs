@@ -380,6 +380,11 @@ pub struct Reminder {
     /// 要播放的声源 id，`default` 表示跟随默认声源。
     #[serde(default = "default_noise_id")]
     pub noise_id: String,
+    /// 本提醒弹窗卡片的落点；`None` 表示跟随设置里的全局弹窗位置。
+    ///
+    /// 只有弹窗型提醒会用到；锁屏提醒的预提醒卡与锁屏页仍按全局位置。
+    #[serde(default)]
+    pub position: Option<PopupPosition>,
 }
 
 /// 提醒未显式选择声源时的占位取值，运行时按默认声源解析。

@@ -182,7 +182,8 @@ export type ReminderField =
   | 'title'
   | 'body'
   | 'noiseEnabled'
-  | 'noiseId';
+  | 'noiseId'
+  | 'position';
 
 /** 背景图片选择的特殊值：随机轮换。 */
 export const RANDOM_CONTENT = 'random';
@@ -227,6 +228,8 @@ export interface Reminder {
   noiseEnabled: boolean;
   /** 播放的背景音乐 id，`default` 表示跟随默认项。 */
   noiseId: string;
+  /** 本提醒弹窗卡片的落点；`null` 表示跟随设置里的全局弹窗位置。 */
+  position: PopupPosition | null;
 }
 
 /** 提醒列表视图项，附带 Mock 生成的节奏说明文案。 */

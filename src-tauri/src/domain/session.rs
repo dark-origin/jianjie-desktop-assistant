@@ -279,6 +279,7 @@ impl Session {
             .filter(|item| item.kind == LibraryKind::Video)
             .cloned()
             .collect();
+        let position = reminder.position.unwrap_or(config.position);
         ReminderCardView {
             kind: ReminderKind::Popup,
             reminder_id: reminder.id.clone(),
@@ -289,8 +290,8 @@ impl Session {
             text: reminder.body.clone(),
             title,
             kicker: text::schedule_text(reminder),
-            position: config.position,
-            position_label: text::position_label(config.position).to_string(),
+            position,
+            position_label: text::position_label(position).to_string(),
             countdown_sec: reminder.popup_hold,
             hold_sec: reminder.popup_hold,
             snooze: config.snooze.clone(),
@@ -441,6 +442,7 @@ fn build_lock(
         popup_hold_unit: DurationUnit::Min,
         noise_enabled: false,
         noise_id: "default".into(),
+        position: None,
     };
     let chosen = reminder.unwrap_or(&fallback);
     let (picked, _) = pick_content(chosen, config, library, None);
@@ -677,6 +679,7 @@ impl Session {
             Self::prelock_card(reminder, &content, config, config.advance)
         };
         // 卡片类预览顶掉已有卡片，旧卡片窗口先关掉。
+        let position = card.position;
         let mut effects = self.clear();
         let seconds = card_seconds(card.countdown_sec);
         self.kind = Some(kind);
@@ -700,7 +703,8 @@ impl Session {
                 "prelock".into()
             },
             form,
-            position: config.position,
+            // 落点以卡片数据为准：弹窗提醒可单独设置位置，未设置时已回退到全局。
+            position,
         });
         Ok(effects)
     }

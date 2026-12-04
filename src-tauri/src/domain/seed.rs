@@ -62,6 +62,7 @@ fn reminder_base(id: &str, name: &str) -> Reminder {
         popup_hold_unit: DurationUnit::Min,
         noise_enabled: false,
         noise_id: "default".to_string(),
+        position: None,
     }
 }
 

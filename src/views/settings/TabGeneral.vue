@@ -7,8 +7,7 @@
  */
 import { computed, ref } from 'vue';
 
-import { POSITION_LABELS } from '../../api/contract';
-import type { FlagKey, HotkeyKey, PopupPosition, ValueKey } from '../../api/types';
+import type { FlagKey, HotkeyKey, ValueKey } from '../../api/types';
 import { useHotkeyCapture } from '../../composables/useHotkeyCapture';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 
@@ -25,8 +24,6 @@ const THEME_OPTIONS: readonly { value: string; label: string }[] = [
   { value: 'dark', label: '深色' },
   { value: 'system', label: '跟随系统' },
 ];
-/** 弹窗位置的选项顺序，与原型下拉一致。 */
-const POSITIONS: readonly PopupPosition[] = ['bottomRight', 'bottomLeft', 'topRight', 'topLeft', 'center'];
 /** 界面语言选项。 */
 const LANGS: readonly { value: string; label: string }[] = [
   { value: 'zh-CN', label: '简体中文' },
@@ -150,20 +147,6 @@ useHotkeyCapture({
               {{ item.label }}
             </button>
           </div>
-        </div>
-      </div>
-      <div class="set-row">
-        <div class="set-label"><span>弹窗位置</span><p>预提醒与提示条共用这个位置</p></div>
-        <div class="set-control">
-          <el-select
-            :model-value="config.position"
-            data-act="value"
-            data-key="position"
-            aria-label="弹窗位置"
-            @change="(value: string) => writeValue('position', value)"
-          >
-            <el-option v-for="pos in POSITIONS" :key="pos" :value="pos" :label="POSITION_LABELS[pos]" />
-          </el-select>
         </div>
       </div>
     </section>

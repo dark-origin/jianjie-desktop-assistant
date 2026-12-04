@@ -9,16 +9,30 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 
 import type { Unsubscribe } from '../../api/events';
-import type { ReminderKind, ReminderMode } from '../../api/types';
+import { POSITION_LABELS } from '../../api/contract';
+import type { PopupPosition, ReminderKind, ReminderMode } from '../../api/types';
 import { useConfirm } from '../../composables/useConfirm';
 import { useNoiseStore } from '../../stores/useNoiseStore';
 import { useRemindersStore } from '../../stores/useRemindersStore';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import ReminderEditor from './ReminderEditor.vue';
 import ReminderList from './ReminderList.vue';
 
 const reminders = useRemindersStore();
+const settings = useSettingsStore();
 const noise = useNoiseStore();
 const { confirm } = useConfirm();
+
+/** 弹窗位置选项顺序，与全局设置里的下拉一致。 */
+const POSITIONS: readonly PopupPosition[] = ['bottomRight', 'bottomLeft', 'topRight', 'topLeft', 'center'];
+
+/** 全局默认弹窗位置；设置视图未加载时按右下角显示。 */
+const globalPosition = computed<PopupPosition>(() => settings.state?.config.position ?? 'bottomRight');
+
+/** 写全局默认弹窗位置。 */
+function setGlobalPosition(value: string): void {
+  void settings.dispatch('value', { key: 'position', value });
+}
 
 /** 背景音乐视图；编辑器只用到声源列表与默认 id。 */
 const noiseView = computed(() => noise.state);
@@ -123,10 +137,21 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="view">
     <section class="panel panel-reminders">
-      <h2 class="panel-title">提醒项目</h2>
-      <p class="hint panel-lead">
-        弹窗与锁屏共用这一套配置：间隔提醒（含生效时段）、定时提醒、提醒内容与弹出内容都从这里管理。锁屏会同时显示背景图和视频，选定「不显示视频」则只用背景图；弹出内容默认在内容库里随机轮换。
-      </p>
+      <h2 class="panel-title">默认位置</h2>
+      <div class="set-row">
+        <div class="set-label"><span>默认弹窗位置</span><p>每条弹窗提醒可以自己选位置；没单独选时用这里的默认值</p></div>
+        <div class="set-control">
+          <el-select
+            :model-value="globalPosition"
+            data-act="value"
+            data-key="position"
+            aria-label="默认弹窗位置"
+            @change="(value: string) => setGlobalPosition(value)"
+          >
+            <el-option v-for="pos in POSITIONS" :key="pos" :value="pos" :label="POSITION_LABELS[pos]" />
+          </el-select>
+        </div>
+      </div>
       <div class="rem">
         <div class="rem-left">
           <div class="rem-add-row">

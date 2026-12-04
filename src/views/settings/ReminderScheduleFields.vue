@@ -10,9 +10,11 @@ import {
   RANDOM_CONTENT,
   type DurationUnit,
   type ReminderContentOption,
+  type PopupPosition,
   type ReminderMode,
   type ReminderView,
 } from '../../api/types';
+import { POSITION_LABELS } from '../../api/contract';
 import AppIcon from '../../components/AppIcon.vue';
 
 const props = defineProps<{
@@ -35,8 +37,19 @@ const emit = defineEmits<{
   time: [index: number, value: string];
 }>();
 
-/** 可选的显示单位。 */
-const UNITS: readonly { value: DurationUnit; label: string }[] = [
+/** 间隔与锁屏时长可选单位：需求要求提醒间隔只到分钟，不允许「秒」。 */
+const GAP_UNITS: readonly { value: DurationUnit; label: string }[] = [
+  { value: 'min', label: '分钟' },
+  { value: 'hour', label: '小时' },
+];
+
+/** 弹出时长单位：这个字段本身就是秒级语义，保留「秒」。 */
+const POSITIONS: readonly PopupPosition[] = ['bottomRight', 'bottomLeft', 'topRight', 'topLeft', 'center'];
+
+/** 弹窗位置取值：空串表示跟随全局设置。 */
+const POSITION_FOLLOW = '';
+
+const POPUP_UNITS: readonly { value: DurationUnit; label: string }[] = [
   { value: 'sec', label: '秒' },
   { value: 'min', label: '分钟' },
   { value: 'hour', label: '小时' },
@@ -123,7 +136,7 @@ function onUnit(field: 'gapUnit', value: string): void {
             aria-label="提醒间隔的单位"
             @change="(value: string) => onUnit('gapUnit', value)"
           >
-            <el-option v-for="unit in UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
+            <el-option v-for="unit in GAP_UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
           </el-select>
         </div>
       </div>
@@ -226,7 +239,7 @@ function onUnit(field: 'gapUnit', value: string): void {
           aria-label="锁屏时长的单位"
           @change="(value: string) => emit('field', 'lockDurationUnit', value)"
         >
-          <el-option v-for="unit in UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
+          <el-option v-for="unit in GAP_UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
         </el-select>
       </div>
     </div>
@@ -260,9 +273,27 @@ function onUnit(field: 'gapUnit', value: string): void {
           aria-label="弹出时长的单位"
           @change="(value: string) => emit('field', 'popupHoldUnit', value)"
         >
-          <el-option v-for="unit in UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
+          <el-option v-for="unit in POPUP_UNITS" :key="unit.value" :value="unit.value" :label="unit.label" />
         </el-select>
       </div>
+    </div>
+  </div>
+
+  <div v-if="!isLock" class="set-row">
+    <div class="set-label"><span>弹窗位置</span><p>只影响这条提醒；选「跟随全局」时用设置里的位置</p></div>
+    <div class="set-control">
+      <el-select
+        class="unit-select"
+        :model-value="reminder.position ?? POSITION_FOLLOW"
+        data-act="rem-field"
+        :data-id="reminder.id"
+        data-field="position"
+        aria-label="弹窗位置"
+        @change="(value: string) => emit('field', 'position', value)"
+      >
+        <el-option :value="POSITION_FOLLOW" label="跟随全局设置" />
+        <el-option v-for="pos in POSITIONS" :key="pos" :value="pos" :label="POSITION_LABELS[pos]" />
+      </el-select>
     </div>
   </div>
 

@@ -233,6 +233,7 @@ pub mod rules {
             "popupHold" => Some(ReminderField::PopupHold(amount(raw))),
             "noiseEnabled" => raw.as_bool().map(ReminderField::NoiseEnabled),
             "noiseId" => Some(ReminderField::NoiseId(text(raw))),
+            "position" => Some(ReminderField::Position(text(raw))),
             "contentBg" => Some(ReminderField::ContentBg(text(raw))),
             _ => None,
         }

@@ -5,7 +5,7 @@
 //! `Reminder` 或列表，不读时钟、不碰文件；广播与选中项由命令层负责。
 
 use crate::domain::error::DomainError;
-use crate::domain::model::{DurationUnit, Id, Reminder, ReminderKind, ReminderMode};
+use crate::domain::model::{DurationUnit, Id, PopupPosition, Reminder, ReminderKind, ReminderMode};
 use crate::domain::pick::RANDOM_CONTENT;
 use crate::domain::settings::{DomainResult, MAX_DURATION_MINUTES, is_hhmm};
 
@@ -60,6 +60,8 @@ pub enum ReminderField {
     NoiseEnabled(bool),
     /// 白噪音声源 id，`default` 表示跟随默认声源。
     NoiseId(String),
+    /// 弹窗卡片的落点；空串表示跟随设置里的全局位置。
+    Position(String),
     /// 弹出内容 · 背景图。
     ContentBg(String),
     /// 提醒类型；需求 R03-03 规定新增后不可改，写入时返回错误。
@@ -113,6 +115,19 @@ pub fn create(id: Id, kind: ReminderKind) -> Reminder {
         popup_hold_unit: DurationUnit::Min,
         noise_enabled: false,
         noise_id: "default".to_string(),
+        position: None,
+    }
+}
+
+/// 把前端传来的位置取值转成枚举；空串在调用处已处理。
+fn parse_position_text(value: &str) -> DomainResult<PopupPosition> {
+    match value {
+        "bottomRight" => Ok(PopupPosition::BottomRight),
+        "bottomLeft" => Ok(PopupPosition::BottomLeft),
+        "topRight" => Ok(PopupPosition::TopRight),
+        "topLeft" => Ok(PopupPosition::TopLeft),
+        "center" => Ok(PopupPosition::Center),
+        other => Err(DomainError::new("position", format!("未知弹窗位置：{other}"))),
     }
 }
 
@@ -152,6 +167,13 @@ pub fn set_field(reminder: &mut Reminder, field: ReminderField) -> DomainResult<
         ReminderField::PopupHoldUnit(unit) => reminder.popup_hold_unit = unit,
         ReminderField::LockDurationUnit(unit) => reminder.lock_duration_unit = unit,
         ReminderField::NoiseEnabled(on) => reminder.noise_enabled = on,
+        ReminderField::Position(value) => {
+            reminder.position = if value.is_empty() {
+                None
+            } else {
+                Some(parse_position_text(&value)?)
+            };
+        }
         ReminderField::NoiseId(id) => {
             // 「默认不播放」用空 id + 关开关表达；随机播放是独立特殊值。
             if id == crate::domain::pick::NOISE_RANDOM {
