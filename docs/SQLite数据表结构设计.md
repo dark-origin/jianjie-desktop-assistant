@@ -119,7 +119,7 @@ CREATE INDEX idx_today_template_task_parent
 
 ## 3. 提醒：`reminders`
 
-提醒主体与定时时间点分表。定时时间点保留每条提醒内的顺序；间隔模式使用主体表中的间隔与有效时段。
+提醒主体与定时时间点分表。定时时间点保留每条提醒内的顺序；间隔模式使用主体表中的间隔与有效时段。预提醒文案 `pre_body` 是设置中心的全局配置，不放在每条提醒记录中；每条提醒仍保存自己的 `title` 和 `body`。
 
 ```sql
 -- 表用途：保存提醒规则、调度配置与展示内容。
@@ -143,12 +143,9 @@ CREATE TABLE reminders (
     popup_hold_unit    TEXT NOT NULL DEFAULT 'sec', -- 停留时长单位：sec、min、hour。
 
     title              TEXT NOT NULL DEFAULT '', -- 提醒标题。
-    pre_body           TEXT NOT NULL DEFAULT '', -- 预提醒正文，可含 {remaining}。
     body               TEXT NOT NULL DEFAULT '', -- 正式提醒正文。
-    video_id           TEXT, -- 指定视频 ID；不设外键，内容库由扫描生成。
     content_bg         TEXT NOT NULL DEFAULT 'random', -- 背景选择 ID 或策略。
-    noise_enabled      INTEGER NOT NULL DEFAULT 0, -- 是否播放白噪音：0 否，1 是。
-    noise_id           TEXT NOT NULL DEFAULT 'default', -- 声源 ID；default 表示跟随默认声源。
+    noise_selection    TEXT NOT NULL DEFAULT 'none', -- 背景音乐选择：none 不播放，random 随机播放，或具体声源 ID。
 
     sort_order         INTEGER NOT NULL, -- 提醒列表显示顺序。
     created_at         INTEGER NOT NULL, -- 创建时间，UTC Unix 毫秒。
@@ -157,7 +154,6 @@ CREATE TABLE reminders (
     CHECK (kind IN ('lock', 'popup')),
     CHECK (mode IN ('fixed', 'interval')),
     CHECK (enabled IN (0, 1)),
-    CHECK (noise_enabled IN (0, 1)),
     CHECK (gap_minutes BETWEEN 5 AND 180),
     CHECK (advance_seconds BETWEEN 0 AND 3600),
     CHECK (lock_duration >= 0),
@@ -191,7 +187,7 @@ CREATE INDEX idx_reminder_time_reminder_order
     ON reminder_time(reminder_id, sort_order);
 ```
 
-**实现注意：**`gap_minutes` 是业务计算值，`gap_unit` 仅保留界面展示单位。`video_id` 不设外键：内容库由扫描即时生成，不是数据库持久化实体。`time_of_day` 的严格 `HH:MM` 格式及其合法时分范围由 Rust 校验。`mode = 'fixed'` 时读取 `reminder_time`；`mode = 'interval'` 时读取 `gap_minutes` 和有效时段。
+**实现注意：**`gap_minutes` 是业务计算值，`gap_unit` 仅保留界面展示单位。视频选择不属于单条提醒配置，视频默认值由全局设置及内容库负责。`noise_selection` 用一个下拉选项值表达播放策略：`none` 表示不播放，`random` 表示随机播放，其余值作为固定声源 ID；不再拆分开关和声源字段。`time_of_day` 的严格 `HH:MM` 格式及其合法时分范围由 Rust 校验。`mode = 'fixed'` 时读取 `reminder_time`；`mode = 'interval'` 时读取 `gap_minutes` 和有效时段。
 
 ## 4. 计划看板：`todo`
 
@@ -388,12 +384,9 @@ CREATE INDEX idx_todo_task_parent
 | `popup_hold` | 弹窗停留时长数值；0 表示不自动收起。|
 | `popup_hold_unit` | 弹窗停留时长单位：`sec`、`min`、`hour`。|
 | `title` | 提醒卡片/锁屏显示标题。|
-| `pre_body` | 锁屏预提醒正文，可包含 `{remaining}` 占位符。|
 | `body` | 正式提醒正文。|
-| `video_id` | 指定视频条目标识；空值表示不绑定固定视频，由内容选择规则处理。不是数据库外键。|
 | `content_bg` | 背景图选择标识或选择策略，例如随机值；由应用层解释。|
-| `noise_enabled` | 是否为该提醒播放白噪音：`0` 关闭、`1` 开启。|
-| `noise_id` | 白噪音声源标识；`default` 表示跟随默认声源。|
+| `noise_selection` | 背景音乐下拉值：`none` 不播放、`random` 随机播放，其他值为固定声源 ID。|
 | `sort_order` | 提醒列表中的显示顺序。|
 | `created_at` | 提醒规则创建时间，UTC Unix 毫秒。|
 | `updated_at` | 提醒规则最近一次修改时间，UTC Unix 毫秒。|
