@@ -15,6 +15,7 @@ import { useSettingsStore } from './stores/useSettingsStore';
 import BoardWindow from './views/board/BoardWindow.vue';
 import ToastStack from './views/corner/ToastStack.vue';
 import ReminderWindow from './views/pages/ReminderWindow.vue';
+import VideoModal from './views/corner/VideoModal.vue';
 import LockScreen from './views/player/LockScreen.vue';
 import SettingsWindow from './views/settings/SettingsWindow.vue';
 import TodayWindow from './views/today/TodayWindow.vue';
@@ -59,6 +60,7 @@ onMounted(async () => {
       <LockScreen v-else-if="props.label === 'lock'" />
       <ToastStack v-else-if="props.label === 'toast'" />
       <TrayPanel v-else-if="props.label === 'tray'" />
+      <VideoModal v-else-if="props.label === 'video'" />
       <ReminderWindow v-else />
     </div>
     <ConfirmDialog v-if="props.label !== 'toast' && props.label !== 'tray' && props.label !== 'popup' && props.label !== 'prelock'" />

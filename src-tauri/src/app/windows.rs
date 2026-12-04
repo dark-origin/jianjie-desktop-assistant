@@ -20,6 +20,12 @@ pub const LOCK_LABEL: &str = "lock";
 /// 提示条窗口标识。
 pub const TOAST_LABEL: &str = "toast";
 
+/// 视频弹窗窗口标识。
+///
+/// 视频弹窗是铺满整个工作区的全屏浮层（`.vmodal { position: fixed; inset: 0 }`），
+/// 不能挂在 372px 宽的 `popup` 卡片窗口里，因此单独开一个窗口。
+pub const VIDEO_LABEL: &str = "video";
+
 /// 托盘面板窗口标识。
 pub const TRAY_LABEL: &str = "tray";
 
@@ -311,6 +317,40 @@ pub fn show_lock(app: &AppHandle) {
     if let Err(err) = window.set_focus() {
         eprintln!("[windows] 锁屏聚焦失败：{err}");
     }
+}
+
+/// 显示视频弹窗窗口：铺满主屏工作区、置顶、聚焦。
+///
+/// 视频弹窗在视觉上是盖住整个桌面的浮层，所以窗口本身也必须和屏幕一样大；
+/// 卡片弹窗窗口只有 372px 宽，无法承载这层浮层。
+pub fn show_video_modal(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(VIDEO_LABEL) else {
+        eprintln!("[windows] 找不到视频弹窗窗口");
+        return;
+    };
+    let Some(area) = work_area(app) else {
+        return;
+    };
+    if let Err(err) = window.set_size(LogicalSize::new(area.w, area.h)) {
+        eprintln!("[windows] 设置视频弹窗尺寸失败：{err}");
+    }
+    if let Err(err) = window.set_position(LogicalPosition::new(area.x, area.y)) {
+        eprintln!("[windows] 设置视频弹窗位置失败：{err}");
+    }
+    if let Err(err) = window.set_always_on_top(true) {
+        eprintln!("[windows] 视频弹窗置顶失败：{err}");
+    }
+    if let Err(err) = window.show() {
+        eprintln!("[windows] 显示视频弹窗失败：{err}");
+    }
+    if let Err(err) = window.set_focus() {
+        eprintln!("[windows] 聚焦视频弹窗失败：{err}");
+    }
+}
+
+/// 隐藏视频弹窗窗口。
+pub fn hide_video_modal(app: &AppHandle) {
+    hide_window(app, VIDEO_LABEL);
 }
 
 /// 把提示条窗口摆到卡片旁边。

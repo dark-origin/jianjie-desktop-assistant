@@ -46,6 +46,7 @@ const LABELS: readonly WindowLabel[] = [
   'lock',
   'toast',
   'tray',
+  'video',
 ];
 
 /**

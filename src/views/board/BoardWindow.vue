@@ -8,6 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
+import { LANE_COLORS } from '../../api/contract';
 import AppIcon from '../../components/AppIcon.vue';
 import WinFrame from '../../components/WinFrame.vue';
 import { confirm } from '../../composables/useConfirm';
@@ -19,9 +20,6 @@ import LaneColumn from './LaneColumn.vue';
 import MdExportDialog from './MdExportDialog.vue';
 import MdImportDialog from './MdImportDialog.vue';
 import TaskEditDialog from './TaskEditDialog.vue';
-
-/** 分组可用的六种主题色，与后端 `LANE_COLORS` 一致。 */
-const LANE_COLORS = ['#07C160', '#576B95', '#A56A00', '#6B6B6B', '#C75450', '#1A615A'] as const;
 
 const board = useBoardStore();
 
@@ -855,14 +853,17 @@ async function copyExport(text: string): Promise<void> {
             @dragend="endCategoryDrag"
             @drop="onCategoryRowDrop(category.id, $event)"
           >
-            <button
-              type="button"
+            <div
               class="cat-row"
+              role="button"
+              tabindex="0"
               :class="catDropHint?.id === category.id ? `cat-drop-${catDropHint.side}` : ''"
               data-act="cat-select"
               :data-cid="category.id"
               :data-active="activeCategory === category.id ? 'true' : 'false'"
               @click="selectCategory(category.id)"
+              @keydown.enter.prevent="selectCategory(category.id)"
+              @keydown.space.prevent="selectCategory(category.id)"
               @dragover="onCategoryDragOver(category.id, $event)"
               @drop="onCategoryDrop(category.id, $event)"
               @contextmenu="openCategoryMenu(category, $event)"
@@ -880,7 +881,7 @@ async function copyExport(text: string): Promise<void> {
               <span class="cat-dot" :style="{ background: category.color }" />
               <span class="cat-name">{{ category.name }}</span>
               <span class="cat-count">{{ category.laneCount }}</span>
-            </button>
+            </div>
           </div>
           <button
             type="button"

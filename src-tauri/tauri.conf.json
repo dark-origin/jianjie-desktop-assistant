@@ -128,6 +128,21 @@
         "resizable": false,
         "visible": false,
         "focus": true
+      },
+      {
+        "label": "video",
+        "url": "index.html?win=video",
+        "title": "视频播放 - 简颉",
+        "width": 1000,
+        "height": 720,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "visible": false,
+        "focus": true
       }
     ],
     "security": {

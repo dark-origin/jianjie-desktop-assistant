@@ -213,6 +213,11 @@
   background: var(--panel-active, rgba(7, 193, 96, 0.14));
   font-weight: 600;
 }
+/* 类别行用 div[role=button] 承载，内部要放折叠 button；焦点环需要自己给。 */
+.cat-row:focus-visible {
+  outline: 2px solid var(--accent-deep, #07c160);
+  outline-offset: -2px;
+}
 .cat-row.cat-drop-target {
   outline: 2px dashed var(--lane-color, #07c160);
   outline-offset: -2px;

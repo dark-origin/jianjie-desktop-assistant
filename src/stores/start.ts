@@ -40,6 +40,7 @@ export type WindowLabel =
   | 'lock'
   | 'toast'
   | 'tray'
+  | 'video'
   | 'dev';
 
 /** 启动过程中失败的域与原因，便于排查尚未实现的命令。 */
@@ -81,6 +82,8 @@ function storesFor(label: WindowLabel): StartableStore[] {
       return [...base, usePlayerStore(), useSessionStore(), useTodayStore()];
     case 'toast':
       return [...base, useToastStore()];
+    case 'video':
+      return [...base, useVideoModalStore()];
     case 'tray':
       return [...base];
     case 'dev':

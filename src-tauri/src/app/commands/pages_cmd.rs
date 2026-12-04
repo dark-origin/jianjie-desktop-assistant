@@ -1,7 +1,8 @@
 //! 弹窗提醒里的视频播放窗口命令：打开、关闭、播放控制与最大化。
 //!
-//! 视频弹窗只存在于弹窗提醒窗口内，状态不写共享域；进度由后台每 250 毫秒推进一次，
-//! 与原型一致。数据来自内容库，标题、封面、时长都在打开时定下来。
+//! 视频弹窗是一个铺满工作区的独立窗口（`video`），因为浮层需要整屏尺寸；
+//! 状态不写共享域，进度由后台每 250 毫秒推进一次。数据来自内容库，标题、封面、
+//! 时长都在打开时定下来。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::app::state::AppState;
-use crate::app::{engine, state};
+use crate::app::{engine, state, windows};
 use crate::domain::model::{LibraryItem, LibraryKind, ToastConfig, ToastItem, ToastKind};
 
 /// 视频弹窗状态变化事件，与前端 `EVENT_NAMES.videoModalChanged` 逐字一致。
@@ -205,6 +206,7 @@ pub fn video_open(app: AppHandle, id: String, state: State<'_, Mutex<AppState>>)
         guard.clone()
     };
     publish(&app, &view);
+    windows::show_video_modal(&app);
     ensure_ticker(&app);
     view
 }
@@ -225,6 +227,7 @@ pub fn vm_close(app: AppHandle, state: State<'_, Mutex<AppState>>) -> VideoModal
         guard.clone()
     };
     publish(&app, &view);
+    windows::hide_video_modal(&app);
     view
 }
 
